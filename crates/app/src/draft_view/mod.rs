@@ -25,6 +25,7 @@ mod home;
 mod insights;
 mod jobs;
 mod pages;
+mod pane;
 mod play;
 mod review;
 mod sets;
@@ -76,6 +77,9 @@ enum Page {
 }
 
 pub struct DraftView {
+    /// In a pane, showing one part of Limited, and whose event it shows
+    /// ([`pane`]); `None` for Play Mode's own window, and an event's desk.
+    pane: Option<pane::Pane>,
     /// The limited set ([`sets`]); empty when there is none.
     root: PathBuf,
     keys: FocusHandle,
@@ -90,7 +94,7 @@ pub struct DraftView {
     edited: play::Edits,
     collapsed: bool,
     set: card::SetMeta,
-    legacy: draft::supply::LegacyTranslations,
+    legacy: std::rc::Rc<draft::supply::LegacyTranslations>,
     /// Where the open draft's cards are drawn from ([`frozen`]).
     frozen: frozen::Pinned,
     page: Page,
@@ -200,6 +204,14 @@ impl Focusable for DraftView {
 
 impl DraftView {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
+        let mut view = Self::bare(root, cx);
+        view.set_games(cx);
+        view.refresh();
+        view
+    }
+    /// The set's view without its games and saved events read: an event's
+    /// desk needs neither.
+    fn bare(root: PathBuf, cx: &mut Context<Self>) -> Self {
         if !cfg!(test) && crate::agent::models::cached().is_none() {
             // The bots' model menu lists what the CLIs say they have.
             let task = cx.background_spawn(async { crate::agent::models::detect() });
@@ -209,7 +221,8 @@ impl DraftView {
             })
             .detach();
         }
-        let mut view = Self {
+        Self {
+            pane: None,
             keys: cx.focus_handle(),
             format: Format::Booster,
             sampling: Filter::Human,
@@ -273,13 +286,10 @@ impl DraftView {
             constructed_view: None,
             window: None,
             close_checks: Vec::new(),
-        };
-        view.set_games(cx);
-        view.refresh();
-        view
+        }
     }
     fn refresh_translations(&mut self) {
-        self.legacy = if self.set.locale.is_english() {
+        self.legacy = std::rc::Rc::new(if self.set.locale.is_english() {
             Default::default()
         } else if let Some(d) = &self.current {
             draft::supply::LegacyTranslations::load(&self.root, std::iter::once(&d.deal))
@@ -287,7 +297,7 @@ impl DraftView {
             draft::supply::LegacyTranslations::load(&self.root, self.history.iter().map(|d| &d.deal))
         } else {
             Default::default()
-        };
+        });
     }
     fn shown<'a>(&'a self, d: &'a Draft, id: Id) -> &'a card::Card {
         self.legacy.card(&d.deal, &d.deal.copies[id])
@@ -314,6 +324,9 @@ impl DraftView {
     ) {
         if let Some(game) = &self.game {
             game.update(cx, |game, cx| game.files_changed(paths, set.clone(), cx));
+        }
+        if self.desk_files_changed(paths, &set, cards_changed, cx) {
+            return;
         }
         let refresh_text = set.is_some() || cards_changed;
         if let Some(set) = set {
@@ -399,6 +412,7 @@ impl DraftView {
             self.epoch += 1;
             self.busy = false;
             self.current = None;
+            self.leave_desk();
             self.refresh();
             self.refresh_translations();
         }
@@ -554,6 +568,9 @@ impl DraftView {
     /// Changes the open draft and saves it. A change to the deck area is a
     /// step to undo.
     fn change(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
+        self.on_desk(cx, |v, cx| v.change_here(cx, edit))
+    }
+    fn change_here(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
         let before = self.current.as_ref().map(|d| (d.id.clone(), d.arranged()));
         self.change_unstepped(cx, edit)?;
         if let (Some((id, before)), Some(d)) = (before, &self.current) {
@@ -567,30 +584,38 @@ impl DraftView {
     }
     /// Undo, or (`redo`) Redo, in the deck area. The picks stay.
     fn step_back(&mut self, redo: bool, cx: &mut Context<Self>) {
-        let Some(d) = &self.current else { return };
-        let (id, now) = (d.id.clone(), d.arranged());
-        let steps = self.steps.entry(id.clone()).or_default();
-        let mut taken = steps.clone();
-        let Some(cards) = (if redo { taken.redo(&now) } else { taken.undo(&now) }) else { return };
+        let Some(stepped) = self.on_desk(cx, |v, cx| v.step_here(redo, cx)) else { return };
         self.hand.clear();
         self.selecting.clear();
-        match self.change_unstepped(cx, |d| {
-            d.arrange(cards);
-            Ok(())
-        }) {
-            Ok(()) => {
-                // Laid out again with the cards picked since.
-                if let Some(d) = &self.current {
-                    taken.rebase(d.arranged(), |_| ());
-                }
-                if let Some(shift) = taken.moved() {
-                    self.eyes.landed(shift.part == 0, shift.columns, shift.rows);
-                }
-                self.steps.insert(id, taken);
-            }
+        match stepped {
+            Ok(Some(shift)) => self.eyes.landed(shift.part == 0, shift.columns, shift.rows),
+            Ok(None) => {}
             Err(e) => self.error = Some(format!("{e:#}")),
         }
         cx.notify();
+    }
+    /// The step itself: how far it moved the cards, or `None` with none to
+    /// take.
+    fn step_here(&mut self, redo: bool, cx: &mut Context<Self>) -> Option<Result<Option<card::steps::Shift>>> {
+        let d = self.current.as_ref()?;
+        let (id, now) = (d.id.clone(), d.arranged());
+        let steps = self.steps.entry(id.clone()).or_default();
+        let mut taken = steps.clone();
+        let cards = (if redo { taken.redo(&now) } else { taken.undo(&now) })?;
+        let arranged = self.change_unstepped(cx, |d| {
+            d.arrange(cards);
+            Ok(())
+        });
+        if let Err(e) = arranged {
+            return Some(Err(e));
+        }
+        // Laid out again with the cards picked since.
+        if let Some(d) = &self.current {
+            taken.rebase(d.arranged(), |_| ());
+        }
+        let shift = taken.moved();
+        self.steps.insert(id, taken);
+        Some(Ok(shift))
     }
     fn change_unstepped(&mut self, cx: &mut Context<Self>, edit: impl FnOnce(&mut Draft) -> Result<()>) -> Result<()> {
         let old = self.current.as_ref().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
@@ -608,6 +633,15 @@ impl DraftView {
         Ok(())
     }
     fn choose(&mut self, id: Id, main: bool, cx: &mut Context<Self>) -> Result<()> {
+        self.on_desk(cx, |v, cx| v.choose_here(id, main, cx))?;
+        self.selecting.clear();
+        self.focus = None;
+        self.hand.clear();
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        Ok(())
+    }
+    /// The pick itself; the bots go on.
+    fn choose_here(&mut self, id: Id, main: bool, cx: &mut Context<Self>) -> Result<()> {
         self.change_unstepped(cx, |d| {
             let t = d.turn(0).ok_or_else(|| anyhow::anyhow!("Your pick is already locked."))?;
             d.lock(0, t, id, Source::Human, String::new(), String::new())?;
@@ -624,11 +658,7 @@ impl DraftView {
                 }
             };
             self.steps.entry(d.id.clone()).or_default().rebase(d.arranged(), picked);
-            self.selecting.clear();
         }
-        self.focus = None;
-        self.hand.clear();
-        self.scroll.set_offset(point(px(0.), px(0.)));
         self.drive(cx);
         Ok(())
     }

@@ -92,6 +92,14 @@ impl Pinned {
         self.wanted = true;
     }
 
+    /// What a pane draws the desk's draft from ([`super::pane`]): the desk
+    /// reads it.
+    pub(super) fn mirror(&self) -> Self {
+        let mut mirror = Self::default();
+        mirror.of = self.of.clone();
+        mirror
+    }
+
     /// `d`'s, when it is the open draft, it is read and pinned.
     fn get(&self, d: &Draft) -> Option<&Frozen> {
         match &self.of {
@@ -152,9 +160,7 @@ impl DraftView {
     /// `d`, dealt and pinned (or not): saved, opened and played.
     fn dealt(&mut self, d: Draft, cx: &mut Context<Self>) -> Result<()> {
         store::save(&self.root, &d)?;
-        self.activate(d, false);
-        self.changed(cx);
-        self.drive(cx);
+        self.open_started(d, cx);
         Ok(())
     }
 

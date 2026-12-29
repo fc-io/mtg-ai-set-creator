@@ -40,6 +40,18 @@ fn apply(d: &mut Draft, seat: usize, reply: Reply) -> Result<()> {
 }
 
 impl DraftView {
+    /// Stops the bots; a reply on its way is dropped.
+    pub(super) fn pause_bots(&mut self) {
+        self.job = None;
+        self.epoch += 1;
+        self.busy = false;
+        self.paused = true;
+    }
+    pub(super) fn resume_bots(&mut self, cx: &mut Context<Self>) {
+        self.paused = false;
+        self.error = None;
+        self.drive(cx);
+    }
     pub(super) fn drive(&mut self, cx: &mut Context<Self>) {
         self.load_frozen(cx);
         if self.busy || self.paused {

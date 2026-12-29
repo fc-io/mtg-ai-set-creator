@@ -66,7 +66,7 @@ impl DraftView {
             self.card_set(d),
             self.card_root(d),
             width,
-            format!("signature-{}", d.id),
+            self.image_slot(format!("signature-{}", d.id)),
             window,
             cx,
         );
@@ -149,18 +149,13 @@ impl DraftView {
             // Each button keeps its draft's id, not its row: the list may
             // change (a sync, the watcher) before the click.
             let id = d.id.clone();
-            let mut actions = row().child(
-                button(cx, ("load", i), title, true, move |v, cx| {
-                    let d = store::read(&v.root, &id).map_err(|_| anyhow::anyhow!("That draft is gone."))?;
-                    v.activate(d, true);
-                    v.drive(cx);
-                    Ok(())
-                })
-                .test_support(),
-            );
+            let mut actions =
+                row().child(button(cx, ("load", i), title, true, move |v, cx| v.open_saved(&id, cx)).test_support());
             if d.unfinished() {
                 let id = d.id.clone();
-                actions = actions.child(button(cx, ("close", i), "Close", false, move |v, cx| v.close_draft(&id, cx)));
+                actions = actions.child(
+                    button(cx, ("close", i), "Close", false, move |v, cx| v.close_draft(&id, cx)).test_support(),
+                );
             }
             if d.complete() {
                 let same = d.id.clone();
@@ -196,10 +191,10 @@ impl DraftView {
                     },
                     false,
                     move |v, cx| {
-                        let mut record = store::read(&v.root, &exclude)?;
-                        record.excluded = !record.excluded;
-                        store::save(&v.root, &record)?;
-                        cx.emit(DraftEvent::Changed(format!("drafts/{}.json", record.id)));
+                        v.change_saved(&exclude, cx, |record| {
+                            record.excluded = !record.excluded;
+                            Ok(())
+                        })?;
                         v.refresh();
                         Ok(())
                     },
@@ -292,11 +287,11 @@ impl DraftView {
             self.current = None;
             self.page = Page::History;
         }
-        let mut record = store::read(&self.root, id)?;
-        ensure!(record.unfinished(), "A finished draft stays: exclude it from the rankings instead.");
-        record.closed = true;
-        store::save(&self.root, &record)?;
-        cx.emit(DraftEvent::Changed(format!("drafts/{id}.json")));
+        self.change_saved(id, cx, |record| {
+            ensure!(record.unfinished(), "A finished draft stays: exclude it from the rankings instead.");
+            record.closed = true;
+            Ok(())
+        })?;
         self.refresh();
         Ok(())
     }
@@ -304,10 +299,10 @@ impl DraftView {
     /// Puts a closed draft back in the list as it was. An LLM draft resumes
     /// paused, as any LLM draft opened from Home does.
     pub(super) fn reopen_draft(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
-        let mut record = store::read(&self.root, id)?;
-        record.closed = false;
-        store::save(&self.root, &record)?;
-        cx.emit(DraftEvent::Changed(format!("drafts/{id}.json")));
+        self.change_saved(id, cx, |record| {
+            record.closed = false;
+            Ok(())
+        })?;
         self.refresh();
         if self.closed.is_empty() {
             self.show_closed = false;

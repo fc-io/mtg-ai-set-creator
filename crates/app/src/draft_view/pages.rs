@@ -41,7 +41,7 @@ pub(super) fn stamp(id: &str) -> String {
 }
 impl DraftView {
     fn area_keys(&self, window: &Window) -> bool {
-        self.current.as_ref().is_some_and(|d| d.complete() || !self.collapsed) && expand::free_to(window)
+        self.deck_shown() && expand::free_to(window)
     }
 
     fn shortcut(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -55,10 +55,11 @@ impl DraftView {
         }
         // The pack's keys act on what is out of sight: the page first, and
         // no card is picked unseen.
-        if matches!(keys.key.as_str(), "d" | "1" | "2" | "3" | "enter")
-            && self.current.as_ref().is_some_and(|d| !d.complete())
-            && self.eyes.collapse()
-        {
+        let of_pack = matches!(keys.key.as_str(), "d" | "1" | "2" | "3" | "enter");
+        if of_pack && self.deck_only() {
+            return;
+        }
+        if of_pack && self.current.as_ref().is_some_and(|d| !d.complete()) && self.eyes.collapse() {
             cx.notify();
             if keys.key == "enter" {
                 return cx.stop_propagation();
@@ -108,6 +109,9 @@ impl Render for DraftView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.reload_home_if_stale(cx);
         self.load_frozen(cx);
+        if !self.has_room() {
+            return div().id("simulator").relative().size_full().children(self.measured(cx));
+        }
         let colors = theme::colors(cx);
         let title = match (&self.current, self.mode()) {
             (Some(d), _) => format!("{}   ·   {}", self.set.name, d.deal.format.label()),
@@ -139,7 +143,6 @@ impl Render for DraftView {
             })
             .test_support()
         }));
-        let set = self.limited().is_some();
         select::new_pass(self);
         let filling = self.filling();
         if filling.is_none() {
@@ -151,17 +154,11 @@ impl Render for DraftView {
             }
         }
         let filled = filling.map(|main| self.filled(main, window, cx));
-        let body = match (&self.current, self.page) {
+        let body = match self.shown_part() {
             _ if filled.is_some() => div(),
-            (Some(d), Page::Table) => self.table(d, window, cx),
-            (Some(d), Page::Results) => self.results(d, cx),
-            (Some(d), Page::Replay) => self.replay(d, window, cx),
-            (_, Page::Start) => self.start_page(cx),
-            (_, Page::Formats) => self.formats_page(cx),
-            (_, Page::Setup) => self.setup_page(cx),
-            (_, Page::Rank | Page::Analytics) if set => self.ranks(cx),
-            (_, Page::Game | Page::Decks) => div(),
-            _ => self.home_page(window, cx),
+            Some(part) => self.part(part, window, cx),
+            None if self.page == Page::Start => self.start_page(cx),
+            None => div(),
         };
         let mut area = stack().p_4().gap_3();
         if let Some(error) = &self.error {
@@ -201,12 +198,12 @@ impl Render for DraftView {
             && let Some(width) = self.rail(window)
         {
             let mut rail = div().id("draft-rail").w(px(width)).flex_none().overflow_y_scroll().pt_4().pr_4().pb_4();
-            let charts = self.page == Page::Table && (d.complete() || !self.collapsed);
+            let charts = self.page == Page::Table && self.deck_shown();
             rail = rail.child(self.preview(d, window, cx));
             if charts {
                 rail = rail.child(div().mt_3().child(self.charts(d, cx)));
             }
-            content = content.child(rail);
+            content = content.child(rail.test_support());
         }
         let view = crate::deck_sections::eye::holding(self, div().id("simulator"), window, cx);
         view.track_focus(&self.keys)
@@ -244,10 +241,12 @@ impl Render for DraftView {
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .bg(colors.editor_background)
-            // The start screen has nothing to go to but its two choices.
-            .children((self.page != Page::Start && filling.is_none()).then(|| nav.flex_none()))
+            // The start screen has nothing to go to but its two choices; a
+            // pane shows its part alone.
+            .children((self.page != Page::Start && filling.is_none() && !self.in_pane()).then(|| nav.flex_none()))
             .child(content)
             .children(self.popup(window, cx))
+            .children(self.measured(cx))
             .children(select::count_line(self, cx).filter(|_| filling.is_none() || !cx.has_active_drag()))
     }
 }

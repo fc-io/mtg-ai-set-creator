@@ -102,7 +102,7 @@ impl DraftView {
         if self.eyes.expanded().is_some() {
             return None;
         }
-        let width = f32::from(window.viewport_size().width);
+        let width = f32::from(self.room(window).width);
         (matches!(self.page, Page::Table | Page::Replay) && width >= 930.).then(|| (width * 0.26).clamp(282., 400.))
     }
     pub(super) fn edit(&self, d: &Draft, id: Id) -> Option<&Edited> {
@@ -134,9 +134,9 @@ impl DraftView {
         let c = self.shown(d, id);
         let sides = c.sides().clamp(1, 2);
         // Two sides side by side, or one above the other when that draws
-        // them larger and both still fit the window's height with the text.
+        // them larger and both still fit the room's height with the text.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        let room = f32::from(window.viewport_size().height) - 330.;
+        let room = f32::from(self.room(window).height) - 330.;
         let above = (room / 2. / 1.4).floor().min(width);
         let stacked = sides == 2 && above > beside + 12.;
         let each = if stacked { above } else { beside };
@@ -148,7 +148,7 @@ impl DraftView {
                 self.card_root(d),
                 px(each),
                 side,
-                format!("draft-preview-{}-{side}", d.id),
+                self.image_slot(format!("draft-preview-{}-{side}", d.id)),
                 window,
                 cx,
             ));
@@ -220,7 +220,7 @@ impl DraftView {
                 self.card_set(d),
                 self.card_root(d),
                 px(width),
-                format!("draft-{}-{id}", d.id),
+                self.image_slot(format!("draft-{}-{id}", d.id)),
                 window,
                 cx,
             );
@@ -269,7 +269,7 @@ impl DraftView {
                     _ => label,
                 });
             }
-            grid = grid.child(self.with_menu(tile, menu::Target::Card(id), cx));
+            grid = grid.child(self.with_menu(tile.test_support(), menu::Target::Card(id), cx));
         }
         if arena {
             stack()
@@ -297,32 +297,33 @@ impl DraftView {
         }
         let needs_bots = !d.complete() || (1..d.seats()).any(|s| d.latest(s).is_none());
         if self.paused && needs_bots {
-            controls = controls.child(button(cx, "retry", "Resume / retry", true, |v, cx| {
-                v.paused = false;
-                v.error = None;
-                v.drive(cx);
-                Ok(())
-            }));
+            controls = controls.child(
+                button(cx, "retry", "Resume / retry", true, |v, cx| {
+                    v.error = None;
+                    v.on_desk(cx, |v, cx| v.resume_bots(cx));
+                    Ok(())
+                })
+                .test_support(),
+            );
             if !d.local {
                 controls = controls.child(button(cx, "fallback", "Finish with Non-LLM bots", false, |v, cx| {
                     v.change(cx, |d| {
                         d.local = true;
                         Ok(())
                     })?;
-                    v.paused = false;
                     v.error = None;
-                    v.drive(cx);
+                    v.on_desk(cx, |v, cx| v.resume_bots(cx));
                     Ok(())
                 }));
             }
         } else if needs_bots {
-            controls = controls.child(button(cx, "pause", "Pause bots", false, |v, _| {
-                v.job = None;
-                v.epoch += 1;
-                v.busy = false;
-                v.paused = true;
-                Ok(())
-            }));
+            controls = controls.child(
+                button(cx, "pause", "Pause bots", false, |v, cx| {
+                    v.on_desk(cx, |v, _| v.pause_bots());
+                    Ok(())
+                })
+                .test_support(),
+            );
         }
         if self.busy {
             controls = controls
@@ -330,45 +331,38 @@ impl DraftView {
         }
         controls.child(note(bots::opponents_label(d), cx))
     }
+    /// The draft table: the pack, and the deck area under it.
     pub(super) fn table(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut page = stack().gap_3();
         let t = d.picks.len() / d.seats();
         let size = d.deal.size();
         let arena = d.deal.format == Format::Arena;
-        if !d.complete() {
-            let n = t / size;
-            let progress = if arena {
-                format!("Choose one   ·   Pick {} / {}", t + 1, d.deal.picks_per_seat())
-            } else {
-                format!(
-                    "Pack {} / 3    ·    Pick {} / {}    ·    Pass {}",
-                    n + 1,
-                    t % size + 1,
-                    size,
-                    if n == 1 { "right →" } else { "← left" }
-                )
-            };
-            page = page.child(row().child(heading(progress)).child(self.controls(d, cx)).child(button(
-                cx,
-                "collapse",
-                if self.collapsed { "Show deck  ·  D" } else { "Hide deck  ·  D" },
-                false,
-                |v, _| {
-                    v.collapsed = !v.collapsed;
-                    Ok(())
-                },
-            )));
-            page = page.child(row().children((0..d.seats()).filter(|_| d.has_opponents()).map(|s| {
-                let label = if s == 0 { "You".to_string() } else { format!("Seat {}", s + 1) };
-                note(format!("{label} {}", if d.turn(s).is_some() { "…" } else { "✓" }), cx)
-            })));
+        let n = t / size;
+        let progress = if arena {
+            format!("Choose one   ·   Pick {} / {}", t + 1, d.deal.picks_per_seat())
         } else {
-            page = page.child(
-                row()
-                    .child(heading(format!("Build your deck   ·   {} cards in pool", d.pool(0).len())))
-                    .child(self.controls(d, cx)),
-            );
-        }
+            format!(
+                "Pack {} / 3    ·    Pick {} / {}    ·    Pass {}",
+                n + 1,
+                t % size + 1,
+                size,
+                if n == 1 { "right →" } else { "← left" }
+            )
+        };
+        page = page.child(row().child(heading(progress)).child(self.controls(d, cx)).child(button(
+            cx,
+            "collapse",
+            if self.collapsed { "Show deck  ·  D" } else { "Hide deck  ·  D" },
+            false,
+            |v, _| {
+                v.collapsed = !v.collapsed;
+                Ok(())
+            },
+        )));
+        page = page.child(row().children((0..d.seats()).filter(|_| d.has_opponents()).map(|s| {
+            let label = if s == 0 { "You".to_string() } else { format!("Seat {}", s + 1) };
+            note(format!("{label} {}", if d.turn(s).is_some() { "…" } else { "✓" }), cx)
+        })));
         if let Some(why) = self.frozen_note(d) {
             page = page.child(note(why.to_owned(), cx));
         }
@@ -381,12 +375,25 @@ impl DraftView {
                  sideboard · Right-click for more"
             };
             page = page.child(note(hint, cx)).child(self.grid(d, &turn.offered, None, window, cx));
-        } else if !d.complete() {
+        } else {
             page = page.child(note("Pick saved. Waiting for the other seats…", cx));
         }
-        if !d.complete() && self.collapsed {
+        if self.collapsed {
             return page;
         }
+        self.with_deck_area(page, d, window, cx)
+    }
+    /// The deck builder.
+    pub(super) fn deck(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let title = format!("Build your deck   ·   {} cards in pool", d.pool(0).len());
+        let mut page = stack().gap_3().child(row().child(heading(title)).child(self.controls(d, cx)));
+        if let Some(why) = self.frozen_note(d) {
+            page = page.child(note(why.to_owned(), cx));
+        }
+        self.with_deck_area(page, d, window, cx)
+    }
+    /// `page` with the deck area, and its charts where no rail has them.
+    fn with_deck_area(&self, mut page: Div, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         if self.rail(window).is_none() {
             page = page.child(self.charts(d, cx));
         }

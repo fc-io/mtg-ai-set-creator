@@ -190,6 +190,18 @@ library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
 from before collections are moved over when opened (`card::play::layout`,
 `carry`, `migrate`).
 
+Limited is drawn in parts (`draft_view/pane.rs`, `Part`): the lobby, the
+events, the draft table, the deck builder, the results, the replay, the
+pick order, the set analytics and the games. Play Mode's window draws the
+one its page is, under its row of buttons; `DraftView::open_part` makes a
+view of one part for a pane, sized by the pane (`DraftView::room`, never
+`viewport_size`). An event open in panes has one owner, its desk, which
+holds the draft, the undo steps and the bots' job: a pane changes the
+event with `on_desk` only, never its own copy, so two panes on one event
+can't fork it. Opening the event again finds the desk, and the last pane
+to go stops its bots. The panes are for Limited's workspace, which isn't
+there yet: only tests open them (`draft_view/pane_tests.rs`).
+
 Constructed is not a view of its own but the editor's `Workspace` on the
 Play library (`workspace/constructed/`, `Workspace::constructed`): the
 title bar, sidebar, search, tabs, panes, sub-tabs, card sidebar, agent

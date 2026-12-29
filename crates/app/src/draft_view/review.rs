@@ -72,6 +72,7 @@ impl DraftView {
                 }
                 Ok(())
             })
+            .test_support()
         }))
     }
     fn deck_panel(&self, d: &Draft, seat: usize, primary: bool, cx: &Context<Self>) -> Div {
@@ -128,7 +129,7 @@ impl DraftView {
                 false,
                 move |v, cx| {
                     v.version = None;
-                    v.run(vec![seat], cx);
+                    v.on_desk(cx, |v, cx| v.run(vec![seat], cx));
                     Ok(())
                 },
             ));
@@ -206,12 +207,15 @@ impl DraftView {
         .into_iter()
         .enumerate()
         {
-            nav = nav.child(button(cx, ("seek", i), label, false, move |v, _| {
-                v.pos = pos;
-                v.hover = None;
-                v.focus = None;
-                Ok(())
-            }));
+            nav = nav.child(
+                button(cx, ("seek", i), label, false, move |v, _| {
+                    v.pos = pos;
+                    v.hover = None;
+                    v.focus = None;
+                    Ok(())
+                })
+                .test_support(),
+            );
         }
         let label = if arena {
             format!("Pick {} of {} · {}", p.number + 1, picks.len(), owner(&p.source))
@@ -264,6 +268,7 @@ impl DraftView {
                 v.filter = f;
                 Ok(())
             })
+            .test_support()
         })));
         let mut rows = ranking::rank(&self.history, filter);
         if rows.is_empty() && !analytics {

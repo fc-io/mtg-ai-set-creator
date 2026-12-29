@@ -77,10 +77,12 @@ impl DraftView {
         let shift = Shift { part: usize::from(!main), columns: shift.0 as i32, rows: shift.1 as i32 };
         // The view stays with the cards that lie there, now and when it is
         // undone.
-        let steps = self.steps.entry(drag.owner.clone()).or_default();
-        steps.making(Some(shift));
+        let making = |v: &mut Self, shift, cx: &mut Context<Self>| {
+            v.on_desk(cx, |v, _| v.steps.entry(drag.owner.clone()).or_default().making(shift));
+        };
+        making(self, Some(shift), cx);
         let result = self.put_down(drag, main, at, cx);
-        self.steps.entry(drag.owner.clone()).or_default().making(None);
+        making(self, None, cx);
         if result.is_ok() {
             self.eyes.landed(main, shift.columns, shift.rows);
         }
@@ -229,7 +231,7 @@ impl DraftView {
                 self.card_set(d),
                 self.card_root(d),
                 px(width),
-                format!("hand-{}-{i}", d.id),
+                self.image_slot(format!("hand-{}-{i}", d.id)),
                 window,
                 cx,
             );
@@ -291,14 +293,17 @@ impl DraftView {
         controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
         // A Sealed or Arena event has no table to reveal: no opponents.
         if d.has_opponents() {
-            controls = controls.child(button(cx, "reveal", "Reveal table →", false, |v, cx| {
-                v.change(cx, |d| {
-                    d.revealed = true;
+            controls = controls.child(
+                button(cx, "reveal", "Reveal table →", false, |v, cx| {
+                    v.change(cx, |d| {
+                        d.revealed = true;
+                        Ok(())
+                    })?;
+                    v.navigate(Page::Results);
                     Ok(())
-                })?;
-                v.navigate(Page::Results);
-                Ok(())
-            }));
+                })
+                .test_support(),
+            );
         }
         let count = row()
             .debug_selector(|| "deck-count".into())
@@ -334,8 +339,7 @@ impl DraftView {
     }
     /// The section that fills the window, while the deck area shows.
     pub(in crate::draft_view) fn filling(&self) -> Option<bool> {
-        let d = self.current.as_ref().filter(|d| self.page == Page::Table && (d.complete() || !self.collapsed));
-        d.and(self.eyes.expanded())
+        self.eyes.expanded().filter(|_| self.page == Page::Table && self.deck_shown())
     }
     /// The view with only that section, `main` or the sideboard.
     pub(in crate::draft_view) fn filled(&self, main: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
@@ -464,7 +468,7 @@ impl Sections for DraftView {
             self.card_set(d),
             self.card_root(d),
             px(width),
-            format!("draft-deck-{}-{key}", d.id),
+            self.image_slot(format!("draft-deck-{}-{key}", d.id)),
             window,
             cx,
         )
