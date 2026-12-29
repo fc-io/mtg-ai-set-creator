@@ -286,11 +286,13 @@ impl DeckView {
         let wanted = size * 3 / 5 / 4;
         let keys: Vec<String> =
             spells.iter().filter(|(_, colors)| fits(colors)).take(wanted).map(|(k, _)| k.clone()).collect();
+        let lands = self.basic_lands.clone();
         self.edit_added(cx, |deck, cards| {
             for key in &keys {
                 deck.set_count(Part::Main, key, 4);
             }
-            deck.basics = card::decks::suggest_basics(deck, cards, size);
+            let picks = lands.picks(deck, cards);
+            deck.suggest_lands(cards, size, &picks);
             Ok(())
         })
     }

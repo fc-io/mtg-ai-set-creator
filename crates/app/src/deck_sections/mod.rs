@@ -280,7 +280,7 @@ pub(crate) trait Sections: Render + Sized {
     /// in piles of its own.
     fn split_column(&mut self, part: Self::Part, column: usize, cx: &mut Context<Self>) -> Result<()>;
     /// The stack of added basic lands of kind `index`, in WUBRG order.
-    fn basic(index: usize) -> Self::Slot;
+    fn land(&self, index: usize) -> Self::Slot;
     /// The basic lands' names, and how many of each are added to the main
     /// deck, in WUBRG order.
     fn added_basics(&self) -> ([String; 5], [usize; 5]);

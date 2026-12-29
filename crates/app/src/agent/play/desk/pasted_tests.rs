@@ -43,6 +43,20 @@ fn the_list_is_read_from_the_message_and_what_is_missing_kept_by_name() {
 }
 
 #[test]
+fn a_lists_basic_lands_are_the_formats_own_where_a_set_has_them() {
+    let (dir, library) = library();
+    let land = "name = 'Mountain'\ntype_line = 'Basic Land — Mountain'\n";
+    std::fs::write(dir.path().join("Beta/card/mountain.toml"), land).unwrap();
+    let list = "40 Mountain\n20 Island\n\nSideboard\n2 Mountain";
+    let reply = answer(&library, list, serde_json::json!({"type": "deck_from_list", "name": "Pasted"}));
+    assert_eq!(reply.errors, Vec::<String>::new());
+    apply(library.root(), reply.actions);
+    let deck = library.deck("ALP + BET/Pasted").unwrap();
+    assert_eq!((deck.main, deck.sideboard), (vec!["40 BET:mountain".to_owned()], vec!["2 BET:mountain".to_owned()]));
+    assert_eq!((deck.basics.island, deck.basics.total()), (20, 20), "no set has an Island");
+}
+
+#[test]
 fn a_name_of_several_cards_waits_for_which_and_takes_the_choice() {
     let (_dir, library) = library();
     let list = "4 Bolt\n56 Mountain";

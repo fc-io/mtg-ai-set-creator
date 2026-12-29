@@ -57,6 +57,11 @@ pub struct Deal {
     pub runs: BTreeMap<String, String>,
     /// Set-relative card stem to frozen card.
     pub cards: BTreeMap<String, Card>,
+    /// The set's own basic lands of the kinds none was dealt of, by stem as
+    /// `cards`: what an added basic is ([`Self::basic`]). Nothing for a deal
+    /// from before them.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub basics: BTreeMap<String, Card>,
     /// Old deals discarded every translation. Distinguish those from a
     /// new deal of cards that had no translation when drafted.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

@@ -86,10 +86,15 @@ pub enum DeckOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         across: Option<usize>,
     },
-    /// The added basics that make the main deck `total` cards, as the deck
-    /// builder's Suggest Lands gives them ([`files::suggest_basics`]).
+    /// The basic lands that make the main deck `total` cards, as the deck
+    /// builder's Suggest Lands gives them ([`DeckFile::suggest_lands`]).
+    /// `lands`, white to green, are the cards it gets for them
+    /// ([`files::BasicLands`]), as `card` names them: a kind left out is the
+    /// preset.
     Lands {
         total: usize,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        lands: Vec<String>,
     },
     /// How the part is drawn, when it is: what the steps after it add goes
     /// where it shows ([`Laying`]).
@@ -199,12 +204,13 @@ impl DeckOp {
                 let places: Vec<_> = places.iter().map(PlaceCards::place).collect();
                 deck.place_cards(*part, &places, *across, cards).map(drop)
             }
-            DeckOp::Lands { total } => {
+            DeckOp::Lands { total, lands } => {
                 ensure!(
                     (1..=MAX_COUNT as usize).contains(total),
                     "a deck is suggested lands to 1 to {MAX_COUNT} cards"
                 );
-                deck.basics = files::suggest_basics(deck, cards, *total);
+                let to = std::array::from_fn(|i| lands.get(i).map_or(Slot::Basic(i), |card| slot_of(card)));
+                deck.suggest_lands(cards, *total, &to);
                 Ok(())
             }
             DeckOp::Become { text } => {

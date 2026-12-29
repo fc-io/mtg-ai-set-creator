@@ -201,7 +201,9 @@ impl Frozen {
 
     /// The cards of `draft` in the set at `root`.
     pub fn for_draft(root: &Path, draft: &crate::draft::Draft) -> Frozen {
-        Self::for_cards_live(root, draft.deal.commit.as_deref(), &draft.deal.live, draft.deal.cards.values())
+        let deal = &draft.deal;
+        let cards = deal.cards.values().chain(deal.basics.values());
+        Self::for_cards_live(root, deal.commit.as_deref(), &deal.live, cards)
     }
 
     /// The cards of a limited game, kept in the set at `root`.

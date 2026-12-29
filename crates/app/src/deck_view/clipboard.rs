@@ -62,8 +62,9 @@ pub(crate) fn item(
     ClipboardItem::new_string_with_json_metadata(text, CopiedCards { deck_cards })
 }
 
-/// The cards `item` holds, a deck list's looked for in `catalog`.
-pub(crate) fn read(item: Option<ClipboardItem>, catalog: &Catalog) -> Result<Pasted> {
+/// The cards `item` holds, a deck list's looked for in `catalog`; `lands` are
+/// its basic lands that name no set.
+pub(crate) fn read(item: Option<ClipboardItem>, catalog: &Catalog, lands: &[Slot; 5]) -> Result<Pasted> {
     let none = "There are no cards on the clipboard: copy some in a deck, or a deck list.";
     let item = item.context(none)?;
     let [ClipboardEntry::String(text)] = item.entries() else { bail!(none) };
@@ -77,11 +78,11 @@ pub(crate) fn read(item: Option<ClipboardItem>, catalog: &Catalog) -> Result<Pas
     }
     // Something else of the app's: a deck copied in the sidebar.
     ensure!(text.metadata.is_none(), "That isn't cards: a deck copied in the sidebar is pasted there.");
-    read_list(&text.text, catalog)
+    read_list(&text.text, catalog, lands)
 }
 
 /// The cards of a deck list written by another program.
-fn read_list(text: &str, catalog: &Catalog) -> Result<Pasted> {
+fn read_list(text: &str, catalog: &Catalog, lands: &[Slot; 5]) -> Result<Pasted> {
     let none = "The text on the clipboard isn't a deck list.";
     let list = deck_list::parse(text).ok().context(none)?;
     let found: Vec<Found> = {
@@ -100,7 +101,8 @@ fn read_list(text: &str, catalog: &Catalog) -> Result<Pasted> {
         Found::Missing(_) => Pick::NameOnly,
     };
     let picks: Vec<Pick> = found.iter().map(pick).collect();
-    let (deck, mut notes) = deck_list::build(&list, &picks);
+    let (mut deck, mut notes) = deck_list::build(&list, &picks);
+    deck.presets_to(lands);
     let named = picks.iter().filter(|pick| **pick == Pick::NameOnly).count();
     if named > 0 {
         let cards = ui::count(named, "card isn't", "cards aren't");

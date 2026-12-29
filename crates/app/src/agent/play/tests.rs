@@ -723,6 +723,36 @@ fn suggested_lands_are_the_buttons() {
 }
 
 #[test]
+fn a_basic_land_by_its_name_is_the_formats_own() {
+    let (dir, library) = library();
+    let land = "name = 'Mountain'\ntype_line = 'Basic Land — Mountain'\n";
+    fs::write(dir.path().join("Beta/card/mountain.toml"), land).unwrap();
+    let has = || {
+        let deck = library.deck(BURN).unwrap();
+        (deck.basics.mountain, deck.count_of(Part::Main, "BET:mountain"))
+    };
+    let make = |actions: &str| {
+        let reply = answer(&library, actions);
+        assert!(reply.errors.is_empty(), "{:?}", reply.errors);
+        apply(library.root(), reply.actions);
+    };
+    make(r#"{"type": "set_basics", "basics": {"mountain": 9, "forest": 2}}"#);
+    assert_eq!(has(), (0, 9), "presets it had are the format's now");
+    assert_eq!(library.deck(BURN).unwrap().basics.forest, 2, "no set has one");
+    make(r#"{"type": "add_cards", "cards": ["2 Mountain"]}"#);
+    assert_eq!(has(), (0, 11));
+    make(r#"{"type": "remove_cards", "cards": ["3 Mountain"]}"#);
+    assert_eq!(has(), (0, 8));
+    make(r#"{"type": "move_cards", "to": "sideboard", "cards": ["1 Mountain"]}"#);
+    assert_eq!((has(), library.deck(BURN).unwrap().count_of(Part::Sideboard, "BET:mountain")), ((0, 7), 1));
+    let reply = answer(&library, r#"{"type": "remove_cards", "cards": ["30 Mountain"]}"#);
+    assert!(edits(&reply)[0].refused[0].contains("has 7 Mountain, not 30"), "{:?}", edits(&reply)[0].refused);
+    make(r#"{"type": "suggest_lands", "total": 60}"#);
+    let deck = library.deck(BURN).unwrap();
+    assert!(deck.main_count() == 60 && has().0 == 0 && has().1 > 0, "{:?}", deck.main);
+}
+
+#[test]
 fn the_stub_suggests_lands_in_both_languages() {
     let (_dir, library) = library();
     let context = context(&library, Some(BURN));

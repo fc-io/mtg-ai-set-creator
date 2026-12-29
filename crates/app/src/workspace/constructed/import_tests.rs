@@ -90,6 +90,19 @@ fn a_pasted_list_waits_for_the_choice_and_makes_one_deck_in_the_folder(cx: &mut 
 }
 
 #[gpui_kit::test]
+fn an_imported_lists_basic_lands_are_the_formats_own_where_a_set_has_them(cx: &mut TestAppContext) {
+    let (dir, library) = two_bolts();
+    let island = "name='Island'\ntype_line='Basic Land — Island'";
+    fs::write(dir.path().join("Beta/card/island.toml"), island).unwrap();
+    let (view, cx) = window(cx, &library);
+    paste(&view, "Mixed", "// Blue\n\n4 Owl\n20 Island\n3 Swamp", cx);
+    click(cx, "import-create");
+    let deck = library.deck("Mixed/Blue").unwrap();
+    assert_eq!(deck.main, ["4 BET:owl", "20 BET:island"]);
+    assert_eq!((deck.basics.swamp, deck.basics.total()), (3, 3));
+}
+
+#[gpui_kit::test]
 fn escape_closes_the_dialog_and_writes_nothing(cx: &mut TestAppContext) {
     let (_dir, library) = two_bolts();
     let (view, cx) = window(cx, &library);

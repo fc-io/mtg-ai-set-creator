@@ -52,7 +52,7 @@ fn validate(d: &Draft) -> Result<()> {
     // in the editor. Don't take paths outside the set from another clone.
     let relative =
         |s: &str| !s.contains(['\\', ':', '\0']) && s.split('/').all(|part| !matches!(part, "" | "." | ".."));
-    for (stem, card) in &d.deal.cards {
+    for (stem, card) in d.deal.cards.iter().chain(&d.deal.basics) {
         ensure!(relative(stem), "Invalid card path in draft");
         let art = card.art.iter().chain(&card.card_image).chain(card.faces.iter().filter_map(|f| f.art.as_ref()));
         for path in art {

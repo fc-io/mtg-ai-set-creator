@@ -264,7 +264,11 @@ impl Layout {
         for (i, is_main) in [true, false].into_iter().enumerate() {
             let area = out.area_mut(is_main);
             if area.sort == Sort::Custom {
-                let kind = |slot: &Slot| deck_piles::kind_of(slot, card_of(d, slot));
+                // A drafted basic land isn't in the added ones' piles.
+                let kind = |slot: &Slot| match (deck_piles::kind_of(slot, card_of(d, slot)), slot) {
+                    (deck_piles::Kind::Basic(_), Slot::Card(_)) => deck_piles::Kind::Basic(None),
+                    (kind, _) => kind,
+                };
                 let added = deck_piles::add(&mut area.columns, &mut area.rows, &adds[i], drawn, kind, |_| false);
                 moved[i] = Some(added);
             } else {

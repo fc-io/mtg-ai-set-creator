@@ -21,7 +21,7 @@ The actions for a deck's cards:
 - {"type": "create_deck", "name": "Izzet Burn", "collection": "SWE + NOR", "main": ["4 SWE:shock", "2 NOR:owl"], "sideboard": ["2 SWE:giant"], "interest": ["1 NOR:dragon"], "basics": {"island": 10, "mountain": 14}, "sideboard_basics": {}, "notes": "What it is trying to do."}: a new deck, whole, in one action. Only name is required; "folder": "Aggro/Red" puts it in that folder, only when the player asks for one or keeps such decks in one.
 - add_cards ("cards": ["2 SWE:shock"], this many more), remove_cards (["1 SWE:shock", "all NOR:owl"]) and set_cards (["3 SWE:shock"], exactly this many; 0 for none), each with "section".
 - {"type": "move_cards", "deck": "Burn", "from": "main", "to": "sideboard", "cards": ["2 SWE:shock", "all NOR:owl"]}
-- {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12}}: exactly this many of the basic lands named; the others stay.
+- {"type": "set_basics", "deck": "Burn", "section": "main", "basics": {"mountain": 12}}: exactly this many of the basic lands named, whichever printings the section has; the others stay.
 - {"type": "suggest_lands", "deck": "Burn", "total": 60}: the main deck's basic lands as the app's Suggest Lands button sets them, to that many cards in all (60 when left out). Asked for lands or a better mana base, use this rather than counting yourself, unless the player says which lands.
 - {"type": "sort_deck", "deck": "Burn", "section": "main", "sort": "mana value", "layout": "free"}: sort is mana value (what people also call mana cost, CMC or curve), color or custom (by hand); layout is columns or free; one left out stays. section may be a list, or "all".
 - set_deck_notes ("notes"), rename_deck ("name"), duplicate_deck ("name", the copy's: later actions can change it by it).
@@ -30,7 +30,7 @@ The others, by topic (@HOW@):
 
 In them:
 - deck is a deck's name, with its folder as the library lists it ("Aggro/Burn") when two of a collection have it (or its key, "SWE + NOR/Aggro/Burn", when decks of two collections do); left out, the open deck. collection is a collection's name; left out, the open one. section is main (when left out), sideboard or interest.
-- A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them.
+- A card is written as the request and the card list give it, SET:card ("SWE:shock"), with the number of copies before it. Use only cards of the deck's collection that the request or a lookup shows; never a card you remember from the real game, and never a token. Ordinary basic lands (Plains, Island, Swamp, Mountain, Forest) need no set and go in basics, any number of them: the app uses the card of one of the format's sets when one has it, else an ordinary one.
 - Asked to sort a deck, in any language ("sort by CMC", "sortera efter mana"), use sort_deck. The request says how each section of the open decks is laid out now; the order of lines in its lists says nothing about that. When it is so already, say so and leave the action out.
 - Change a deck with the smallest actions that do it, not by making it again: the player's arrangement of the cards stays. Change only the decks the request is about.
 

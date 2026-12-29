@@ -14,7 +14,7 @@ impl Stack for Slot {
 fn kind(slot: &Slot) -> Kind {
     match slot.0 {
         name if name.starts_with("Dual") => Kind::Land,
-        _ if slot.basic().is_some() => Kind::Basic,
+        _ if slot.basic().is_some() => Kind::Basic(slot.basic()),
         _ => Kind::Spell,
     }
 }

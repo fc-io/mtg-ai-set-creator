@@ -84,7 +84,11 @@ impl Pinned {
         self.pending.clear();
         self.generation += 1;
         self.of = Some((d.id.clone(), None));
-        self.source = Some((d.deal.commit.clone(), d.deal.live.clone(), d.deal.cards.values().cloned().collect()));
+        self.source = Some((
+            d.deal.commit.clone(),
+            d.deal.live.clone(),
+            d.deal.cards.values().chain(d.deal.basics.values()).cloned().collect(),
+        ));
         self.wanted = true;
     }
 
@@ -106,7 +110,8 @@ impl DraftView {
         if self.frozen.dealing {
             return Ok(());
         }
-        let (root, cards) = (self.root.clone(), d.deal.cards.clone());
+        let (root, cards) =
+            (self.root.clone(), d.deal.cards.clone().into_iter().chain(d.deal.basics.clone()).collect());
         #[cfg(test)]
         if !self.frozen.background {
             let pin = card::frozen::pin_within(&root, &cards, card::frozen::PIN_WAIT);

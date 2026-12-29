@@ -709,8 +709,8 @@ fn land_colors(card: &Card) -> [bool; 5] {
     colors
 }
 
-/// Added basics that make the main deck `size` cards (60) with its other
-/// cards, as the draft's builder suggests lands: a color the spells ask
+/// How many of each basic land make the main deck `size` cards (60) with its
+/// other cards, whatever basic lands it has now (presets or a set's), as the draft's builder suggests lands: a color the spells ask
 /// for that no land makes yet comes first, then each land goes to the
 /// color with the most colored mana symbols per land making it (a hybrid
 /// symbol counting for the color it needs more). A deck already that big
@@ -719,9 +719,12 @@ pub fn suggest_basics(deck: &DeckFile, cards: &BTreeMap<String, Card>, size: usi
     use crate::mana::SymbolKind;
     let (mut demand, mut sources, mut hybrid, mut others) = ([0usize; 5], [0usize; 5], Vec::new(), 0);
     for line in deck.lines(Part::Main).0 {
-        let n = line.count as usize;
+        let (n, card) = (line.count as usize, cards.get(&line.key()));
+        if card.and_then(basic_index).is_some() {
+            continue;
+        }
         others += n;
-        let Some(card) = cards.get(&line.key()) else { continue };
+        let Some(card) = card else { continue };
         if stats::is_land(card) {
             for (count, makes) in sources.iter_mut().zip(land_colors(card)) {
                 *count += n * usize::from(makes);
@@ -741,7 +744,7 @@ pub fn suggest_basics(deck: &DeckFile, cards: &BTreeMap<String, Card>, size: usi
         demand[i] += n;
     }
     if demand.iter().all(|&d| d == 0) {
-        return deck.basics;
+        return Basics::from_counts(deck.land_counts(Part::Main, cards));
     }
     let mut basics = [0u32; 5];
     for _ in others..size {
@@ -789,6 +792,10 @@ pub fn to_game_deck(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Result<s
 pub fn basic_name(index: usize) -> &'static str {
     BASICS[index % BASICS.len()]
 }
+
+#[path = "decks_lands.rs"]
+mod lands;
+pub use lands::{BasicLands, basic_index, first_printings};
 
 #[path = "decks_files.rs"]
 mod files;

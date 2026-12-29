@@ -45,15 +45,19 @@ pub enum Kind {
     Spell,
     /// A land that is no basic: these share piles.
     Land,
-    /// Each basic land has piles of its own.
-    Basic,
+    /// Each basic land has piles of its own, in columns whichever printings
+    /// they are of (a free area's piles are found by card): its place in WUBRG order, `None` for one of another name, whose
+    /// piles are its card's.
+    Basic(Option<usize>),
 }
 
 /// The [`Kind`] of a stack, `card` its card.
 pub fn kind_of<S: Stack>(slot: &S, card: Option<&Card>) -> Kind {
     match (slot.basic(), card) {
-        (Some(_), _) => Kind::Basic,
-        (None, Some(card)) if stats::is_basic_land(card) => Kind::Basic,
+        (Some(index), _) => Kind::Basic(Some(index % BASICS.len())),
+        (None, Some(card)) if stats::is_basic_land(card) => {
+            Kind::Basic(BASICS.iter().position(|name| *name == card.name))
+        }
         (None, Some(card)) if stats::is_land(card) => Kind::Land,
         _ => Kind::Spell,
     }
@@ -150,11 +154,13 @@ pub fn add<S: Stack>(
     let mut piles: Vec<(Vec<S>, bool)> = Vec::new();
     for (slot, n) in merged {
         let of = kind(&slot);
-        let many = of == Kind::Basic || nth.get(&slot).copied().unwrap_or(0) + n > PLAYSET;
+        // Its own cards; of a basic land, any printing's.
+        let same = |other: &S| *other == slot || (matches!(of, Kind::Basic(Some(_))) && kind(other) == of);
+        let many = matches!(of, Kind::Basic(_)) || nth.get(&slot).copied().unwrap_or(0) + n > PLAYSET;
         // Its piles: a column, how many of it are there, where the last is.
         let mut own: Vec<(usize, usize, usize)> = Vec::new();
         for (c, column) in entries.iter().enumerate() {
-            let lies = || column.iter().enumerate().filter(|(_, entry)| entry.0 == slot).map(|(i, _)| i);
+            let lies = || column.iter().enumerate().filter(|(_, entry)| same(&entry.0)).map(|(i, _)| i);
             if let Some(last) = lies().last() {
                 own.push((c, lies().count(), last));
             }
@@ -383,10 +389,11 @@ pub fn add_free<S: Stack>(
 ) {
     let mut piles: Vec<(S, usize)> = Vec::new();
     for (slot, n) in adds.iter().filter(|(_, n)| *n > 0) {
+        let of = kind(slot);
         let mut own = free_piles(places, slot);
         let all: usize = own.iter().map(Vec::len).sum();
         own.sort_by_key(|pile| std::cmp::Reverse(pile.len()));
-        let many = kind(slot) == Kind::Basic || all + n > PLAYSET;
+        let many = matches!(of, Kind::Basic(_)) || all + n > PLAYSET;
         let mut left = *n;
         for pile in &own {
             let room = if many { PILE.saturating_sub(pile.len()) } else { left };

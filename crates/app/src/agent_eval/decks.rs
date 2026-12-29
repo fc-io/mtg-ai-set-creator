@@ -166,7 +166,7 @@ impl DeckCheck {
                 let size = deck.main_count();
                 let spells = DeckFile { basics: Basics::default(), ..deck.clone() };
                 let want = card::decks::suggest_basics(&spells, &scored.pool.cards, size).counts();
-                let have = deck.basics.counts();
+                let have = deck.land_counts(Part::Main, &scored.pool.cards);
                 if want.iter().zip(have).any(|(want, have)| want.abs_diff(have) > *off) {
                     wrong.push(format!("basics {have:?} in WUBRG order, Suggest Lands gives {want:?}"));
                 }

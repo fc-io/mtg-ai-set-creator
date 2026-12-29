@@ -60,9 +60,10 @@ pub fn from_build(d: &Draft, b: &Build, name: &str) -> Result<Deck> {
     }
     for (index, &count) in b.basics.iter().enumerate() {
         ensure!(count <= MAX_DECK, "Too many added basic lands.");
+        // Called as an added one, drawn as the set's own if it has one.
         let (stem, card) = basic(index);
         if count > 0 {
-            deck.cards.insert(stem.clone(), card);
+            deck.cards.insert(stem.clone(), d.deal.basic(index).map_or(card, |(_, own)| own.clone()));
         }
         deck.stems.extend(std::iter::repeat_n(stem, count));
     }

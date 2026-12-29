@@ -177,6 +177,13 @@ pub struct DeckView {
     pool_loaded: bool,
     /// The pool sets' folders and settings, by code.
     looks: HashMap<String, Look>,
+    /// The basic lands of the format's sets, for the land icons and Suggest
+    /// Lands.
+    basic_lands: Arc<card::decks::BasicLands>,
+    /// What each land icon adds next: a printing at random, a new one after
+    /// each time ([`Self::roll_land`]).
+    rolled: [Slot; 5],
+    chance: card::print_run::sheets::Rng,
     pub(crate) open: Option<Open>,
     /// Undo and redo ([`steps`]).
     steps: DeckSteps,
@@ -394,6 +401,9 @@ impl DeckView {
             quick: Default::default(),
             pool_loaded: false,
             looks: HashMap::new(),
+            basic_lands: Default::default(),
+            rolled: std::array::from_fn(Slot::Basic),
+            chance: card::print_run::sheets::Rng::new(card::print_run::sheets::fresh_seed()),
             open: None,
             steps: Default::default(),
             deck_scroll: ScrollHandle::new(),
@@ -550,15 +560,19 @@ impl DeckView {
             let metas = looks.iter().map(|(code, look)| (code.clone(), look.meta.clone())).collect();
             let catalog = card::deck_list::Catalog::new(&pool.cards, &metas);
             let names = card::deck_list::search::Names::new(&pool.cards, &metas, format.as_deref());
-            (pool, looks, catalog, names)
+            let sets = format.unwrap_or_default();
+            let basics = card::decks::BasicLands::new(&pool.cards, &metas, &sets);
+            (pool, looks, catalog, names, basics)
         });
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks, catalog, names) = task.await;
+            let (pool, looks, catalog, names, basics) = task.await;
             this.update(cx, |this, cx| {
                 this.pool = Arc::new(pool);
                 this.catalog = Arc::new(catalog);
                 this.names = Arc::new(names);
                 this.looks = looks;
+                this.basic_lands = Arc::new(basics);
+                (0..5).for_each(|index| this.roll_land(index));
                 this.pool_loaded = true;
                 this.loading = None;
                 this.find_again(cx);
@@ -566,6 +580,18 @@ impl DeckView {
             })
             .ok();
         }));
+    }
+
+    /// Picks what the land icon `index` adds next.
+    fn roll_land(&mut self, index: usize) {
+        self.rolled[index] = self.basic_lands.random(index, &mut self.chance);
+    }
+
+    /// What a basic land asked for by its name alone is in the open deck,
+    /// always the same: Quick add's and a pasted list's.
+    fn picked_lands(&self) -> [Slot; 5] {
+        let picks = |open: &Open| self.basic_lands.picks(&open.deck, &self.pool.cards);
+        self.open.as_ref().map_or_else(|| std::array::from_fn(Slot::Basic), picks)
     }
 
     /// The set a card of the pool is drawn with.

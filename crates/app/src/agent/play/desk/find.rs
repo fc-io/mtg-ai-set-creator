@@ -2,7 +2,7 @@
 //! the answer makes ([`super`]): collections, decks, cards, folders and sets.
 
 use anyhow::{Context as _, bail, ensure};
-use card::decks::{DeckFile, Part, Slot, basic_name, dir_of, in_dir};
+use card::decks::{DeckFile, Part, Slot, dir_of, in_dir};
 use card::play::{Collection, Laying, Pool, deck_rel, slot_of};
 use serde_json::Value;
 
@@ -150,12 +150,18 @@ impl Desk<'_> {
     }
 
     /// The card `asked` names for a deck of the collection in `folder`: a basic
-    /// land's name, a card's key, or a name only one card has. `held`: a
+    /// land's name (the printing the deck has or gets), a card's key, or a name only one card has. `held`: a
     /// card the deck holds may be named whatever set it is of (to take it
     /// out).
     pub(in crate::agent::play) fn card(&mut self, at: usize, asked: &str, held: bool) -> Result<String, String> {
         if let Slot::Basic(index) = slot_of(asked) {
-            return Ok(basic_name(index).to_owned());
+            let deck = self.decks[at].deck.clone();
+            let has = |card: &Slot| Part::ALL.iter().any(|&part| deck.stack_count(part, card) > 0);
+            let pick = match held && has(&Slot::Basic(index)) {
+                true => Slot::Basic(index),
+                false => self.land_picks(at)[index].clone(),
+            };
+            return Ok(super::card_name(&pick));
         }
         let (folder, deck) = (self.decks[at].folder.clone(), self.decks[at].deck.clone());
         let pool = self.pool(&folder, &deck);

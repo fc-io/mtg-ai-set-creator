@@ -350,7 +350,7 @@ pool are the ones you drafted: a move never adds or loses one, nothing is
 pasted into it, and Delete takes added basic lands away but sends a main
 deck's cards to the sideboard.
 
-Add ordinary basic lands with the five **land icons** (the mana symbols,
+Add basic lands with the five **land icons** (the mana symbols,
 white to green) in the main deck's top row, here and in a
 [constructed deck](#building-a-deck) alike:
 
@@ -360,12 +360,17 @@ white to green) in the main deck's top row, here and in a
 - right-click it to add 1, 5, 10 or 20, to remove one, or to remove all of
   that land from the main deck.
 
+A land is the set's own card when the set has that basic land (one that was
+dealt, else the one with the lowest collector number), in the deck and in its
+games, else an ordinary one. A draft dealt before the app kept them has the
+set's only where a pack held one.
+
 Or try **Suggest Lands**, beside them. Every added basic
 is a card of its own, in [piles of eight](#piles-of-eight) of its kind; drag one to
 another column or to the other section like any card. The one under the
 pointer has a small **−** and **+**; right-click has **Add Copy**,
 **Remove This Copy** and **Remove All Copies** (**Edit Card** is grayed
-out: an added land is no card of the set), and Delete removes it. `⌘D`
+out: an added land is no card of the pool), and Delete removes it. `⌘D`
 (Ctrl elsewhere) adds one more of each added basic selected, or of the one
 under the pointer; never of a card of your pool, which you have only as
 often as you drafted or opened it. A game deals only the main
@@ -971,11 +976,11 @@ played nor sideboarded). Each section:
   gets taller. The card under the pointer has a small **−** (removes that copy)
   and **+** (adds one under it), and Delete removes it;
 - gets what the app adds, 20 Islands say, in [piles of eight](#piles-of-eight);
-- takes ordinary basic lands, drawn as the collection's own when a set of it
-  has them: the main deck's **land icons** add them by double-click, drag
-  (to any section) and right-click, as in
-  [Limited](#draft-and-build). **Suggest Lands**, beside them, sets the
-  main deck's to make a 60-card deck, by the colored mana symbols of its
+- takes basic lands: the main deck's **land icons** add them by double-click,
+  drag (to any section) and right-click, as in
+  [Limited](#draft-and-build), as cards of the format's sets
+  [where one has them](#which-basic-land). **Suggest Lands**, beside them, sets
+  the main deck's to make a 60-card deck, by the colored mana symbols of its
   spells. In a narrow pane (a split) the top row stays on one line: words
   give way to icons, named in their tooltips.
 
@@ -1062,6 +1067,36 @@ afterwards by itself. **Split into Piles** does it, in the right-click menu of
 the count over a column with more than eight of a card, beside **Select
 Column**. In a sorted section the piles are always eight: make it **Custom** to
 have taller ones.
+
+#### Which basic land
+
+The land icons, Quick add, pasted lists, **Suggest Lands** and the agent add a real card of the
+format's sets when one has a basic land of that name (a Plains of your own set
+or of a Magic set), which opens, counts and exports as any card. When none
+has, they add an ordinary basic land, a preset of no set.
+
+A **land icon** takes one at random of all the printings the format's sets
+have, every art of every set. All that one action adds are the same: **Add 5**
+gives five of one, a drag the one it shows. The next time it takes another.
+
+All else always gives a deck the same printing: Quick add, a pasted or imported
+list that names no set for the land (one that does keeps its own), **Suggest
+Lands** and the agent. It is the first of these there is:
+
+1. the one it has the most copies of, in any section;
+2. the one of the set its other basic lands are from;
+3. the one of the set most of its main deck and sideboard are from;
+4. the one of the newest set: your own sets before Magic's, those by their
+   release date.
+
+Of several arts in a set it is the one with the lowest collector number. Lands
+of one name share their [piles](#piles-of-eight) when added to columns,
+whichever printings they are; in a Free section each printing has its own. A basic land with a name of its own (Snowy Peak) is a card like any other.
+
+Presets a deck has already stay until you take them out or use **Suggest
+Lands**, which puts the format's in their place. The icons' counts, **Remove
+One** and **Remove All** are of every printing, presets first. In Limited, a deck's added
+lands of a kind are all [one card](#draft-and-build).
 
 #### Quick add
 

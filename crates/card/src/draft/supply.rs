@@ -148,6 +148,27 @@ fn snapshot<'a>(cards: Vec<SetCard>, stems: impl Iterator<Item = &'a String>) ->
     cards.into_iter().filter(|c| keep.contains(&c.name)).map(|c| (c.name, freeze(c.card))).collect()
 }
 
+/// The set's first printing of each basic land it has.
+fn own_basics(cards: &[SetCard]) -> Vec<(String, Card)> {
+    let firsts = crate::decks::first_printings(cards.iter().map(|c| (c.name.as_str(), &c.card)));
+    firsts.into_iter().flatten().map(|(stem, card)| (stem.to_owned(), freeze(card.clone()))).collect()
+}
+
+impl Deal {
+    /// Keeps those of `basics` of which the deal has no card.
+    fn keep_basics(&mut self, basics: Vec<(String, Card)>) {
+        let dealt =
+            |card: &Card| self.cards.values().any(|own| own.name == card.name && crate::stats::is_basic_land(own));
+        self.basics = basics.into_iter().filter(|(_, card)| !dealt(card)).collect();
+    }
+
+    /// The set's own card for the added basic `index`, by stem: one that was
+    /// dealt, else the set's. `None` for a set without one: the preset.
+    pub fn basic(&self, index: usize) -> Option<(&String, &Card)> {
+        self.cards.iter().chain(&self.basics).find(|(_, card)| crate::decks::basic_index(card) == Some(index))
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn boosters_for(
     root: &Path,
@@ -199,7 +220,9 @@ fn boosters_for(
     }
     deal.leftovers -= deal.copies.len();
     deal.packs = (0..deal.copies.len()).step_by(pack_size).map(|i| (i..i + pack_size).collect()).collect();
+    let basics = own_basics(&cards);
     deal.cards = snapshot(cards, deal.copies.iter());
+    deal.keep_basics(basics);
     Ok(deal)
 }
 
@@ -309,8 +332,10 @@ fn arena_for_seats(
 ) -> Result<Deal> {
     ensure!(strength <= 100, "Arena history strength must be between 0 and 100%.");
     let (mut deal, Supply { cards, runs, .. }) = load(root, cards, name, recipe, seed, Format::Arena)?;
+    let basics = own_basics(&cards);
     deal.cards = snapshot(cards, runs.iter().flat_map(|r| r.copies.iter().map(|c| &c.card)));
     ensure!(deal.cards.len() >= ARENA_CHOICES, "Arena needs at least three distinct eligible cards.");
+    deal.keep_basics(basics);
     deal.arena_filter = Some(filter);
     let mut evidence = BTreeMap::new();
     for row in ranking::arena_scores(history, filter) {
@@ -502,6 +527,37 @@ mod tests {
             let names: Vec<_> = pack.iter().map(|&id| draft.copies[id].as_str()).collect();
             assert_eq!(names, saved.cards.iter().map(|line| line.card.as_str()).collect::<Vec<_>>(), "{}", saved.label);
         }
+    }
+
+    #[test]
+    fn an_added_basic_is_the_sets_own_where_it_has_one() {
+        let dir = set();
+        let root = dir.path();
+        let land = |file: &str, name: &str, number: u32| {
+            let text =
+                format!("name='{name}'\ntype_line='Basic Land — {name}'\ncollector_number='{number}'\nart='a.png'");
+            fs::write(root.join(format!("card/{file}.toml")), text).unwrap();
+        };
+        land("island-b", "Island", 21);
+        land("island-a", "Island", 22);
+        let text = "[sheet]\ntotal=120\ncards=['120 b']\n";
+        fs::write(root.join("print runs/commons.toml"), format!("template='custom'\n{text}")).unwrap();
+        let dealt = sealed(root, "commons", false, Some(1), 15).unwrap();
+        // None was dealt: it is beside the cards that were, not among them.
+        assert_eq!(dealt.cards.keys().collect::<Vec<_>>(), ["b"]);
+        assert_eq!(dealt.basic(1).map(|(stem, _)| stem.as_str()), Some("island-b"));
+        assert_eq!(dealt.basic(0), None, "the preset");
+        // A deal keeps it in its file, one without any is written as before.
+        let text = toml::to_string(&dealt).unwrap();
+        assert_eq!(toml::from_str::<Deal>(&text).unwrap().basics, dealt.basics);
+        assert!(!toml::to_string(&Deal { basics: BTreeMap::new(), ..dealt.clone() }).unwrap().contains("[basics"));
+        // A game plays it, as the added land it is.
+        let d = Draft { deal: dealt, ..Draft::default() };
+        let build = crate::draft::Build { main: vec![0], basics: [2, 3, 0, 0, 0], ..Default::default() };
+        let deck = crate::game::setup::from_build(&d, &build, "Blue").unwrap();
+        assert_eq!(deck.stems.len(), 6);
+        assert_eq!(deck.cards["~basic/island"].art.as_deref(), Some("a.png"));
+        assert_eq!(deck.cards["~basic/plains"], crate::game::setup::basic(0).1);
     }
 
     fn set() -> tempfile::TempDir {

@@ -143,13 +143,21 @@ impl DeckView {
         cx.notify();
     }
 
+    /// The card `found` is: a basic land, the format's own if it has one.
+    fn quick_card(&self, found: &Match) -> Slot {
+        match found.slot {
+            Slot::Basic(index) => self.picked_lands()[index].clone(),
+            Slot::Card(_) => found.slot.clone(),
+        }
+    }
+
     /// Enter: adds the card shown to `to`.
     fn quick_add(&mut self, part: Part, to: Part, window: &mut Window, cx: &mut Context<Self>) {
         let Some(found) = self.quick.0.get(&part).and_then(|field| field.found.get(field.at)).cloned() else {
             return;
         };
         self.acting();
-        let slots = vec![found.slot; found.count as usize];
+        let slots = vec![self.quick_card(&found); found.count as usize];
         let result = self.add_group(&slots, to, To::Own(self.drawn(to)), cx);
         if let Some(field) = self.quick.0.get_mut(&part) {
             field.went = None;
@@ -281,7 +289,8 @@ impl DeckView {
         let above = f32::from(by.top()) - GAP - MARGIN;
         let (body, wide, under) = match field.found.get(field.at) {
             Some(found) => {
-                let (card, look) = self.slot_card(&found.slot)?;
+                let slot = self.quick_card(found);
+                let (card, look) = self.slot_card(&slot)?;
                 let side = if card.sides() > 1 { found.face.min(1) } else { 0 };
                 let lies = hover::lies(&card, side);
                 let (across, down) = if lies { (TALL, 1.) } else { (1., TALL) };
@@ -304,7 +313,7 @@ impl DeckView {
                     px(each),
                     side,
                     u8::from(lies),
-                    image_slot(&found.slot, side),
+                    image_slot(&slot, side),
                     window,
                     cx,
                 );
@@ -349,7 +358,12 @@ impl DeckView {
     /// How many the deck has, which of those found it is, its set if another
     /// one has a card of that name, and what Enter did or will do.
     fn quick_texts(&self, part: Part, field: &Field, found: &Match) -> Vec<(&'static str, String)> {
-        let of = |part| self.open.as_ref().map_or(0, |open| open.counts.stack(part, &found.slot));
+        // Of a basic land, every printing's.
+        let of = |part| match (&self.open, &found.slot) {
+            (None, _) => 0,
+            (Some(open), Slot::Basic(index)) => open.deck.land_counts(part, &self.pool.cards)[*index],
+            (Some(open), slot) => open.counts.stack(part, slot),
+        };
         let others = Part::ALL.into_iter().filter(|&other| other != part && of(other) > 0);
         let held = std::iter::once(part).chain(others);
         let held = held.map(|part| format!("{} in {}", of(part), named(part))).collect::<Vec<_>>().join(" · ");
@@ -416,7 +430,7 @@ impl DeckView {
         let Some(part) = self.quick_part(window, cx) else { return Default::default() };
         let field = &self.quick.0[&part];
         let Some(found) = field.found.get(field.at) else { return Default::default() };
-        (Some(found.slot.clone()), self.quick_texts(part, field, found).into_iter().map(|line| line.1).collect())
+        (Some(self.quick_card(found)), self.quick_texts(part, field, found).into_iter().map(|line| line.1).collect())
     }
 }
 

@@ -77,7 +77,9 @@ places = [{ card = "NOR:dragon", x = 0, y = 0 }, { card = "SWE:hydra", x = 140, 
   `plains`, `island`, `swamp`, `mountain`, `forest`, each a count, in the
   main deck: the basics a game shuffles up. **`[sideboard_basics]`** and
   **`[interest_basics]`** are the other sections' own, counted the same
-  way.
+  way. The deck builder adds these only for a land [no set of the format
+  has](play-mode.md#which-basic-land); a set's own is a line of `main` as any
+  card (`10 SWE:mountain`).
 
 A line naming a set this computer doesn't have stays as it is through every
 save, sync and change of the agent's; the deck says which set is missing
@@ -183,7 +185,8 @@ out, both said. Each card is then looked for in the format's sets: by its
 set's code (its own, Play Mode's or Cockatrice's) and collector number when
 the name fits, else by name, in any case, without accents, in every
 language the card has, by all its faces (`Fire // Ice`, `Fire/Ice`) or one
-of them. Basic lands become added basics unless the line names a set of the
+of them. Basic lands become [the format's own](play-mode.md#which-basic-land), or
+added basics when none of its sets has one, unless the line names a set of the
 format that has the card.
 
 Without any of those, a name goes by its letters and digits alone when one

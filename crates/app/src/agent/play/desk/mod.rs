@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use anyhow::{Context as _, anyhow, bail, ensure};
-use card::decks::{DeckFile, Drawn, Part, Slot, Sort, Spread, base_of, basic_name, in_dir};
+use card::decks::{BasicLands, DeckFile, Drawn, Part, Slot, Sort, Spread, base_of, basic_name, in_dir};
 use card::play::{
     Collection, Collections, DeckOp, Format, Laying, Library, PlaceCards, PlayChange, Pool, auto_name, deck_rel,
     folder_for, slot_of,
@@ -95,6 +95,9 @@ pub(super) struct Desk<'a> {
     decks: Vec<DeckDraft>,
     /// Pools read for decks of other collections, by their sets' codes.
     pools: HashMap<Vec<String>, std::sync::Arc<Pool>>,
+    /// The basic lands of the formats of the decks it changes, by their
+    /// sets' codes.
+    lands: HashMap<Vec<String>, std::sync::Arc<BasicLands>>,
     /// What the answer asked for that is so already or can't be, a
     /// sentence each.
     pub(super) said: Vec<String>,
@@ -204,8 +207,8 @@ pub(super) fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
     }
 }
 
-/// `{"mountain": 10}` as steps setting a part's basic lands.
-fn basics_of(value: &Value, part: Part) -> anyhow::Result<Vec<DeckOp>> {
+/// `{"mountain": 10}`: how many of which basic lands.
+fn basics_of(value: &Value) -> anyhow::Result<Vec<(usize, u32)>> {
     let counts = value.as_object().context("basics isn't a table such as {\"mountain\": 10}")?;
     counts
         .iter()
@@ -215,9 +218,17 @@ fn basics_of(value: &Value, part: Part) -> anyhow::Result<Vec<DeckOp>> {
             };
             let count = count.as_u64().and_then(|n| u32::try_from(n).ok());
             let count = count.with_context(|| format!("the count of {name} isn't a whole number"))?;
-            Ok(DeckOp::Set { part, card: basic_name(index).to_owned(), count })
+            Ok((index, count))
         })
         .collect()
+}
+
+/// A stack as a [`DeckOp`] names it.
+fn card_name(slot: &Slot) -> String {
+    match slot {
+        Slot::Card(key) => key.clone(),
+        Slot::Basic(index) => basic_name(*index).to_owned(),
+    }
 }
 
 impl<'a> Desk<'a> {
@@ -236,6 +247,7 @@ impl<'a> Desk<'a> {
             collections: collections.collect(),
             decks: Vec::new(),
             pools: HashMap::new(),
+            lands: HashMap::new(),
             said: Vec::new(),
             dirs: context.dirs.iter().map(|key| places::Dir { name: key.clone(), now: key.clone() }).collect(),
             steps: Vec::new(),
@@ -276,8 +288,8 @@ impl Desk<'_> {
             "set_basics" => {
                 let at = self.deck(action)?;
                 let part = part_of(action, "section")?.unwrap_or(Part::Main);
-                let ops = basics_of(action.get("basics").context("no basics given")?, part)?;
-                ops.into_iter().for_each(|op| self.make(at, op));
+                let counts = basics_of(action.get("basics").context("no basics given")?)?;
+                counts.into_iter().for_each(|(index, count)| self.set_land(at, part, index, count));
                 Ok(())
             }
             "suggest_lands" => {
@@ -507,16 +519,17 @@ impl Desk<'_> {
     /// and says when that isn't what comes of it.
     fn suggest_lands(&mut self, at: usize, total: usize) {
         let refused = self.decks[at].refused.len();
-        let before = self.decks[at].deck.basics;
+        let before = self.decks[at].deck.clone();
         let touched = self.decks[at].touched;
-        self.make(at, DeckOp::Lands { total });
+        let lands = self.land_picks(at).map(|slot| card_name(&slot)).to_vec();
+        self.make(at, DeckOp::Lands { total, lands });
         let draft = &mut self.decks[at];
         if draft.refused.len() > refused {
             return;
         }
         draft.lands = Some(total);
         let (name, main) = (draft.name().to_owned(), draft.deck.main_count());
-        let same = draft.deck.basics == before;
+        let same = (draft.deck.basics, &draft.deck.main) == (before.basics, &before.main);
         if same {
             draft.ops.pop();
             draft.touched = touched;
@@ -532,6 +545,71 @@ impl Desk<'_> {
             ));
         } else if same {
             self.said.push(format!("{name} already has the lands Suggest Lands gives it ({cards})."));
+        }
+    }
+
+    /// What the deck at `at` gets for each basic land: its format's own card
+    /// if a set has one, as the land icons add.
+    fn land_picks(&mut self, at: usize) -> [Slot; 5] {
+        let (folder, deck) = (self.decks[at].folder.clone(), self.decks[at].deck.clone());
+        let pool = self.pool(&folder, &deck);
+        let format = self.collections.iter().find(|draft| draft.folder == folder);
+        let codes = format.map(|draft| draft.collection.format.sets.clone()).unwrap_or_default();
+        let sets = &self.context.sets;
+        let lands = self.lands.entry(codes).or_insert_with_key(|codes| {
+            let roots = sets.roots_of(codes).into_iter();
+            let metas = roots.map(|(code, root)| (code, card::project::load_set(&root).unwrap_or_default()));
+            BasicLands::new(&pool.cards, &metas.collect(), codes).into()
+        });
+        lands.picks(&deck, &pool.cards)
+    }
+
+    /// Gives `part` of the deck at `at` exactly `count` of the basic land
+    /// `index`, whichever printings it has.
+    fn set_land(&mut self, at: usize, part: Part, index: usize, count: u32) {
+        let to = self.land_picks(at)[index].clone();
+        let deck = self.decks[at].deck.clone();
+        let pool = self.pool(&self.decks[at].folder.clone(), &deck);
+        let steps = deck.lands_set(part, index, count, &to, &pool.cards);
+        if steps.is_empty() {
+            // So already, said as any count that is.
+            let own = deck.stack_count(part, &to);
+            return self.make(at, DeckOp::Set { part, card: card_name(&to), count: own });
+        }
+        for (slot, count) in steps {
+            self.make(at, DeckOp::Set { part, card: card_name(&slot), count });
+        }
+    }
+
+    /// Takes `count` of the basic land `index` (all for `None`) out of
+    /// `part`, whichever printings it has, to the part `to` if there is one.
+    fn take_lands(&mut self, at: usize, (part, to): (Part, Option<Part>), index: usize, count: Option<u32>) {
+        let pick = self.land_picks(at)[index].clone();
+        let deck = self.decks[at].deck.clone();
+        let pool = self.pool(&self.decks[at].folder.clone(), &deck);
+        let held = deck.land_counts(part, &pool.cards)[index];
+        let count = count.unwrap_or(held);
+        let name = basic_name(index);
+        if held == 0 || count == 0 || count > held {
+            let part = part.title();
+            return self.refuse(
+                at,
+                match (held, count) {
+                    (0, _) => format!("{part} has no {name}"),
+                    (_, 0) => format!("a count of {name} is at least 1"),
+                    _ => format!("{part} has {held} {name}, not {count}"),
+                },
+            );
+        }
+        for (slot, count) in deck.lands_taken(part, index, count, &pick, &pool.cards) {
+            let (card, count) = (card_name(&slot), Some(count));
+            self.make(
+                at,
+                match to {
+                    Some(to) => DeckOp::Move { from: part, to, card, count },
+                    None => DeckOp::Remove { part, card, count },
+                },
+            );
         }
     }
 
@@ -596,6 +674,24 @@ impl Desk<'_> {
                     continue;
                 }
             };
+            // A basic land by its name is any printing of it the deck has.
+            if let Slot::Basic(index) = slot_of(asked.trim()) {
+                match (kind, copies) {
+                    ("set_cards", Copies::Some(count)) => {
+                        self.set_land(at, to, index, count);
+                        continue;
+                    }
+                    ("remove_cards" | "move_cards", _) if kind != "move_cards" || from != to => {
+                        let count = match copies {
+                            Copies::Some(count) => Some(count),
+                            Copies::All => None,
+                        };
+                        self.take_lands(at, (from, (kind == "move_cards").then_some(to)), index, count);
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
             let taking = kind != "add_cards" && (kind != "set_cards" || copies == Copies::Some(0));
             let card = match self.card(at, &asked, taking) {
                 Ok(card) => card,
@@ -660,7 +756,7 @@ impl Desk<'_> {
             [("basics", Part::Main), ("sideboard_basics", Part::Sideboard), ("interest_basics", Part::Interest)]
         {
             if let Some(value) = action.get(key).filter(|value| !value.is_null()) {
-                steps.extend(basics_of(value, part)?);
+                steps.extend(basics_of(value)?.into_iter().map(|(index, count)| (part, index, count)));
             }
         }
         let lists = [("main", Part::Main), ("sideboard", Part::Sideboard), ("interest", Part::Interest)]
@@ -676,7 +772,7 @@ impl Desk<'_> {
         }
         // Given again with the lists ("10 Mountain" in main), they are what
         // this says.
-        steps.into_iter().for_each(|op| self.make(at, op));
+        steps.into_iter().for_each(|(part, index, count)| self.set_land(at, part, index, count));
         if let Some(notes) = text_of(action, "notes") {
             self.make(at, DeckOp::Notes { text: notes.to_owned() });
         }

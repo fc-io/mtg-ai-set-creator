@@ -1,5 +1,6 @@
 //! The main deck's land icons: five mana icons, white to green, that add
-//! ordinary basic lands. A double-click adds one to the main deck; a drag
+//! basic lands: the format's or set's own card where it has one, else an
+//! ordinary one. A double-click adds one to the main deck; a drag
 //! ([`Drag`] from no section) adds one where it is dropped, in any
 //! section; right-click has the menu ([`menu_items`]), which acts on the
 //! main deck.
@@ -114,7 +115,7 @@ pub(super) fn land_icons<V: Sections>(
                 Drag {
                     owner: v.owner().unwrap_or_default(),
                     from: None,
-                    slot: V::basic(i),
+                    slot: v.land(i),
                     nth: 0,
                     with: Default::default(),
                     grab: Default::default(),

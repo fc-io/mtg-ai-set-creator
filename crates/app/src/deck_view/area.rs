@@ -132,8 +132,13 @@ impl DeckView {
         }
         if group.is_empty() {
             // A land icon: one more.
-            return self
-                .edit(cx, |deck, cards| deck.add_copies(std::slice::from_ref(&drag.slot), to, at, cards).map(drop));
+            self.lands_known()?;
+            self.edit(cx, |deck, cards| deck.add_copies(std::slice::from_ref(&drag.slot), to, at, cards).map(drop))?;
+            // The next one is another.
+            if let Some(index) = self.rolled.iter().position(|slot| *slot == drag.slot) {
+                self.roll_land(index);
+            }
+            return Ok(());
         }
         let was_selected = self.selecting.has(group[0].0, &group[0].1, group[0].2);
         self.move_group(&group, to, at, cx)?;
@@ -199,13 +204,24 @@ impl DeckView {
         ((available - gap * (per_row - 1.)) / per_row).floor().clamp(84. * z, 165. * z)
     }
 
-    /// Fills the added basics up to a 60-card deck by the colored mana
-    /// symbols of its spells (`card::decks::suggest_basics`).
+    /// Fills the basic lands up to a 60-card deck by the colored mana
+    /// symbols of its spells, with the format's own where it has them
+    /// (`DeckFile::suggest_lands`).
     pub(crate) fn suggest_lands(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.lands_known()?;
+        let lands = self.basic_lands.clone();
         self.edit_added(cx, |deck, cards| {
-            deck.basics = decks::suggest_basics(deck, cards, decks::MIN_MAIN);
+            let picks = lands.picks(deck, cards);
+            deck.suggest_lands(cards, decks::MIN_MAIN, &picks);
             Ok(())
         })
+    }
+
+    /// An error while the format's cards are still being read: which basic
+    /// lands it has isn't known yet, and a preset would be the wrong one.
+    fn lands_known(&self) -> Result<()> {
+        anyhow::ensure!(self.pool_loaded, "The format's cards are still being read: try again in a moment.");
+        Ok(())
     }
 
     /// A section: its top row, its columns or free field.
@@ -507,18 +523,33 @@ impl Sections for DeckView {
         self.edit(cx, |deck, cards| deck.split_piles(part, column, drawn, cards))
     }
 
-    fn basic(index: usize) -> Slot {
-        Slot::Basic(index)
+    fn land(&self, index: usize) -> Slot {
+        self.rolled[index].clone()
     }
 
     fn added_basics(&self) -> ([String; 5], [usize; 5]) {
-        let counts = self.open.as_ref().map(|open| open.deck.basics.counts()).unwrap_or_default();
+        let counts = |open: &Open| open.deck.land_counts(Part::Main, &self.pool.cards);
+        let counts = self.open.as_ref().map(counts).unwrap_or_default();
         (std::array::from_fn(|i| decks::basic_name(i).to_owned()), counts.map(|n| n as usize))
     }
 
     fn add_basics(&mut self, index: usize, delta: i32, cx: &mut Context<Self>) -> Result<()> {
-        self.edit_added(cx, |deck, _| {
-            deck.add_slot(Part::Main, &Slot::Basic(index), delta);
+        if delta > 0 {
+            self.lands_known()?;
+            // All of one printing.
+            let land = Sections::land(self, index);
+            self.edit_added(cx, |deck, _| {
+                deck.add_slot(Part::Main, &land, delta);
+                Ok(())
+            })?;
+            self.roll_land(index);
+            return Ok(());
+        }
+        let land = self.picked_lands()[index].clone();
+        self.edit_added(cx, |deck, cards| {
+            for (slot, count) in deck.lands_taken(Part::Main, index, delta.unsigned_abs(), &land, cards) {
+                deck.add_slot(Part::Main, &slot, -(count as i32));
+            }
             Ok(())
         })
     }

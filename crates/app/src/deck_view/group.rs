@@ -92,7 +92,8 @@ impl DeckView {
     /// another program.
     pub(crate) fn paste(&mut self, cx: &mut Context<Self>) {
         self.error = None;
-        let result = read(cx.read_from_clipboard(), &self.catalog).and_then(|pasted| self.paste_cards(pasted, cx));
+        let result = read(cx.read_from_clipboard(), &self.catalog, &self.picked_lands())
+            .and_then(|pasted| self.paste_cards(pasted, cx));
         if let Err(err) = result {
             self.error = Some(format!("{err:#}"));
         }

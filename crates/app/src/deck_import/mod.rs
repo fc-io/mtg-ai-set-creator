@@ -62,6 +62,8 @@ struct Known {
     pool: Pool,
     sets: BTreeMap<String, SetMeta>,
     catalog: Catalog,
+    /// The sets' basic lands, for those a list names no set of.
+    lands: card::decks::BasicLands,
     /// The cards of the library's other sets, by name.
     others: Catalog,
     /// Those sets' names, by code.
@@ -76,6 +78,7 @@ impl Known {
         let metas: BTreeMap<String, SetMeta> =
             metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
         let catalog = Catalog::new(&pool.cards, &metas);
+        let lands = card::decks::BasicLands::new(&pool.cards, &metas, codes);
         let rest = sets.list().iter().filter(|set| !set.is_missing() && !codes.contains(&set.code));
         let rest: Vec<String> = rest.map(|set| set.code.clone()).collect();
         let metas_of_rest: BTreeMap<String, SetMeta> = sets
@@ -85,7 +88,7 @@ impl Known {
             .collect();
         let others = Catalog::new(&Pool::load_unstamped(&sets, &rest).cards, &metas_of_rest);
         let other_sets = metas_of_rest.into_iter().map(|(code, meta)| (code, meta.name)).collect();
-        Known { pool, sets: metas, catalog, others, other_sets }
+        Known { pool, sets: metas, catalog, lands, others, other_sets }
     }
 
     /// A card's name, and its set's when `with_set`.
@@ -344,7 +347,10 @@ impl DeckImport {
             return;
         }
         let Some(draft) = &self.draft else { return };
-        let (deck, capped) = draft.deck();
+        let (mut deck, capped) = draft.deck();
+        if let Some(known) = &self.known {
+            deck.presets_to(&known.lands.picks(&deck, &known.pool.cards));
+        }
         let typed = self.name.read(cx).value().trim().to_owned();
         let name = if typed.is_empty() { deck.name.clone() } else { typed };
         let read = draft.list.problems.iter().map(|problem| problem.message.clone());

@@ -40,12 +40,16 @@ fn cards_in(d: &Draft, main: bool) -> usize {
 pub(super) type Drag = deck_sections::Drag<Slot, bool>;
 
 impl DraftView {
-    /// An added basic as a card: a drafted copy of it if the deal has one,
-    /// else a plain one.
+    /// An added basic as a card: the set's own, a dealt one if there is
+    /// ([`card::draft::Deal::basic`]), else a plain one.
     pub(super) fn basic_card<'a>(&'a self, d: &'a Draft, index: usize) -> Cow<'a, card::Card> {
         let name = deck::BASICS[index];
-        if let Some((stem, _)) = d.deal.cards.iter().find(|(_, c)| c.name == name && card::stats::is_basic_land(c)) {
-            return Cow::Borrowed(self.legacy.card(&d.deal, stem));
+        match d.deal.basic(index) {
+            Some((stem, _)) if d.deal.cards.contains_key(stem) => {
+                return Cow::Borrowed(self.legacy.card(&d.deal, stem));
+            }
+            Some((_, own)) => return Cow::Borrowed(own),
+            None => {}
         }
         Cow::Owned(card::Card {
             name: self.basics(d)[index].clone(),
@@ -579,7 +583,7 @@ impl Sections for DraftView {
         self.change(cx, |d| d.split_piles(main, column, drawn))
     }
 
-    fn basic(index: usize) -> Slot {
+    fn land(&self, index: usize) -> Slot {
         Slot::Basic(index)
     }
 

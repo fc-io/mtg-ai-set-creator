@@ -2418,7 +2418,7 @@ backends (Codex, Claude, the stub) are the ones described above.
 | `deck_from_list` | A deck of a list pasted in the message ([below](#decks)) |
 | `add_cards`, `remove_cards`, `set_cards` | More copies, fewer (or `all`), or exactly this many, in a section |
 | `move_cards` | Copies from a section to another |
-| `set_basics` | The ordinary basic lands of a section, by type |
+| `set_basics` | The basic lands of a section, by type, whichever printings it has: [the format's own card](play-mode.md#which-basic-land) where a set has one, else an ordinary one. A basic land named without its set in the other actions is the same |
 | `suggest_lands` | The main deck's basic lands as [**Suggest Lands**](play-mode.md#building-a-deck) gives them, by the colors of its spells, to a total (60 unless another is asked for); when it can't come to that total, the answer says why |
 | `sort_deck` | Lays out a section (or several, or `all`) as its **Sort** and **Layout** dropdowns do: `sort` by mana value, by color or `custom` (by hand), `layout` `columns` or `free`; one left out stays as it is. `free` or `columns` as the sort, from before they were two, still does what it did |
 | `place_cards` | Cards of a section to the columns and rows asked for ([below](#decks)); the others keep their place |

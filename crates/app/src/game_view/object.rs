@@ -260,7 +260,12 @@ impl GameView {
     fn basic_mark(&self, game: &Game, state: &State, id: Id, width: f32, turned: bool) -> Option<Div> {
         let o = state.objects.get(id)?;
         let card = self.shown_card(game, state, id)?;
-        // The set's own basic is drawn instead when the game has one.
+        // The set's own basic is drawn instead when it has one: dealt, or
+        // what the added one is.
+        let index = card::decks::basic_index(card)?;
+        if *card != card::game::setup::basic(index).1 {
+            return None;
+        }
         if !o.card.starts_with("~basic/") || state.card(game, id).is_none_or(|c| !std::ptr::eq(c, card)) {
             return None;
         }

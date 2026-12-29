@@ -689,3 +689,29 @@ fn added_lands_are_duplicated_and_the_pools_cards_never(cx: &mut TestAppContext)
     press(cx, "secondary-z");
     assert_eq!(draft(window, cx), first, "each one step");
 }
+
+#[gpui_kit::test]
+fn an_added_land_is_the_sets_own_where_it_has_one(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, dir.path());
+    let cx = &mut cx;
+    for land in [0usize, 1] {
+        cx.update(|window, cx| window.double_click(("land-icon", land), cx));
+        draw(cx);
+    }
+    let dealt = draft(window, cx);
+    assert_eq!(dealt.working.basics, [1, 1, 0, 0, 0]);
+    // The same with no Island in any pack: the set's is beside the cards.
+    let mut none = dealt.clone();
+    let (stem, island) = dealt.deal.basic(1).map(|(stem, card)| (stem.clone(), card.clone())).unwrap();
+    none.deal.cards.remove(&stem);
+    none.deal.basics.insert(stem, island);
+    window
+        .update(cx, |v, _, _| {
+            for d in [&dealt, &none] {
+                assert!(v.basic_card(d, 1).art.is_some(), "the sample set's Island");
+                assert!(v.basic_card(d, 0).art.is_none(), "it has no Plains");
+            }
+        })
+        .unwrap();
+}

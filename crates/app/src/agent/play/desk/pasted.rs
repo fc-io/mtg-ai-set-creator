@@ -94,6 +94,9 @@ impl Desk<'_> {
         let dir = self.dir_of_action(&folder, action)?;
         let cards = deck.main_count() + deck.sideboard_count();
         let at = self.new_deck(folder, dir, &name, deck);
+        // Basic lands the list names no set of: the format's own.
+        let lands = self.land_picks(at);
+        self.decks[at].deck.presets_to(&lands);
         self.decks[at].listed = Some(cards);
 
         let mut said = vec![format!("{name}: {} of the list.", count(cards, "card", "cards"))];
