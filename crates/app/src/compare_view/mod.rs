@@ -174,7 +174,15 @@ impl CompareView {
         let names = crate::card_names::locale(&set_cards.project().read(cx).set);
         let mut listed = Vec::new();
         let mut cards = Vec::new();
-        for (path, cached) in shown_cards.shown().iter().filter_map(|path| Some((path, set_cards.get(path)?))) {
+        // Never narrow a mixed AI result to its creature subset silently.
+        // On this page, apply the ordinary filter alone instead.
+        let ai = self.filters.read(cx).ai.as_ref();
+        let inactive = self.kind == Kind::Creatures && ai.is_some_and(|hits| !hits.compatible());
+        let visible = |path: &Path| inactive || ai.is_none_or(|hits| hits.paths.contains_key(path));
+        for (path, cached) in set_cards
+            .in_order()
+            .filter(|(path, cached)| visible(path) && self.applied.matches(&cached.card, cached.facts()))
+        {
             cards.push((listed.len(), &*cached.card));
             listed.push(Listed { path: path.clone(), name: names.name(&cached.card).to_string() });
         }
@@ -186,13 +194,17 @@ impl CompareView {
             true => set_cards
                 .in_order()
                 .enumerate()
-                .filter(|(_, (_, cached))| untyped_filter.matches(&cached.card, cached.facts()))
+                .filter(|(_, (path, cached))| visible(path) && untyped_filter.matches(&cached.card, cached.facts()))
                 .map(|(ix, (_, cached))| (ix, &*cached.card))
                 .collect(),
             false => Vec::new(),
         };
         self.shown = listed.len();
-        self.comparison = Some(Comparison::new(cards, &self.applied, preset));
+        let mut comparison = Comparison::new(cards, &self.applied, preset);
+        if ai.is_some() && !inactive {
+            comparison.unfiltered.push("the AI filter".to_owned());
+        }
+        self.comparison = Some(comparison);
         self.untyped = summarised.then(|| Comparison::new(untyped, &untyped_filter, preset));
         self.listed = listed;
         cx.notify();
@@ -368,6 +380,20 @@ impl Render for CompareView {
                     .flex_col()
                     .child(self.render_heading(&comparison, cx))
                     .child(row)
+                    .when(
+                        self.kind == Kind::Creatures
+                            && self.filters.read(cx).ai.as_ref().is_some_and(|ai| !ai.compatible()),
+                        |el| {
+                            el.child(
+                                div()
+                                    .px(side)
+                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                    .text_color(colors.text_muted)
+                                    .debug_selector(|| "ai-filter-inactive".into())
+                                    .child("AI filter inactive here · Creature overview needs a creature-only result."),
+                            )
+                        },
+                    )
                     .child(div().px(side).pt_2().pb_6().child(body)),
             ),
         )

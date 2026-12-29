@@ -15,6 +15,7 @@ pub mod archived;
 pub mod archiving;
 pub mod art_style;
 pub mod batches;
+pub mod card_filter;
 pub mod card_history;
 pub mod card_links;
 pub mod card_map;

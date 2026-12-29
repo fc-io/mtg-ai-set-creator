@@ -816,3 +816,63 @@ fn the_rules_text_filter_narrows_cards_and_shows_its_chip(cx: &mut TestAppContex
     assert!(chips(cx).is_empty());
     assert_eq!(cards(cx), Some((3, 3)));
 }
+
+#[gpui_kit::test]
+fn ai_filter_is_shared_only_with_compatible_overviews(cx: &mut TestAppContext) {
+    use crate::compare_view::Kind;
+    let dir = set_folder(
+        "name='Test'\ncode='TST'",
+        &[
+            (
+                "shock",
+                "name='Shock'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Shock deals 2 damage to any target.'",
+            ),
+            ("bear", "name='Bear'\nmana_cost='{1}{G}'\ntype_line='Creature — Bear'\npower='2'\ntoughness='2'"),
+            ("kill", "name='Bolt'\ntype_line='Sorcery'\nrules_text='Bolt deals 2 damage to target creature.'"),
+        ],
+    );
+    std::fs::write(dir.path().join("goals.toml"), "preset='zendikar'\nsize=60").unwrap();
+    let (ws, cx) = open_on(dir.path(), cx);
+    let ask = |message: &str, cx: &mut VisualTestContext| {
+        ws.update_in(cx, |this, window, cx| this.agent.update(cx, |agent, cx| agent.ask(message, window, cx)));
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.render_frame(cx));
+        }
+    };
+    ask("Show all burn spells", cx);
+    let shown = |cx: &mut VisualTestContext| ws.update(cx, |this, cx| this.shown_cards(cx).read(cx).counts());
+    assert_eq!(shown(cx), (1, 3), "{:?}", ws.read_with(cx, |w, cx| w.agent.read(cx).chat_text()));
+    assert!(cx.debug_bounds("ai-filter-chip").is_some());
+    let compare = |kind, cx: &mut VisualTestContext| {
+        ws.update_in(cx, |this, window, cx| this.open_compare(kind, window, cx));
+        cx.run_until_parked();
+        ws.read_with(cx, |this, cx| {
+            let Some(TabItem::Compare(v)) = this.active_item() else { panic!("comparison tab") };
+            let v = v.read(cx);
+            (v.counts().0, v.comparison().unwrap().unfiltered.clone())
+        })
+    };
+    assert_eq!(compare(Kind::Creatures, cx), (3, vec![]));
+    assert_eq!(compare(Kind::ManaCosts, cx), (1, vec!["the AI filter".to_owned()]));
+    ask("Show me all creatures", cx);
+    assert_eq!(compare(Kind::Creatures, cx), (1, vec!["the AI filter".to_owned()]));
+    ws.update(cx, |w, cx| w.filters.update(cx, |s, cx| s.change(|f| f.colors = "R".into(), cx)));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), (0, 3));
+    ws.update(cx, |w, cx| w.filters.update(cx, |s, cx| s.clear_ai(cx)));
+    cx.run_until_parked();
+    assert_eq!(shown(cx), (1, 3), "clearing the AI filter keeps the red filter");
+    ask("Show all burn spells", cx);
+    let path = ws.read_with(cx, |w, cx| w.root(cx).join("card/shock.toml"));
+    std::fs::write(&path, "name='Shock'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Draw a card.'").unwrap();
+    ws.update(cx, |w, cx| {
+        w.set_cards(cx).update(cx, |cards, cx| cards.files_changed(&[path].into_iter().collect(), cx))
+    });
+    cx.run_until_parked();
+    assert_eq!(shown(cx), (0, 3));
+    assert!(ws.read_with(cx, |w, cx| !w.filters.read(cx).ai.as_ref().unwrap().stale.is_empty()));
+    ask("/refresh-filter burn spells", cx);
+    assert_eq!(shown(cx), (0, 3));
+    assert!(ws.read_with(cx, |w, cx| w.filters.read(cx).ai.as_ref().unwrap().stale.is_empty()));
+}

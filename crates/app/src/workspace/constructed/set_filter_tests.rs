@@ -203,3 +203,24 @@ fn a_renamed_collections_filters_tab_follows_it(cx: &mut TestAppContext) {
     assert_eq!(tabs, 1);
     at(cx, "filters-set-ALP".into());
 }
+
+#[gpui_kit::test]
+fn ai_filter_searches_the_active_collection_and_composes_with_sets(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    open_cards(&view, "Both", cx);
+    view.update_in(cx, |w, window, cx| w.agent.update(cx, |agent, cx| agent.ask("Show all creatures", window, cx)));
+    settle(cx);
+    assert_eq!(
+        shown(&view, "Both", cx),
+        (vec!["ALP:bear".into(), "BET:owl".into()], (2, 3)),
+        "{:?}",
+        view.read_with(cx, |w, cx| w.agent.read(cx).chat_text())
+    );
+    view.update(cx, |w, cx| {
+        w.collection_filters("Both", cx).unwrap().update(cx, |s, cx| s.change(|f| f.toggle_set("BET"), cx))
+    });
+    assert_eq!(shown(&view, "Both", cx), (vec!["BET:owl".into()], (1, 3)));
+    assert!(drawn("ai-filter-chip", cx));
+}

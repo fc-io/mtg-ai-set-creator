@@ -13,7 +13,72 @@ use crate::theme;
 
 actions!(workspace, [OpenFilters, ClearFilters, FocusSearch]);
 
+/// The originating view and its latest request; switching or clearing invalidates it.
+pub(crate) type FilterTicket = (Entity<FilterState>, u64);
+
 impl Workspace {
+    fn ai_target(&mut self, cx: &mut Context<Self>) -> Option<Entity<FilterState>> {
+        if self.is_constructed() {
+            let folder = self.active_collection(cx)?;
+            self.collection_filters(&folder, cx)
+        } else {
+            Some(self.filters.clone())
+        }
+    }
+
+    pub(crate) fn begin_filter(
+        &mut self,
+        message: &str,
+        cx: &mut Context<Self>,
+    ) -> Option<(crate::agent::card_filter::Request, Option<FilterTicket>)> {
+        let target = self.ai_target(cx);
+        let previous = target.as_ref().and_then(|state| state.read(cx).ai.as_ref()).map(|ai| ai.query.as_str());
+        let request = crate::agent::card_filter::Request::parse(message, previous)?;
+        let ticket = target.map(|state| {
+            let generation = state.update(cx, |s, _| {
+                s.generation += 1;
+                s.generation
+            });
+            (state, generation)
+        });
+        Some((request, ticket))
+    }
+
+    pub(crate) fn show_filter(
+        &mut self,
+        ticket: Option<FilterTicket>,
+        matches: crate::filters::cache::Matches,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        let Some((state, generation)) = ticket else { return false };
+        if state.read(cx).generation != generation || self.ai_target(cx).as_ref() != Some(&state) {
+            return false;
+        }
+        if let Some(folder) = self.active_collection(cx) {
+            let Some(collection) = self.collection(&folder) else { return false };
+            let codes = &collection.format.sets;
+            let Some(play) = &self.constructed else { return false };
+            if codes.len() != matches.portions.len()
+                || !matches.portions.iter().all(|p| {
+                    p.source.code.as_ref().is_some_and(|code| {
+                        codes.contains(code) && play.sets.get(code).is_some_and(|set| set.path == p.source.root)
+                    })
+                })
+            {
+                return false;
+            }
+            self.open_format_cards(&folder, window, cx);
+        } else {
+            if self.is_constructed() || matches.portions.first().is_none_or(|p| p.source.root != self.root(cx)) {
+                return false;
+            }
+            self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx);
+        }
+        state.update(cx, |s, cx| s.activate(matches, cx));
+        true
+    }
+
     pub(crate) fn card_filters(&self) -> Entity<FilterState> {
         self.filters.clone()
     }
@@ -21,7 +86,12 @@ impl Workspace {
     /// Makes the set's filter state, read from its `session.toml`.
     pub(super) fn load_filters(&mut self, root: &Path, cx: &mut Context<Self>) {
         self.tree_filters_open = false;
-        self.filters = cx.new(|_| FilterState::load(root));
+        self.filters = cx.new(|cx| {
+            let mut state = FilterState::load(root);
+            state.follow_saved(cx);
+            state.agent = Some(self.agent.downgrade());
+            state
+        });
         // Made again with the new filter when next asked for.
         self.shown_cards = None;
         self.filters_subscription = Some(cx.observe(&self.filters, |this, _, cx| {
@@ -42,7 +112,12 @@ impl Workspace {
             if !state.filter().types.iter().all(available) {
                 state.change(|filter| filter.types.retain(available), cx);
             }
-            let hidden = self.search.hidden_cards(state.filter());
+            let mut hidden = self.search.hidden_cards(state.filter());
+            if let Some(ai) = &state.ai {
+                hidden.extend(
+                    self.search.shown_cards(state.filter()).into_iter().filter(|path| !ai.paths.contains_key(path)),
+                );
+            }
             let total = self.search.cards().count();
             state.set_facts(words, (total - hidden.len(), total), cx);
             hidden
@@ -112,7 +187,11 @@ impl Workspace {
     /// with the number of parts that filter, while any does.
     pub(super) fn filter_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let groups = self.filters.read(cx).filter().active_groups();
+        let state = self.filters.read(cx);
+        let mut groups = state.filter().active_groups();
+        if state.ai.is_some() {
+            groups.push("AI filter".into());
+        }
         let active = !groups.is_empty();
         let tip: SharedString = if active {
             format!("Filters (click to edit)\n{}", groups.join("\n")).into()

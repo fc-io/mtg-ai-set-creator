@@ -7,8 +7,11 @@
 //! compact filter bar ([`crate::filter_bar`]) draws from too. Print runs and printing never filter: they draw
 //! from the whole set.
 
+pub(crate) mod cache;
 pub mod criteria;
+mod semantic;
 mod view;
+pub(crate) use semantic::search_bar;
 
 use std::path::{Path, PathBuf};
 
@@ -23,6 +26,12 @@ pub(crate) use view::{chip, type_label};
 pub const TAB_FILE: &str = ".mtg/filters";
 
 pub struct FilterState {
+    pub(crate) ai: Option<std::sync::Arc<cache::Matches>>,
+    pub(crate) agent: Option<WeakEntity<crate::agent::panel::AgentPanel>>,
+    pub(crate) generation: u64,
+    saved: Vec<String>,
+    notice: Option<String>,
+    checking: Option<Task<()>>,
     root: PathBuf,
     filter: CardFilter,
     /// The search box's words, for the cards (`CardFilter::text`).
@@ -50,6 +59,12 @@ impl FilterState {
     /// The filter `root` had last time.
     pub fn load(root: &Path) -> FilterState {
         FilterState {
+            ai: None,
+            agent: None,
+            generation: 0,
+            saved: cache::Store::local().saved(),
+            notice: None,
+            checking: None,
             root: root.to_path_buf(),
             filter: crate::workspace::load_card_filter(root),
             search: String::new(),
@@ -118,6 +133,7 @@ impl FilterState {
     }
 
     pub fn clear(&mut self, cx: &mut Context<Self>) {
+        self.clear_ai(cx);
         self.change(CardFilter::clear, cx);
     }
 

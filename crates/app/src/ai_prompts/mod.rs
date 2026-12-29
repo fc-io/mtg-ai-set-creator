@@ -236,6 +236,16 @@ pub fn all() -> Vec<PromptDoc> {
             example: |_| crate::agent::tools::TOOLS_PROMPT.trim().to_string(),
         },
         PromptDoc {
+            id: "card-filter",
+            title: "AI card filter",
+            purpose: "Find cards that match a custom filter in the set or collection.",
+            backend: "The chat model, in an isolated folder without tools. The built-in helper runs locally.",
+            fixed: || crate::agent::card_filter::INSTRUCTIONS.to_owned(),
+            dynamic: "Filter text and batches of up to 32 cards, including their faces and reminders. Only uncached sets are sent.",
+            current: None,
+            example: |sample| crate::agent::card_filter::input("burn spells", &sample.context.cards.iter().take(3).map(|(_,card)|card.clone()).collect::<Vec<_>>()),
+        },
+        PromptDoc {
             id: "agent-request",
             title: "Agent request context",
             purpose: "The user message of an agent request that starts a CLI session (a chat's first message, or the first in a new session), and of every request without one (the stub, a fresh value, a merge): the set as it is now and the message typed in the chat (or a button's request). Later messages of the chat send only what changed (Resumed session message).",

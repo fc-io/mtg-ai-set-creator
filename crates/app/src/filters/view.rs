@@ -337,7 +337,7 @@ impl Render for FiltersView {
         let words = state.type_words().to_vec();
         let sets = state.sets().to_vec();
         let (shown, total) = state.counts();
-        let active = filter.active_groups().len();
+        let active = filter.active_groups().len() + usize::from(state.ai.is_some());
         let filters = crate::ui::count(active, "filter", "filters");
         let status = match (active, total) {
             // A collection's cards are counted once its overview reads them.
@@ -403,6 +403,7 @@ impl Render for FiltersView {
                         ),
                 )
                 .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(about))
+                .child(super::semantic::section(&self.state, cx))
                 .children(sections),
         )
     }

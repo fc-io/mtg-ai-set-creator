@@ -434,15 +434,18 @@ impl Workspace {
 
     /// The card filter of the collection in `folder`, read from its
     /// `session.toml` the first time, with the sets it offers.
-    fn collection_filters(&mut self, folder: &str, cx: &mut Context<Self>) -> Option<Entity<FilterState>> {
+    pub(super) fn collection_filters(&mut self, folder: &str, cx: &mut Context<Self>) -> Option<Entity<FilterState>> {
         let constructed = self.constructed.as_mut()?;
         if let Some(filters) = constructed.filters.get(folder) {
             return Some(filters.clone());
         }
         let dir = constructed.library.collection_dir(folder);
         let sets = constructed.set_choices.get(folder).cloned();
+        let agent = self.agent.downgrade();
         let filters = cx.new(|cx| {
             let mut filters = FilterState::load(&dir);
+            filters.agent = Some(agent);
+            filters.follow_saved(cx);
             if let Some(sets) = sets {
                 filters.set_sets(sets, cx);
             }

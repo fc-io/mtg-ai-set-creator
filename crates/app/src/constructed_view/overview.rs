@@ -192,6 +192,11 @@ impl FormatCards {
                 this.pool = Arc::new(pool);
                 this.looks = looks;
                 this.loaded = true;
+                let codes = this.collection.as_ref().map(|c| c.format.sets.as_slice()).unwrap_or_default();
+                this.filters.update(cx, |state, cx| {
+                    state.collection_sources(codes, &this.sets, cx);
+                    state.validate(cx);
+                });
                 this.loading = None;
                 this.refilter(cx);
                 cx.notify();
@@ -211,6 +216,9 @@ impl FormatCards {
             .pool
             .iter()
             .filter(|card| !card.is_token() && filter.in_set(card.set))
+            .filter(|card| {
+                self.filters.read(cx).ai.as_ref().is_none_or(|ai| ai.paths.contains_key(Path::new(card.key)))
+            })
             .filter(|card| filter.matches(card.card, card::filter::Facts::default()))
             .map(|card| (order(card.set), card::stats::collector_key(card.card), card.key.to_owned()))
             .collect();

@@ -796,6 +796,11 @@ adds 10 more, and it follows every new commit
 
 ## Filters
 
+- **AI filters**: ask the agent to “Show all burn spells” in a set or a
+  Constructed collection. Review the reasons in Filters, save the search,
+  or clear its chip without losing other criteria. See [AI card
+  filters](agent.md#ai-card-filters).
+
 - **Compact filter bar**: choose a type, colors (W U B R G), M for
   multicolor, C for colorless, L for lands, or rarities (C U R M S).
   **Exactly** (the default) shows cards of all the chosen colors and no

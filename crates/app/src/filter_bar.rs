@@ -279,7 +279,7 @@ fn bar<V: 'static>(
     let words = state.type_words().to_vec();
     let choose_sets = !state.sets().is_empty();
     let hidden = hidden(&filter);
-    let filtered = !filter.is_empty();
+    let filtered = !filter.is_empty() || state.ai.is_some();
     let marked = !open && !hidden.is_empty();
     let toggle = div()
         .id((id, 40usize))
@@ -348,7 +348,13 @@ fn bar<V: 'static>(
                 ),
         )
     });
-    div().flex().flex_col().bg(colors.editor_background).child(first).children(more)
+    div()
+        .flex()
+        .flex_col()
+        .bg(colors.editor_background)
+        .child(first)
+        .children(crate::filters::search_bar(id, filters, side, narrow, cx))
+        .children(more)
 }
 
 fn render_group(

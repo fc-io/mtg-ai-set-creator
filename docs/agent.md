@@ -65,6 +65,36 @@ theirs where its first answer did.
   that stop a run going nowhere and Continue ▸ to go on
   ([Big requests](#big-requests)).
 
+## AI card filters
+
+In the set editor or Constructed, ask **Show all burn spells** or
+**Show me all creatures**. For any description, use **/filter** followed
+by your criteria, such as `/filter payoffs for drawing a second card`.
+A follow-up like **Only red ones under three mana** refines the open
+filter locally, without another model call. The Cards overview shows the matches in the current set or the
+active collection's sets. Existing filters and search text narrow them
+further. Remove the chip with **×** to keep those other criteria.
+
+**Filters** lists matching cards and reasons. **Save** keeps a search
+on this computer for use in either mode, even after restarting.
+**Unsave** removes the shortcut. Each set's results are cached separately
+by filter and set contents. Reusing the same filter checks only changed
+or newly added sets with the model. **Refresh** forces a new search;
+when a change is flagged, it refreshes only the invalidated sets.
+
+The selected chat model checks cards in batches without tools or chat
+history. It receives the filter, card faces, costs, rules and reminders,
+not decks or design notes. Its answers can only select cards, never edit
+them. The built-in helper recognizes creatures, burn spells and common
+card roles locally. It treats burn as instants or sorceries that can
+deal direct damage to an opponent, including Adventure spells.
+
+Creature overview applies a custom filter only for a complete, nonempty
+result of creatures alone. Other results stay available in Cards and
+Mana cost overview. An AI filter applies only to your cards, never to
+the goal set. There is no inferred goal for a category such as burn.
+Set overview's statistics still count the whole set.
+
 ## Reconnecting Codex
 
 If Codex reports a revoked, expired or reused refresh token, click

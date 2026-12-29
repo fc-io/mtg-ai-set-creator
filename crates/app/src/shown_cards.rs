@@ -23,6 +23,8 @@ pub struct ShownCards {
     set_cards: Entity<SetCards>,
     /// The filter with the search, as last applied.
     applied: CardFilter,
+    filters: Entity<FilterState>,
+    ai: Option<std::sync::Arc<crate::filters::cache::Matches>>,
     /// The paths it lets through, in collector-number order.
     shown: Vec<PathBuf>,
     /// How many cards the set has.
@@ -35,12 +37,22 @@ impl EventEmitter<ShownChanged> for ShownCards {}
 impl ShownCards {
     pub fn new(set_cards: Entity<SetCards>, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
         let subscriptions = [
-            cx.observe(&set_cards, |this: &mut Self, _, cx| this.apply(false, cx)),
+            cx.observe(&set_cards, |this: &mut Self, _, cx| {
+                this.filters.update(cx, |state, cx| state.validate(cx));
+                this.apply(false, cx);
+            }),
             // More filters opened or closed, or the types offered, change
             // nothing here.
             cx.observe(&filters, |this: &mut Self, filters, cx| {
                 let filter = filters.read(cx).with_search();
-                if filter != this.applied {
+                let ai = filters.read(cx).ai.clone();
+                let changed = match (&ai, &this.ai) {
+                    (None, None) => false,
+                    (Some(a), Some(b)) => !std::sync::Arc::ptr_eq(a, b),
+                    _ => true,
+                };
+                if filter != this.applied || changed {
+                    this.ai = ai;
                     this.applied = filter;
                     this.apply(true, cx);
                 }
@@ -49,6 +61,8 @@ impl ShownCards {
         let mut this = Self {
             set_cards,
             applied: filters.read(cx).with_search(),
+            ai: filters.read(cx).ai.clone(),
+            filters,
             shown: Vec::new(),
             total: 0,
             _subscriptions: subscriptions,
@@ -76,7 +90,10 @@ impl ShownCards {
         let set_cards = self.set_cards.read(cx);
         self.shown = set_cards
             .in_order()
-            .filter(|(_, cached)| self.applied.matches(&cached.card, cached.facts()))
+            .filter(|(path, cached)| {
+                self.ai.as_ref().is_none_or(|ai| ai.paths.contains_key(*path))
+                    && self.applied.matches(&cached.card, cached.facts())
+            })
             .map(|(path, _)| path.clone())
             .collect();
         self.total = set_cards.len();

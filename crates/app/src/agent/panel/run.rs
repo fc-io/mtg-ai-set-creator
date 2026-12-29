@@ -237,6 +237,17 @@ impl AgentPanel {
             None => self.chat.choice.clone(),
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
+        let filter = (!request.round
+            && !request.track
+            && !request.translation_review
+            && request.repair.is_none()
+            && request.fresh.is_none()
+            && request.shown.is_none()
+            && request.references.is_empty())
+        .then(|| self.workspace.update(cx, |workspace, cx| workspace.begin_filter(&request.message, cx)).ok().flatten())
+        .flatten();
+        let (search, ticket) = filter.unzip();
+        let filter_choice = choice.clone().or_else(|| self.default_choice.clone());
         let examples = backend.wants_examples();
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         // Reviewed before it is written: an answer to a message, not a
@@ -248,6 +259,7 @@ impl AgentPanel {
             && !request.round
             && request.repair.is_none()
             && request.fresh.is_none();
+        let workspace = self.workspace.clone();
         let gate = self.art_gate.clone();
         let chat = match &id {
             Some(id) => self.chat_mut(id),
@@ -308,6 +320,13 @@ impl AgentPanel {
             if let Some(delay) = delay {
                 delay.await;
             }
+            if let Some(search) = search {
+                let choice = filter_choice.unwrap_or_else(|| {
+                    if examples { crate::agent::models::default_choice() } else { Choice::new(Engine::Stub, "") }
+                });
+                let (found, text) = crate::filters::cache::Store::local().search(&context, search, &choice).await?;
+                return Ok((AgentReply { text, ..Default::default() }, Some(found)));
+            }
             // Constructed's says it all itself, with its format's cards.
             if let Some(play) = context.play.as_mut() {
                 play.load();
@@ -322,7 +341,10 @@ impl AgentPanel {
                 // AI prompt: review-translations
                 let message = crate::agent::translation_review::request(&context);
                 let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
-                return backend.reply(request).await.map(crate::agent::translation_review::report);
+                return backend
+                    .reply(request)
+                    .await
+                    .map(|reply| (crate::agent::translation_review::report(reply), None));
             }
             if context.fresh.is_none() && context.play.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
@@ -334,7 +356,7 @@ impl AgentPanel {
                 context.memory = crate::agent::memory::collect(&context, &message);
             }
             let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
-            crate::agent::self_review::reply(&*backend, request, review).await
+            crate::agent::self_review::reply(&*backend, request, review).await.map(|reply| (reply, None))
         });
         let landing = Landing {
             backend: name,
@@ -349,7 +371,19 @@ impl AgentPanel {
         let task = cx.spawn_in(window, {
             let id = id.clone();
             async move |this, cx| {
-                let reply = reply.await;
+                let reply = reply.await.map(|(mut reply, found)| {
+                    if let Some(found) = found
+                        && !workspace
+                            .update_in(cx, |workspace, window, cx| {
+                                workspace.show_filter(ticket.flatten(), found, window, cx)
+                            })
+                            .unwrap_or(false)
+                    {
+                        reply.text =
+                            "The active collection or filter changed. Run the search again to show its matches.".into();
+                    }
+                    reply
+                });
                 this.update_in(cx, |this, window, cx| this.receive(&id, reply, landing, window, cx)).ok();
             }
         });
