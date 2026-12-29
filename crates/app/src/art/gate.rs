@@ -5,7 +5,9 @@
 //! over six minutes with four art runs going, 15 seconds without. Runs
 //! already going finish; the next waits at [`ArtGate::turn`] until no
 //! request is in flight, then starts. The gate also counts the runs going,
-//! for the agent panel's status ("art is generating (3 images)").
+//! for the agent panel's status ("art is generating (3 images)"), and lets
+//! at most [`CODEX_MAX_PARALLEL`] go at once, whichever cards and batches
+//! they are for.
 //!
 //! The agent panel holds the gate ([`ArtGate::hold`]) while it is busy.
 //! The app has one gate ([`global`]); tests make their own.
@@ -14,6 +16,8 @@ use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::task::{Context, Poll, Waker};
+
+use super::codex::CODEX_MAX_PARALLEL;
 
 #[derive(Debug, Default)]
 pub struct ArtGate {
@@ -81,13 +85,16 @@ impl ArtGate {
         self.state().runs
     }
 
-    /// How many art runs wait for their turn.
+    /// How many art runs wait for the agent. Those that only wait for one
+    /// of the runs going to end aren't counted: they wait on Codex.
     pub fn waiting(&self) -> usize {
-        self.state().waiting.len()
+        let state = self.state();
+        if state.holds == 0 { 0 } else { state.waiting.len() }
     }
 
-    /// Waits until no agent request is in flight, then counts a run as
-    /// going until the returned guard is dropped. Dropping the future
+    /// Waits until no agent request is in flight and fewer than
+    /// [`CODEX_MAX_PARALLEL`] runs are going, then counts a run as going
+    /// until the returned guard is dropped. Dropping the future
     /// while it waits (the job was canceled) just stops waiting.
     pub fn turn(self: &Arc<Self>) -> Turn {
         Turn { gate: self.clone(), key: None }
@@ -100,7 +107,7 @@ impl Future for Turn {
     fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Running> {
         let this = self.get_mut();
         let mut state = this.gate.state();
-        if state.holds == 0 {
+        if state.holds == 0 && state.runs < CODEX_MAX_PARALLEL {
             if let Some(key) = this.key.take() {
                 state.waiting.retain(|(waiting, _)| *waiting != key);
             }
@@ -130,28 +137,37 @@ impl Drop for Turn {
     }
 }
 
+impl State {
+    /// The runs waiting, to wake once the state is let go: those there is
+    /// room for go, the others wait on. All of them, so that one canceled
+    /// just then keeps no other from going.
+    fn to_wake(&self) -> Vec<Waker> {
+        match self.holds {
+            0 => self.waiting.iter().map(|(_, waker)| waker.clone()).collect(),
+            _ => Vec::new(),
+        }
+    }
+}
+
 impl Drop for Hold {
     fn drop(&mut self) {
-        // Woken, the runs waiting go (or wait on, if a hold was taken
-        // again meanwhile); each leaves the list as it goes.
         let waiting = {
             let mut state = self.0.state();
             state.holds = state.holds.saturating_sub(1);
-            match state.holds {
-                0 => state.waiting.iter().map(|(_, waker)| waker.clone()).collect(),
-                _ => Vec::new(),
-            }
+            state.to_wake()
         };
-        for waker in waiting {
-            waker.wake();
-        }
+        waiting.into_iter().for_each(Waker::wake);
     }
 }
 
 impl Drop for Running {
     fn drop(&mut self) {
-        let mut state = self.0.state();
-        state.runs = state.runs.saturating_sub(1);
+        let waiting = {
+            let mut state = self.0.state();
+            state.runs = state.runs.saturating_sub(1);
+            state.to_wake()
+        };
+        waiting.into_iter().for_each(Waker::wake);
     }
 }
 
@@ -204,6 +220,32 @@ mod tests {
         assert!(!waiter.is_finished(), "it waits for the agent");
         drop(hold);
         waiter.join().unwrap();
+        assert_eq!(gate.runs(), 0);
+    }
+
+    #[test]
+    fn only_so_many_runs_go_at_once_and_the_next_is_woken_by_an_end() {
+        let gate = Arc::new(ArtGate::default());
+        let mut going: Vec<Running> =
+            (0..CODEX_MAX_PARALLEL).map(|_| futures::executor::block_on(gate.turn())).collect();
+        // One canceled while it waits doesn't keep the other from going.
+        let mut canceled = Box::pin(gate.turn());
+        assert!(canceled.as_mut().now_or_never().is_none(), "no room for a fourth");
+        let next = std::thread::spawn({
+            let gate = gate.clone();
+            move || drop(futures::executor::block_on(gate.turn()))
+        });
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(!next.is_finished());
+        assert_eq!((gate.runs(), gate.waiting()), (CODEX_MAX_PARALLEL, 0), "they don't wait for the agent");
+        let hold = gate.hold();
+        assert_eq!(gate.waiting(), 2, "now they do");
+        drop(hold);
+        assert_eq!(gate.runs(), CODEX_MAX_PARALLEL, "the agent's end makes no room");
+        going.pop();
+        next.join().unwrap();
+        drop(canceled);
+        drop(going);
         assert_eq!(gate.runs(), 0);
     }
 

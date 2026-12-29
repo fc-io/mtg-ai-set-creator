@@ -135,7 +135,8 @@ Where the image goes (`art/photo.rs`, `workspace/photo_art.rs`):
 - `codex` and `curl` read images from files, so while one of them runs
   the image is also a file in a private temporary folder (`mtg-photo-…`),
   deleted when the run ends, is canceled or the app quits. If the app
-  crashes, the next launch deletes it.
+  crashes, the next launch deletes it, and the empty folder Codex ran in
+  (`mtg-art-…-codex`).
 - What OpenAI keeps is up to its own terms and your settings there.
 
 ### A version's right-click menu
@@ -524,8 +525,9 @@ PNG.
 
 An image takes about a minute (50 to 60 s when nothing holds it back).
 Several images of one card run in two Codex processes at a time (the "images at once"
-setting). Codex draws at most 3 at once, in a batch too: the allowance
-below doesn't grow with more runs, so more would only wait.
+setting). Codex draws at most 3 at once for all cards and batches in the
+app together (`art/gate.rs`); the next run starts when one ends. The
+allowance below doesn't grow with more runs, so more would only wait.
 
 The ChatGPT account's image allowance is about 5 images per 10 minutes.
 When it is spent, Codex returns no error: the run just waits until the

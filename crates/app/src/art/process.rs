@@ -90,6 +90,9 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
     result
 }
 
+/// What a [`TempFile`]'s name starts with, before the app's process id.
+pub const TEMP_PREFIX: &str = "mtg-art-";
+
 /// A file under the system's temporary folder, deleted when dropped.
 pub struct TempFile(pub PathBuf);
 
@@ -97,7 +100,7 @@ impl TempFile {
     pub fn new(suffix: &str) -> Self {
         static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let name = format!("mtg-art-{}-{n}{suffix}", std::process::id());
+        let name = format!("{TEMP_PREFIX}{}-{n}{suffix}", std::process::id());
         TempFile(std::env::temp_dir().join(name))
     }
 

@@ -181,13 +181,14 @@ pub fn remove_files() {
     }
 }
 
-/// Deletes the photo folders in `temp` left by an app that crashed or was
+/// Deletes the photo folders in `temp`, and the empty ones Codex ran in
+/// ([`super::codex::folder_of`]), left by an app that crashed or was
 /// killed: those of processes that no longer run.
 pub fn sweep(temp: &Path) {
     for entry in std::fs::read_dir(temp).into_iter().flatten().flatten() {
         let name = entry.file_name();
-        let Some(pid) = name.to_str().and_then(|name| name.strip_prefix(FOLDER)?.split('-').next()?.parse().ok())
-        else {
+        let photo = |name: &str| name.strip_prefix(FOLDER)?.split('-').next()?.parse().ok();
+        let Some(pid) = name.to_str().and_then(|name| photo(name).or_else(|| super::codex::folder_of(name))) else {
             continue;
         };
         if left_behind(pid, &entry) {
@@ -371,8 +372,18 @@ pub(crate) mod tests {
         let left = folder(format!("{FOLDER}{pid}-abc"));
         let ours = folder(format!("{FOLDER}{}-abc", std::process::id()));
         let other = folder("mtg-photos-of-mine".into());
+        // Those Codex ran in, empty.
+        let run = |name: String| {
+            let folder = temp.path().join(name);
+            std::fs::create_dir(&folder).unwrap();
+            folder
+        };
+        let left_run = run(format!("mtg-art-{pid}-0-codex"));
+        let our_run = run(format!("mtg-art-{}-0-codex", std::process::id()));
+        let others = [run(format!("mtg-art-{pid}-codex")), run(format!("mtg-art-{pid}-mine-codex"))];
         sweep(temp.path());
-        assert!(!left.exists());
-        assert!(ours.exists() && other.exists());
+        assert!(!left.exists() && !left_run.exists());
+        assert!(ours.exists() && other.exists() && our_run.exists());
+        assert!(others.iter().all(|folder| folder.exists()));
     }
 }

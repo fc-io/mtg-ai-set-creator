@@ -68,8 +68,8 @@ impl Role {
             Role::Subject => format!(
                 "Image {n} shows a creature, animal or object that belongs in this illustration. Keep what makes it \
                  recognizable: shape, proportions, markings, colors and materials. If the scene names a creature or \
-                 thing of this kind, it is this one; if not, make it the main subject. Take no people, background or \
-                 lighting from the image."
+                 thing of this kind, it is this one; if not, make it the main subject. Take no people (no rider, \
+                 pilot or owner either), background or lighting from the image."
             ),
             Role::Composition => format!(
                 "Use image {n} only for its arrangement: camera angle, framing, where the main shapes are, their \

@@ -17,7 +17,7 @@
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
 //! window's shape and the folder removed. A run takes about a minute;
 //! Several images of a card run two at a time (the "images at once" setting, at most
-//! [`CODEX_MAX_PARALLEL`], in a batch too), keeping the images of those
+//! [`CODEX_MAX_PARALLEL`] for all cards together, [`super::gate`]), keeping the images of those
 //! that work.
 //!
 //! A long run is throttled, not broken: the ChatGPT account's image
@@ -48,7 +48,8 @@ use super::photo::PhotoFile;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, features_list, find_codex, isolation_args, known_features};
 
-/// The most runs at once: more only wait longer for the ChatGPT image
+/// The most runs at once, for all cards and batches together
+/// ([`super::gate`]): more only wait longer for the ChatGPT image
 /// allowance (and once it is spent, each wait leaves more runs stalled).
 pub const CODEX_MAX_PARALLEL: usize = 3;
 
@@ -64,7 +65,7 @@ pub const INSTRUCTIONS: &str = "You generate card art for a card-design app. Cal
      or use skills. Don't ask questions. When the image is done, answer with only: done";
 
 /// Added to [`INSTRUCTIONS`] for Generate with Reference.
-pub const IMAGE_INSTRUCTIONS: &str = " Give the tool the attached images as its reference images, in their order.";
+pub const IMAGE_INSTRUCTIONS: &str = ". Give the tool the attached images as its reference images, in their order.";
 
 /// A run's developer instructions.
 fn instructions(request: &ArtRequest) -> String {
@@ -336,11 +337,23 @@ impl Drop for RemoveImages {
     }
 }
 
-/// An empty folder for a run to work in, removed when dropped.
+/// How the name of a run's folder ends.
+const FOLDER_SUFFIX: &str = "-codex";
+
+/// The process whose run made the temporary folder `name` ([`tempdir`]),
+/// if it is one.
+pub fn folder_of(name: &str) -> Option<i32> {
+    let (pid, n) = name.strip_prefix(process::TEMP_PREFIX)?.strip_suffix(FOLDER_SUFFIX)?.split_once('-')?;
+    n.parse::<u64>().ok()?;
+    pid.parse().ok()
+}
+
+/// An empty folder for a run to work in, removed when dropped; what a
+/// crash leaves, the next launch deletes ([`super::photo::sweep`]).
 struct TempDir(PathBuf);
 
 fn tempdir() -> anyhow::Result<TempDir> {
-    let file = process::TempFile::new("-codex");
+    let file = process::TempFile::new(FOLDER_SUFFIX);
     let path = file.path().to_path_buf();
     drop(file);
     std::fs::create_dir_all(&path)?;
@@ -450,6 +463,14 @@ mod tests {
     }
 
     #[test]
+    fn a_runs_folder_says_whose_it_is() {
+        let dir = tempdir().unwrap();
+        let name = dir.0.file_name().unwrap().to_str().unwrap();
+        assert_eq!(folder_of(name), Some(std::process::id() as i32), "{name}");
+        assert_eq!(folder_of("mtg-art-12-3.json"), None);
+    }
+
+    #[test]
     fn enables_images_and_disables_the_shell() {
         let known = ["shell_tool".to_string(), "plugins".to_string()];
         let args = args(None, Path::new("/tmp/x"), isolation_args(&[], &known), &known, INSTRUCTIONS);
@@ -528,7 +549,7 @@ mod tests {
         assert!(input.contains(super::super::prompt::PHOTO_NOTE) && input.ends_with("A knight."), "{input}");
         assert!(input.contains(super::super::prompt::REFERENCES_AFTER_IMAGES_NOTE));
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
-        assert!(args.contains(IMAGE_INSTRUCTIONS.trim()));
+        assert!(args.contains("answer with only: done. Give the tool the attached images"), "{args}");
     }
 
     #[test]
