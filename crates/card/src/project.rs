@@ -59,6 +59,9 @@ pub struct SetMeta {
     /// reads them). Not in set.toml.
     #[serde(skip)]
     pub checks: crate::checks::Checks,
+    /// Optional per-set policy for the built-in keyword reminders.
+    #[serde(default, skip_serializing_if = "crate::lint::reminders::Policy::is_default")]
+    pub reminder_lints: crate::lint::reminders::Policy,
     #[serde(flatten)]
     pub extra: toml::Table,
 }

@@ -3,7 +3,6 @@
 
 use super::{Fix, Lint, Severity};
 use crate::Card;
-use crate::Rarity;
 use crate::mana::{self, Piece, SymbolKind};
 
 const SUPERTYPES: [&str; 5] = ["legendary", "basic", "snow", "world", "ongoing"];
@@ -37,57 +36,6 @@ pub(crate) const KEYWORD_ORDER: [&str; 13] = [
     "haste",
     "hexproof",
     "indestructible",
-];
-
-/// Keywords outside the evergreen set: at common they want reminder text.
-const NON_EVERGREEN: [&str; 47] = [
-    "adapt",
-    "afflict",
-    "afterlife",
-    "amass",
-    "bargain",
-    "blitz",
-    "bushido",
-    "cascade",
-    "connive",
-    "convoke",
-    "crew",
-    "cycling",
-    "dash",
-    "delve",
-    "devour",
-    "disguise",
-    "embalm",
-    "emerge",
-    "escape",
-    "evoke",
-    "evolve",
-    "exalted",
-    "exploit",
-    "explore",
-    "extort",
-    "fabricate",
-    "flashback",
-    "foretell",
-    "investigate",
-    "kicker",
-    "mentor",
-    "morph",
-    "ninjutsu",
-    "offspring",
-    "outlast",
-    "persist",
-    "plot",
-    "proliferate",
-    "prowess",
-    "riot",
-    "scavenge",
-    "skulk",
-    "surveil",
-    "training",
-    "undying",
-    "unearth",
-    "scry",
 ];
 
 /// The words a rule writes: English, or a translation's through its
@@ -150,7 +98,7 @@ impl Words<'_> {
     /// an ability word, though written `Word — …`).
     fn is_keyword(self, word: &str) -> bool {
         let lower = word.to_lowercase();
-        let english = KEYWORD_ORDER.contains(&lower.as_str()) || NON_EVERGREEN.contains(&lower.as_str());
+        let english = super::reminders::known(&lower);
         match self {
             Words::English => english,
             Words::Dictionary(dict) => english || dict.keywords.values().any(|own| own.to_lowercase() == lower),
@@ -158,7 +106,7 @@ impl Words<'_> {
     }
 }
 
-pub(super) fn run(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
+pub(super) fn run(card: &Card) -> Vec<Lint> {
     let mut lints = Vec::new();
     let checks: [fn(&Card, &mut Vec<Lint>); 17] = [
         mana_cost_syntax,
@@ -182,7 +130,6 @@ pub(super) fn run(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lin
     for check in checks {
         check(card, &mut lints);
     }
-    reminder_text(card, keywords, &mut lints);
     lints
 }
 
@@ -194,7 +141,7 @@ fn type_line(card: &Card) -> String {
     card.type_line.as_deref().unwrap_or("").to_lowercase()
 }
 
-fn has_type(card: &Card, word: &str) -> bool {
+pub(super) fn has_type(card: &Card, word: &str) -> bool {
     type_line(card).split(|ch: char| !ch.is_alphanumeric()).any(|part| part == word)
 }
 
@@ -630,69 +577,6 @@ pub(super) fn keyword_lines_in(card: &Card, words: Words, lints: &mut Vec<Lint>)
         ("keyword-order", "Keywords go in Oracle order (flying, first strike, deathtouch, vigilance, lifelink, …).")
     };
     lints.push(lint(id, Severity::Info, message, Some(Fix::set(format!("Write \"{joined}\""), "rules_text", fixed))));
-}
-
-/// Only complete keyword lines with a known meaning. Never append a
-/// reminder to a sentence, a list, or an ability with extra parameters.
-fn creature_reminder(keyword: &str) -> Option<&'static str> {
-    match keyword {
-        "persist" => Some(
-            "When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.",
-        ),
-        "undying" => Some(
-            "When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.",
-        ),
-        "prowess" => Some("Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn."),
-        _ => None,
-    }
-}
-
-fn reminder_text(card: &Card, keywords: &[crate::keywords::Keyword], lints: &mut Vec<Lint>) {
-    if card.rarity() != Rarity::Common {
-        return;
-    }
-    let mut missing: Vec<&str> = Vec::new();
-    let mut changes = Vec::new();
-    let mut safe = has_type(card, "creature");
-    let mut offset = 0;
-    for line in rules(card).split_inclusive('\n') {
-        let end = offset + line.trim_end().len();
-        offset += line.len();
-        if line.contains('(') {
-            continue;
-        }
-        let lower = line.trim().to_lowercase();
-        for keyword in NON_EVERGREEN {
-            let at_start =
-                lower.starts_with(keyword) && lower[keyword.len()..].chars().next().is_none_or(|c| !c.is_alphabetic());
-            if at_start {
-                if !missing.contains(&keyword) {
-                    missing.push(keyword);
-                }
-                match creature_reminder(&lower) {
-                    Some(reminder) if !keywords.iter().any(|k| k.head().eq_ignore_ascii_case(keyword)) => {
-                        changes.push((end, reminder));
-                    }
-                    _ => safe = false,
-                }
-                break;
-            }
-        }
-    }
-    if !missing.is_empty() {
-        lints.push(lint(
-            "reminder-text",
-            Severity::Info,
-            format!("At common, give {} reminder text in parentheses.", missing.join(", ")),
-            safe.then(|| {
-                let mut fixed = rules(card).to_owned();
-                for (end, reminder) in changes.into_iter().rev() {
-                    fixed.insert_str(end, &format!(" ({reminder})"));
-                }
-                Fix::set("Add reminder text", "rules_text", fixed)
-            }),
-        ));
-    }
 }
 
 /// An ability word (`Landfall — …`) is printed in italics: `<i>Landfall</i>`.

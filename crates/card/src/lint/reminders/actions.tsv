@@ -1,0 +1,72 @@
+2	activate	verb	Put an activated ability on the stack and pay its costs.	Lägg en aktiverad förmåga på stapeln och betala kostnaderna.
+3	attach	verb	Move an Aura, Equipment or Fortification onto what it will enchant, equip or fortify.	Flytta en aura, utrustning eller befästning till det som den ska vara fäst vid.
+4	behold	verb	Reveal a matching card from your hand or choose a matching permanent you control.	Visa ett passande kort från handen eller välj en passande permanent du kontrollerar.
+5	cast	verb	Put a spell on the stack, make the required choices and pay its costs.	Lägg en besvärjelse på stapeln, gör de val som krävs och betala kostnaderna.
+6	counter	verb	Remove the spell or ability from the stack without resolving it. Costs aren't refunded.	Ta bort besvärjelsen eller förmågan från stapeln utan att den får effekt. Kostnader återbetalas inte.
+7	create	verb	Put the specified token onto the battlefield.	Lägg in den angivna spelmarkören på slagfältet.
+8	destroy	verb	Move the permanent from the battlefield to its owner's graveyard.	Flytta permanenten från slagfältet till ägarens kyrkogård.
+9	discard	verb	Move a card from your hand to your graveyard.	Flytta ett kort från handen till kyrkogården.
+10	double	verb	Add as much of the specified quantity as there already is.	Lägg till lika mycket av den angivna mängden som redan finns.
+11	triple	verb	Add twice the existing quantity.	Lägg till dubbelt så mycket som redan finns.
+12	exchange	verb	Swap the indicated objects or values. If either part is impossible, neither happens.	Byt de angivna objekten eller värdena. Om någon del är omöjlig sker inget byte.
+13	exile	verb	Move the object to the exile zone, normally face up.	Flytta objektet till förvisningen, normalt med framsidan uppåt.
+14	fight	verb	Each creature deals damage equal to its power to the other. This isn't combat damage.	Vardera varelsen tillfogar den andra skada lika med sin styrka. Det är inte stridsskada.
+15	goad	verb	Until your next turn, that creature attacks each combat if able and attacks a player other than you if able.	Till din nästa tur anfaller varelsen varje strid om den kan och anfaller en annan spelare än dig om den kan.
+16	investigate	action	Create a Clue token. It's an artifact with “{2}, Sacrifice this token: Draw a card.”	Skapa en ledtrådsmarkör. Det är en artefakt med ”{2}, Offra denna markör: Dra ett kort.”
+17	mill	count	Put the top {n} cards of your library into your graveyard.	Lägg de {n} översta korten i din lek i din kyrkogård.
+18	play	verb	Play the card as a land or cast it as a spell, as appropriate.	Spela kortet som ett land eller frammana det som en besvärjelse, beroende på korttyp.
+19	regenerate	verb	The next time it would be destroyed this turn, instead tap it, remove all damage from it and remove it from combat.	Nästa gång den skulle förstöras denna tur, tappa den i stället, ta bort all skada från den och ta den ur striden.
+20	reveal	verb	Show the indicated card to all players without moving it.	Visa det angivna kortet för alla spelare utan att flytta det.
+21	sacrifice	verb	Move a permanent you control to its owner's graveyard. This doesn't destroy it.	Flytta en permanent du kontrollerar till ägarens kyrkogård. Detta förstör den inte.
+22	scry	count	Look at the top {n} cards of your library. Put any number on the bottom and the rest on top in any order.	Titta på de {n} översta korten i din lek. Lägg valfritt antal underst och resten överst i valfri ordning.
+23	search	verb	Look through the indicated zone for cards that meet the stated conditions.	Leta i den angivna zonen efter kort som uppfyller villkoren.
+24	shuffle	verb	Randomize the order of the cards in the library.	Blanda korten i leken i slumpmässig ordning.
+25	surveil	count	Look at the top {n} cards of your library. Put any number into your graveyard and the rest back on top in any order.	Titta på de {n} översta korten i din lek. Lägg valfritt antal i kyrkogården och resten överst i valfri ordning.
+26	tap	verb	Turn the permanent sideways. Only an untapped permanent can be tapped.	Vrid permanenten på sidan. Bara en otappad permanent kan tappas.
+26	untap	verb	Return the tapped permanent to its upright position.	Vrid tillbaka den tappade permanenten till upprätt läge.
+27	transform	verb	Turn the permanent over to its other face without leaving the battlefield.	Vänd permanenten till dess andra sida utan att den lämnar slagfältet.
+28	convert	verb	Turn the permanent to its other face. This counts as transforming it.	Vänd permanenten till dess andra sida. Detta räknas som att förvandla den.
+29	fateseal	count	Look at the top {n} cards of an opponent's library. Put any number on the bottom and the rest on top in any order.	Titta på de {n} översta korten i en motståndares lek. Lägg valfritt antal underst och resten överst i valfri ordning.
+30	clash	verb	Each clashing player reveals their top card and may put it on the bottom. The higher mana value wins.	Båda spelarna visar sitt översta kort och får lägga det underst. Högst manavärde vinner.
+31	planeswalk	action	Leave the current plane or phenomenon and turn over the next planar card.	Lämna nuvarande plan eller fenomen och vänd upp nästa plankort.
+32	set in motion	verb	Turn the top card of your scheme deck face up.	Vänd upp det översta kortet i din intriglek.
+33	abandon	verb	Put the ongoing scheme face down on the bottom of its owner's scheme deck.	Lägg den pågående intrigen nedvänd underst i ägarens intriglek.
+34	proliferate	action	Choose any number of permanents and players with counters. Give each one more counter of every kind it already has.	Välj valfritt antal permanenter och spelare med markörer. Ge var och en ytterligare en markör av varje sort som redan finns där.
+35	detain	verb	Until your next turn, that permanent can't attack or block and its activated abilities can't be activated.	Till din nästa tur kan permanenten inte anfalla eller blockera och dess aktiverade förmågor kan inte aktiveras.
+36	populate	action	Create a copy of a creature token you control.	Skapa en kopia av en varelsemarkör du kontrollerar.
+37	monstrosity	count	If this isn't monstrous, put {n} +1/+1 counters on it and it becomes monstrous.	Om denna varelse inte är monstruös, lägg {n} +1/+1-markörer på den så blir den monstruös.
+38	vote	verb	Starting with the specified player, each player chooses an option in turn order.	Börja med den angivna spelaren. Varje spelare väljer i turordning ett alternativ.
+39	bolster	count	Choose a creature you control with the least toughness among them. Put {n} +1/+1 counters on it.	Välj en varelse med lägst tålighet bland varelserna du kontrollerar. Lägg {n} +1/+1-markörer på den.
+40	manifest	verb	Put that card onto the battlefield face down as a 2/2 creature. If it's a creature card, you may turn it face up for its mana cost.	Lägg in kortet nedvänt som en 2/2-varelse. Om det är ett varelsekort får du vända upp det för dess manakostnad.
+41	support	count	Put a +1/+1 counter on each of up to {n} target creatures other than the source of this ability.	Lägg en +1/+1-markör på var och en av upp till {n} målvarelser utöver förmågans källa.
+42	meld	verb	Put both specified cards onto the battlefield combined as one permanent with their backs showing.	Lägg in båda korten på slagfältet som en gemensam permanent med baksidorna uppåt.
+43	exert	verb	This permanent won't untap during your next untap step.	Denna permanent avtappas inte under ditt nästa avtappningssteg.
+44	explore	action	Reveal your top card. Put a land into your hand. Otherwise put a +1/+1 counter on the exploring creature and you may put the card into your graveyard.	Visa ditt översta kort. Ta det på handen om det är ett land. Lägg annars en +1/+1-markör på den utforskande varelsen. Du får då lägga kortet i kyrkogården.
+45	assemble	verb	Turn over the top card of your Contraption deck and put it onto one of your sprockets.	Vänd upp det översta kortet i din manicklek och lägg det på ett av dina kugghjul.
+46	adapt	count	If this creature has no +1/+1 counters on it, put {n} +1/+1 counters on it.	Om denna varelse inte har några +1/+1-markörer på sig, lägg {n} +1/+1-markörer på den.
+47	amass	army	Choose an Army you control or create a 0/0 black Army if you have none. Put {n} +1/+1 counters on it and give it the indicated additional creature type.	Välj en armé du kontrollerar eller skapa en svart 0/0-armé om du saknar en. Lägg {n} +1/+1-markörer på den och ge den även den angivna varelsetypen.
+48	learn	action	You may reveal a Lesson card from outside the game and put it into your hand, or discard a card to draw a card.	Du får visa ett lektionskort utanför spelet och ta det på handen eller släng ett kort för att dra ett kort.
+49	venture into the dungeon	action	Enter the first room of a dungeon or advance to the next room of your current dungeon.	Gå in i det första rummet i en grotta eller gå vidare till nästa rum i din nuvarande grotta.
+50	connive	action	Draw a card, then discard a card. If you discarded a nonland card, put a +1/+1 counter on the conniving creature.	Dra ett kort och kasta sedan bort ett kort. Om det inte var ett land, lägg en +1/+1-markör på den intrigerande varelsen.
+51	open an attraction	action	Put the top card of your Attraction deck onto the battlefield face up.	Lägg in det översta kortet från din attraktionslek uppvänt på slagfältet.
+52	roll to visit your attractions	action	Roll a six-sided die. Visit each Attraction you control with that number lit up.	Slå en sexsidig tärning. Besök varje attraktion du kontrollerar där det slagna numret lyser.
+53	incubate	count	Create an Incubator artifact token with {n} +1/+1 counters and “{2}: Transform this token.” Its back is a 0/0 Phyrexian artifact creature.	Skapa en inkubatorartefaktmarkör med {n} +1/+1-markörer och ”{2}: Förvandla denna markör.” Baksidan är en 0/0-artefaktvarelse av typen Phyrexian.
+54	the ring tempts you	action	Your Ring gains its next ability if any. Choose a creature you control to be your Ring-bearer if possible.	Din ring får sin nästa förmåga om någon återstår. Välj om möjligt en varelse du kontrollerar som din ringbärare.
+55	face a villainous choice	verb	Choose one of the listed options, even if some of its actions are impossible.	Välj ett av de angivna alternativen även om delar av det inte kan utföras.
+56	time travel	action	For each suspended card you own and each permanent you control with a time counter, you may add or remove a time counter.	För varje uppskjutet kort du äger och varje permanent du kontrollerar med tidsmarkör får du lägga till eller ta bort en tidsmarkör.
+57	discover	count	Exile cards from the top of your library until you find a nonland card with mana value {n} or less. Cast it for free or put it into your hand. Put the rest on the bottom in a random order.	Förvisa kort från lekens topp tills du hittar ett icke-landkort med manavärde högst {n}. Frammana det gratis eller ta det på handen. Lägg resten underst i slumpmässig ordning.
+58	cloak	verb	Put that card onto the battlefield face down as a 2/2 creature with ward {2}. You may turn a creature card face up for its mana cost.	Lägg in kortet nedvänt på slagfältet som en 2/2-varelse med värn {2}. Vänd upp ett varelsekort för dess manakostnad om du vill.
+59	collect evidence	count	Exile cards from your graveyard with total mana value at least {n}.	Förvisa kort från kyrkogården med sammanlagt manavärde minst {n}.
+60	suspect	verb	A suspected creature has menace and can't block until it leaves the battlefield or is no longer suspected.	En misstänkt varelse har hot och kan inte blockera tills den lämnar slagfältet eller inte längre är misstänkt.
+61	forage	action	Exile three cards from your graveyard or sacrifice a Food.	Förvisa tre kort från din kyrkogård eller offra en mat.
+62	manifest dread	action	Look at your top two cards. Manifest one as a face-down 2/2 creature and put the other in your graveyard. Turn a creature card face up for its mana cost.	Titta på dina två översta kort. Lägg in ett nedvänt som en 2/2-varelse och lägg det andra i kyrkogården. Du får vända upp ett varelsekort för dess manakostnad.
+63	endure	count	Put {n} +1/+1 counters on this creature or create a white Spirit creature token with power and toughness each equal to {n}.	Lägg {n} +1/+1-markörer på denna varelse eller skapa en vit andevarelsemarkör med styrka och tålighet {n}.
+64	harness	verb	The specified permanent becomes harnessed if it isn't already.	Den angivna permanenten blir bunden om den inte redan är det.
+65	airbend	verb	Exile it. Its owner may cast it from exile for {2} instead of its mana cost.	Förvisa det. Ägaren får frammana det från förvisningen för {2} i stället för dess manakostnad.
+66	earthbend	count	Target land you control becomes a 0/0 land creature with haste. Put {n} +1/+1 counters on it. If it dies or is exiled, return it tapped under your control.	Ett målland du kontrollerar blir en 0/0-landvarelse med brådska. Lägg {n} +1/+1-markörer på det. Om det dör eller förvisas återvänder det tappat under din kontroll.
+67	waterbend	payment	For each generic mana in {cost}, you may tap an untapped artifact or creature you control instead of paying that mana.	För varje generisk mana i {cost} får du tappa en otappad artefakt eller varelse du kontrollerar i stället för att betala den manan.
+68	blight	count	Put {n} -1/-1 counters on a creature you control.	Lägg {n} -1/-1-markörer på en varelse du kontrollerar.
+69	heal	verb	Remove the specified damage already marked on the permanent.	Ta bort den angivna skadan som redan markerats på permanenten.
+70	recruit	action	Draw a card, then discard a card. If it wasn't a land, create a 1/1 white Human Soldier creature token.	Dra ett kort och kasta sedan bort ett kort. Om det inte var ett land, skapa en vit 1/1-varelsemarkör av typen människa och soldat.
+71	empower jace	count	If you control no Jace planeswalker token, create one with zero loyalty. Put {n} loyalty counters on a Jace planeswalker token you control.	Om du inte kontrollerar någon Jace-planeswalkermarkör, skapa en med noll lojalitet. Lägg {n} lojalitetsmarkörer på en sådan markör du kontrollerar.
+72	assimilate	verb	Gain control of the permanent and put a +1/+1 counter on it. It becomes a Borg artifact creature.	Ta kontroll över permanenten och lägg en +1/+1-markör på den. Den blir en artefaktvarelse av typen Borg.

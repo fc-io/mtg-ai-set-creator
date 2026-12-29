@@ -331,6 +331,35 @@ them in `set.toml` as `[[keywords]]` tables, which are still read and
 move into files when the app opens the set
 ([keywords.md](keywords.md#older-sets-keywords-in-settoml)).
 
+### Built-in keyword reminders
+
+**Fix** adds parenthesized reminders to editable rules text, not just
+the preview. It runs locally. For example, `Ward {2}` keeps its actual
+cost; `When this creature enters, scry 2.` gets the reminder after the
+period. Existing reminders stay put. A set's own keyword takes precedence.
+If a cost, a list or another part is ambiguous, the lint offers no partial
+edit to that face. Commands shows the AI fallback instead, dimmed when
+AI is off. A card with `auto_reminder = false` opts out.
+
+By default, check commons, skipping familiar evergreen abilities and
+ordinary instructions like “Draw a card” or “Destroy target creature.”
+To change that, add this optional table to `set.toml`:
+
+```toml
+[reminder_lints]
+rarities = ["common", "uncommon"]
+include = ["flying", "trample", "mill"]
+exclude = ["cycling"]
+```
+
+Use English keyword names for both English and Swedish. `include` adds
+to the defaults, `exclude` wins, and `"*"` matches everything. An empty
+`rarities` list turns this check off. The offline catalog follows the
+[Comprehensive Rules](https://magic.wizards.com/en/rules) (November 6,
+2026, sections 701 and 702, plus Adventure). Its short explanations
+aren't the full rules. Knowing a keyword doesn't mean every use is safe
+to change automatically.
+
 ## Set symbol
 
 The set symbol is part of the set's template,
@@ -424,7 +453,7 @@ stays a lint on the translation without a fix, to update by hand.
 | `rules-hyphen` | warn | ` - ` where an em dash goes (`Landfall — …`); any language | em dash |
 | `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`); any language | `Flying, vigilance` |
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible); any language | reorders |
-| `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | Add reminders for standalone Persist, Undying and Prowess on creatures when all missing reminders are known |
+| `reminder-text` | info | Missing keyword reminders (English and Swedish; [set preferences](#built-in-keyword-reminders)) | Add known reminders with the card's own costs and numbers |
 | `type-reminder` | warn | A Saga, a Class or a set-defined card type (a Rune, [card-types.md](card-types.md)) whose rules text has no reminder text in parentheses: the app draws reminders only for the set's keywords, so these cards carry their own (`card::lint::type_reminder`); not with `auto_reminder = false`; any language | A Saga's lore counter reminder (up to its last chapter) or a Class's level reminder, put first; none for a set card type |
 | `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`); any language | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
 | `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |

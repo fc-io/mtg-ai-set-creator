@@ -315,6 +315,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   without a local fix, **✦ Fix with AI** asks the agent about that finding on
   this card only. Missing fields have **✦ Suggest** instead. AI buttons
   are dimmed when text AI is unavailable; local fixes still work.
+  [Keyword reminders](set-format.md#built-in-keyword-reminders) use an
+  offline English and Swedish catalog, configurable by rarity and keyword.
   Rotate the preview
   clockwise or counterclockwise (`⌥⌘→` / `⌥⌘←`) and show the back or
   front side (`⌘⇧F`); **Suggest

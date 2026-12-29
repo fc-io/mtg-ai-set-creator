@@ -16,6 +16,7 @@ pub mod art_prompt;
 pub mod art_prompt_style;
 mod faces;
 pub mod fix_many;
+pub mod reminders;
 mod rename_key;
 mod rules;
 mod translated;
@@ -154,10 +155,15 @@ pub fn lint(card: &Card) -> Vec<Lint> {
 /// [`lint`] with the set's own keywords: check their parameters and don't
 /// suggest a built-in reminder where the set defines its own mechanic.
 pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
+    lint_with_policy(card, keywords, &reminders::Policy::default())
+}
+
+fn lint_with_policy(card: &Card, keywords: &[crate::keywords::Keyword], policy: &reminders::Policy) -> Vec<Lint> {
     let mut lints = faces::run(card);
     lints.extend(unknown_field::run(card));
     for (ix, face) in card.face_cards().into_iter().enumerate() {
-        let found = rules::run(&face, keywords);
+        let mut found = rules::run(&face);
+        reminders::check(&face, keywords, policy, None, &mut found);
         if ix == 0 {
             lints.extend(found);
             continue;
@@ -192,13 +198,13 @@ pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Li
 /// its translation leaves out ([`crate::lang::keyword_lint`]).
 pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
     let card = &*set.bind(card);
-    let mut lints = lint_in_set(card, &set.keywords);
+    let mut lints = lint_with_policy(card, &set.keywords, &set.reminder_lints);
     // A real Magic card has its art, so none is to be drawn from a prompt,
     // and calls itself as it was printed.
     if crate::magic_set::scryfall_code(set).is_some() {
         lints.retain(|lint| !matches!(lint.id, "missing-art-prompt" | "self-name"));
     }
-    let found = translated::run(card, &set.locale);
+    let found = translated::run(card, set);
     if !found.is_empty() {
         lints = translated::fold(card, lints, found);
         lints.sort_by_key(|lint| lint.severity);

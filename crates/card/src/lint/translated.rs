@@ -30,6 +30,7 @@ pub(super) const TRANSLATED: &[&str] = &[
     "keywords-one-line",
     "keyword-order",
     "ability-word",
+    "reminder-text",
     "type-reminder",
     "type-line-hyphen",
     "type-line-dash",
@@ -37,7 +38,7 @@ pub(super) const TRANSLATED: &[&str] = &[
 
 /// Lints about English templating only: a translation words it its own
 /// way, so their fixes leave it alone without saying so.
-const ENGLISH_ONLY: &[&str] = &["etb-wording", "reminder-text"];
+const ENGLISH_ONLY: &[&str] = &["etb-wording"];
 
 /// A lint of one translation: its face, its language's code as the card
 /// writes it, and the lint as the rule wrote it (its fix's edits already
@@ -50,7 +51,8 @@ pub(super) struct Found {
 
 /// The lints of every translation of every face of `card`; `locale` (the
 /// set's) for its language, the built-in dictionaries for the others.
-pub(super) fn run(card: &Card, locale: &Locale) -> Vec<Found> {
+pub(super) fn run(card: &Card, set: &crate::SetMeta) -> Vec<Found> {
+    let locale = &set.locale;
     let mut out = Vec::new();
     for (ix, face) in card.face_cards().into_iter().enumerate() {
         for (code, own) in &face.lang {
@@ -76,6 +78,9 @@ pub(super) fn run(card: &Card, locale: &Locale) -> Vec<Found> {
                 rules::hyphens_in_rules(&local, &mut found);
                 rules::keyword_lines_in(&local, words, &mut found);
                 rules::ability_words_in(&local, words, &mut found);
+                if locale.code == "sv" {
+                    super::reminders::check(&local, &set.keywords, &set.reminder_lints, Some(&locale.dict), &mut found);
+                }
                 super::type_reminder::check_translation(&face, text, &mut found);
             }
             if let Some(types) = own.field("type_line")

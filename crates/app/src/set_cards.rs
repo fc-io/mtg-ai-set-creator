@@ -105,6 +105,7 @@ pub struct SetCards {
     ignored: HashSet<(PathBuf, String)>,
     /// The set's own checks (`checks.toml`) they were last linted with.
     checks: card::checks::Checks,
+    reminder_lints: card::lint::reminders::Policy,
     /// Each card's review thread by its file ([`card::reviews::index`]).
     threads: HashMap<PathBuf, Vec<card::reviews::Comment>>,
     _threads_task: Option<Task<()>>,
@@ -119,10 +120,15 @@ impl SetCards {
         // keywords lint every card again.
         let subscription = cx.observe(&project, |this: &mut Self, project, cx| {
             let set = &project.read(cx).set;
-            if set.keywords != this.keywords || set.checks != this.checks || set.locale != this.locale {
+            if set.keywords != this.keywords
+                || set.checks != this.checks
+                || set.locale != this.locale
+                || set.reminder_lints != this.reminder_lints
+            {
                 this.locale = set.locale.clone();
                 this.keywords = set.keywords.clone();
                 this.checks = set.checks.clone();
+                this.reminder_lints = set.reminder_lints.clone();
                 this.load(Load::All, cx);
             }
             this.rebuild(cx)
@@ -130,6 +136,7 @@ impl SetCards {
         let report = Report::of(&project.read(cx).set, std::iter::empty());
         let keywords = project.read(cx).set.keywords.clone();
         let checks = project.read(cx).set.checks.clone();
+        let reminder_lints = project.read(cx).set.reminder_lints.clone();
         let locale = project.read(cx).set.locale.clone();
         let mut this = Self {
             project,
@@ -153,6 +160,7 @@ impl SetCards {
             sources: Vec::new(),
             ignored: HashSet::new(),
             checks,
+            reminder_lints,
             threads: HashMap::new(),
             _threads_task: None,
             _tick: cx.spawn(async move |this, cx| {

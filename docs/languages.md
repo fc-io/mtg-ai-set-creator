@@ -379,8 +379,10 @@ changes every language the card has, not only the English
   words for "this Rune", a Saga's reminder text to translate, an em dash
   the dictionary can't place), and the English lint's message says the
   fix doesn't change that translation.
-- Lints about English wording only (`etb-wording`, `reminder-text`)
-  leave translations alone.
+- [Built-in keyword reminders](set-format.md#built-in-keyword-reminders)
+  also check existing Swedish rules text using the set's dictionary.
+  The fix doesn't create a translation or copy English into other languages.
+- Lints about English wording only (`etb-wording`) leave translations alone.
 
 The agent fixes every language too: a fix-lints request shows each
 card's translated fields beside the English (`lang.sv.rules_text = …`)
