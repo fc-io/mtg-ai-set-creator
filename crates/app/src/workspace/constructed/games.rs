@@ -351,6 +351,27 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn keyboard_shortcuts_open_at_gameplay_only_from_a_games_tab(cx: &mut TestAppContext) {
+        use crate::{shortcuts::Part, workspace::OpenShortcuts};
+        let (_dir, library) = library();
+        two_decks(&library);
+        let (view, cx) = window(cx, &library);
+        let part = |cx: &mut VisualTestContext| {
+            draw(cx);
+            cx.dispatch_action(OpenShortcuts);
+            cx.run_until_parked();
+            cx.update(|_, cx| crate::shortcuts::shown_at(cx))
+        };
+        view.update_in(cx, |ws, window, cx| ws.open_decks_overview("ALP", window, cx));
+        assert_eq!(part(cx), Some(Part::Constructed));
+        let games = library.root().join(GAMES);
+        view.update_in(cx, |ws, window, cx| ws.open_path(games, window, cx));
+        assert_eq!(part(cx), Some(Part::Gameplay));
+        view.update_in(cx, |ws, window, cx| ws.open_decks_overview("ALP", window, cx));
+        assert_eq!(part(cx), Some(Part::Constructed), "the game's tab is still open, behind");
+    }
+
+    #[gpui_kit::test]
     fn resume_after_tab_close_and_restart_keeps_one_live_table_and_its_log(cx: &mut TestAppContext) {
         let (_dir, library) = library();
         two_decks(&library);

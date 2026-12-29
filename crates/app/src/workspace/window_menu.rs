@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 
-use super::Workspace;
+use super::{TabItem, Workspace};
 use crate::about_dialog::{AboutDialog, AboutEvent};
 use crate::shortcuts::{self, Part};
 
@@ -22,10 +22,19 @@ pub fn init(cx: &mut App) {
 }
 
 impl Workspace {
+    /// Where Help ▸ Keyboard Shortcuts opens: Constructed's games are tabs
+    /// of its workspace, so there the active tab decides.
+    fn shortcuts_part(&self) -> Part {
+        match self.active_item() {
+            Some(TabItem::Games(_)) => Part::Gameplay,
+            _ if self.is_constructed() => Part::Constructed,
+            _ => Part::SetCreation,
+        }
+    }
+
     /// Minimize, Zoom, Keyboard Shortcuts and About, on the workspace's root element.
     pub(super) fn window_actions(&self, root: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
-        let part = if self.is_constructed() { Part::Constructed } else { Part::SetCreation };
-        root.on_action(move |_: &OpenShortcuts, _, cx| shortcuts::open(part, cx))
+        root.on_action(cx.listener(|this, _: &OpenShortcuts, _, cx| shortcuts::open(this.shortcuts_part(), cx)))
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(cx.listener(|this, _: &ShowAbout, window, cx| this.show_about(window, cx)))
