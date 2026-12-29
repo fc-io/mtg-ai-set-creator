@@ -21,6 +21,10 @@ use super::*;
 use crate::deck_view::area::{Drag as DeckDrag, PoolDrag};
 use crate::theme;
 
+fn game_icon_color(path: &Path, colors: theme::ThemeColors) -> gpui_kit::Hsla {
+    if path.ends_with(super::games::GAMES) { colors.error } else { colors.icon_muted }
+}
+
 /// The library's rows: each collection's folder and, where `open` says so,
 /// what it holds. Nothing else of the library (`sets.toml`, `games/`) is
 /// listed.
@@ -118,7 +122,7 @@ impl Workspace {
         if let Some((name, icon)) = self.game_row(&path, open) {
             return self
                 .tree_row_base(frame, ix, entry, false, window, cx)
-                .child(div().w(px(12.)).flex_none().text_color(colors.icon_muted).child(icon))
+                .child(div().w(px(12.)).flex_none().text_color(game_icon_color(&path, colors)).child(icon))
                 .child(self.tree_row_label(name, frame.query.as_ref(), cx))
                 .into_any_element();
         }
@@ -475,4 +479,20 @@ fn collection_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) 
     .item(item(this, "Delete Deck Collection", folder, |this, folder, window, cx| {
         this.delete_collection(folder, window, cx)
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{game_icon_color, theme};
+    use std::path::Path;
+
+    #[test]
+    fn only_the_lobby_has_a_red_game_icon() {
+        let colors = theme::ThemeColors::one_dark();
+        let root = Path::new("library");
+        let active = root.join(card::play::ACTIVE_GAMES);
+        assert_eq!(game_icon_color(&root.join(super::super::games::GAMES), colors), colors.error);
+        assert_eq!(game_icon_color(&active, colors), colors.icon_muted);
+        assert_eq!(game_icon_color(&active.join("example.resume"), colors), colors.icon_muted);
+    }
 }
