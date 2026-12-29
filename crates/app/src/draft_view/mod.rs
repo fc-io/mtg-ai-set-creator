@@ -14,6 +14,7 @@ use card::draft::{
 use gpui_kit::*;
 use std::path::{Path, PathBuf};
 
+mod analytics;
 mod arena;
 mod batch;
 mod blocked;
@@ -27,6 +28,7 @@ mod jobs;
 mod lobby;
 mod pages;
 mod pane;
+mod pick_order;
 mod play;
 mod review;
 mod sets;
@@ -88,6 +90,11 @@ pub struct DraftView {
     arena_strength: u8,
     explain_offers: bool,
     batch: batch::Batch,
+    /// Pick order's table or cards ([`pick_order`]).
+    order: pick_order::PickOrder,
+    /// Why there is no history to show or rank: the drafts that don't read
+    /// ([`analytics`]).
+    unread: Option<analytics::Unread>,
     /// The card the preview shows: the last one hovered.
     hover: Option<Id>,
     /// Cards edited since the open draft's deal, by stem.
@@ -108,8 +115,6 @@ pub struct DraftView {
     history_rows: home::Seen,
     closed_rows: home::Seen,
     lobby_rows: home::Seen,
-    /// A saved draft doesn't read, so there is no history to show.
-    unread: bool,
     current: Option<Draft>,
     sources: Vec<(String, bool)>,
     selected: Option<(String, bool)>,
@@ -232,6 +237,8 @@ impl DraftView {
             arena_strength: 100,
             explain_offers: false,
             batch: Default::default(),
+            order: Default::default(),
+            unread: None,
             hover: None,
             edited: Default::default(),
             collapsed: false,
@@ -249,7 +256,6 @@ impl DraftView {
             history_rows: Default::default(),
             closed_rows: Default::default(),
             lobby_rows: Default::default(),
-            unread: false,
             current: None,
             sources: vec![],
             selected: None,
@@ -294,6 +300,7 @@ impl DraftView {
         }
     }
     fn refresh_translations(&mut self) {
+        self.order.forget();
         self.legacy = std::rc::Rc::new(if self.set.locale.is_english() {
             Default::default()
         } else if let Some(d) = &self.current {
@@ -372,7 +379,8 @@ impl DraftView {
     }
     fn refresh(&mut self) {
         self.sources = setup::sources(&self.root);
-        self.unread = false;
+        self.unread = None;
+        self.order.forget_ranks();
         if self.limited().is_none() {
             self.history.clear();
             self.closed.clear();
@@ -382,9 +390,10 @@ impl DraftView {
             Ok(drafts) => (self.closed, self.history) = drafts.into_iter().partition(|d| d.closed),
             Err(e) => {
                 eprintln!("mtg-ai-set-creator: the draft history: {e:#}");
-                self.unread = true;
-                // The lobby says so where its events would be.
-                if self.page != Page::Lobby {
+                self.unread = Some(analytics::Unread::of(&self.root, &e));
+                // The lobby says so where its events would be, the
+                // rankings in place of theirs.
+                if !matches!(self.page, Page::Lobby | Page::Rank | Page::Analytics) {
                     self.error = Some(
                         "One of the set's saved drafts can't be read, so its draft history isn't shown. You can \
                          still start a new event."

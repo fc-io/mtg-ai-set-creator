@@ -329,6 +329,12 @@ Keys act on the highlighted area; gestures act under the pointer.
 
 ## Limited
 
+### Pick order
+
+| Action | macOS | Windows and Linux |
+| --- | --- | --- |
+| Edit the card | `Double-click` | `Double-click` |
+
 ### Picking cards
 
 | Action | macOS | Windows and Linux |

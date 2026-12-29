@@ -1215,8 +1215,10 @@ to hide the ranks.
 Hover a card for a large preview (marked if edited since the deal),
 right-click it to pick or move it, build in columns sorted by mana cost
 or color or arranged by dragging, and replay key decisions from Results.
-Run offline Booster batches without affecting pick history, or compare
-human and LLM preferences in Set analytics.
+Sort and filter the [pick order](play-mode.md#pick-history-and-pick-order)
+as a table or as cards. In Set analytics, compare human and LLM preferences
+or run a [Balance test](play-mode.md#balance-checks): offline Booster
+batches that don't affect pick history.
 Arena uses past Booster and
 Arena picks plus Sealed main-deck inclusion rates to weight offers. Choose
 human or LLM history. Close an unfinished draft to set it aside. See

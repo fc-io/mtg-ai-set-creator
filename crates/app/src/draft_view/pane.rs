@@ -157,7 +157,8 @@ impl DraftView {
         })
     }
 
-    /// `part`'s page. Games draw themselves ([`GameView`]).
+    /// `part`'s page. Games ([`GameView`]) and the pick order
+    /// ([`Self::pick_order_page`]) fill the room themselves.
     pub(super) fn part(&self, part: Part, window: &mut Window, cx: &mut Context<Self>) -> Div {
         match (part, &self.current) {
             (Part::Table, Some(d)) => self.table(d, window, cx),
@@ -169,8 +170,8 @@ impl DraftView {
             (Part::Results, Some(d)) => self.results(d, cx),
             (Part::Replay, Some(d)) => self.replay(d, window, cx),
             (Part::Lobby, _) => self.lobby_page(window, cx),
-            (Part::PickOrder | Part::Analytics, _) => self.ranks(cx),
-            (Part::Games, _) => div(),
+            (Part::Analytics, _) => self.analytics(cx),
+            (Part::PickOrder | Part::Games, _) => div(),
             (Part::Events | Part::Table | Part::Deck | Part::Results | Part::Replay, _) => self.home_page(window, cx),
         }
     }
@@ -392,4 +393,4 @@ impl DraftView {
 
 #[cfg(test)]
 #[path = "pane_tests.rs"]
-mod tests;
+pub(super) mod tests;

@@ -202,6 +202,15 @@ can't fork it. Opening the event again finds the desk, and the last pane
 to go stops its bots. The panes are for Limited's workspace, which isn't
 there yet: only tests open them (`draft_view/pane_tests.rs`).
 
+The pick order (`draft_view/pick_order.rs`) fills its room with a gpui
+`list`, a table or the Cards overview's grid; the rankings are kept until
+the history is read again (`DraftView::ranked`). Its card filter is a
+`FilterState::of_drafts`: saved nowhere, and without the parts that ask
+about the set's files (lints, art, review). Set analytics is
+`draft_view/analytics.rs`, `insights.rs` and the Balance test
+(`batch.rs`). When `store::load` fails, both show `analytics::Unread` in
+place of a ranking.
+
 Constructed is not a view of its own but the editor's `Workspace` on the
 Play library (`workspace/constructed/`, `Workspace::constructed`): the
 title bar, sidebar, search, tabs, panes, sub-tabs, card sidebar, agent
@@ -1810,7 +1819,8 @@ none; it opens on the start screen), `play:start`, `play:limited`,
 (the Draft Lobby), `play:bots-demo` or
 `play:bots-demo=<engine:model>` (LLM bots on made-up models, to look at
 the thinking and speed menus with no CLI), `play:lobby=booster|sealed|arena`,
-`play:set=<n>`, `play:games`, `play:constructed` (its games),
+`play:set=<n>`, `play:pick-order`, `play:analytics`, `play:games`,
+`play:constructed` (its games),
 `play:decks` and `play:closed` to move around in it
 without aiming clicks (`DraftView::screenshot_play`), `editor` to return
 to the editor, `help` to open Help ▸ Keyboard Shortcuts from the window

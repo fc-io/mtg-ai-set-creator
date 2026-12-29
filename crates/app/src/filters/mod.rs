@@ -48,6 +48,8 @@ pub struct FilterState {
     /// The compact filter bar's More filters is open: one for every bar,
     /// while the set is open (never kept).
     more_open: bool,
+    /// The cards are of saved drafts, as they were dealt ([`Self::of_drafts`]).
+    of_drafts: bool,
 }
 
 impl FilterState {
@@ -73,7 +75,37 @@ impl FilterState {
             sets: Vec::new(),
             counts: (0, 0),
             more_open: false,
+            of_drafts: false,
         }
+    }
+
+    /// A filter for cards as saved drafts dealt them: kept nowhere, so the
+    /// set's own isn't touched, and without the parts that ask what the
+    /// set's files are like now (lints, art, review).
+    pub fn of_drafts() -> FilterState {
+        FilterState {
+            ai: None,
+            agent: None,
+            generation: 0,
+            saved: Vec::new(),
+            notice: None,
+            checking: None,
+            root: PathBuf::new(),
+            filter: CardFilter::default(),
+            search: String::new(),
+            search_flagged: false,
+            type_words: card::filter::MAIN_TYPES.map(str::to_owned).to_vec(),
+            sets: Vec::new(),
+            counts: (0, 0),
+            more_open: false,
+            of_drafts: true,
+        }
+    }
+
+    /// Whether the cards can be filtered by `criterion`.
+    pub fn offers(&self, criterion: criteria::Criterion) -> bool {
+        use criteria::Criterion::{Art, Lints, Review};
+        !(self.of_drafts && matches!(criterion, Art | Lints | Review))
     }
 
     /// The parts the Filters tab sets (no text).
@@ -127,7 +159,9 @@ impl FilterState {
         change(&mut self.filter);
         self.filter.text.clear();
         if self.filter != before {
-            crate::workspace::save_card_filter(&self.root, &self.filter);
+            if !self.of_drafts {
+                crate::workspace::save_card_filter(&self.root, &self.filter);
+            }
             cx.notify();
         }
     }

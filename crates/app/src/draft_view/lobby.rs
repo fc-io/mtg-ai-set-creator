@@ -91,9 +91,6 @@ impl DraftView {
             None => page.child(self.blocked_page(cx)),
         };
         page.children(self.go_on_with(window, cx))
-            .when(self.preview.is_some() && self.format == Format::Booster && self.selected.is_some(), |el| {
-                el.child(self.batch_panel(cx))
-            })
     }
 
     fn format_cards(&self, cx: &Context<Self>) -> Div {
@@ -275,7 +272,7 @@ impl DraftView {
     /// The set's unfinished events, latest first; nothing without any.
     fn go_on_with(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Div> {
         let section = stack().mt_3().child(heading("Go on with"));
-        if self.unread {
+        if self.unread.is_some() {
             let why = "One of the set's saved drafts can't be read, so its unfinished events aren't shown. You can \
                        still start a new event.";
             return Some(section.child(note(why, cx).id("events-unread").test_support()));

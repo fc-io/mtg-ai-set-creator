@@ -491,6 +491,19 @@ shows the leading colors of built decks and cards frequently cut. Main-deck
 counts use the latest saved build per seat, not every attempted build.
 Click a card to open its current file.
 
+The page is a table (score, picks and offers, average pick, first picks,
+main deck, what broke ties, revision) or, with **Cards**, a grid of the
+cards with their ranks. Click a heading to sort by it, again for the other
+way, and a third time for the pick order. The search and the filter bar
+(type, color, rarity, mana value, rules text) narrow it; every card keeps
+the rank it has in the set. The filter is this page's own and isn't
+remembered. Double-click a card to edit it. **Copy pick order** copies the
+whole order, whatever is filtered.
+
+If a saved draft can't be read, **Pick order** and **Set analytics** name
+its file and why, and rank nothing until it reads again: an order that
+silently left picks out would look complete.
+
 The pick order is separate from the [old print list](pickorder.md).
 
 ## Balance checks
@@ -503,11 +516,12 @@ up to 12 comparisons, favoring larger samples. Balance watch needs 20 offers,
 of at least 70% with inclusion of at least 75%, or at most 30% with inclusion
 of at most 25%. Check the packs and decks before drawing conclusions.
 
-In the **Draft Lobby**, on a Booster draft, use **Balance test** to run 5, 10 or 25
-tables with eight Non-LLM bots. Each uses the selected source and a consecutive
-seed starting with the preview. The report shows deck colors, inclusion and
-pick counts. Cancel or leave the lobby to discard the test. Nothing is written
-to draft history, used for Arena or sent to an AI provider.
+The **Balance test**, also in Set analytics, drafts 5, 10 or 25 tables with
+eight Non-LLM bots. Choose the boosters if the set has several, or the
+cards per pack if it has only print runs. The tables use consecutive seeds;
+**Reshuffle** starts from other packs. The report shows deck colors,
+inclusion and pick counts. Cancel or leave the page to discard it. Nothing
+is written to draft history, used for Arena or sent to an AI provider.
 
 ## Games
 

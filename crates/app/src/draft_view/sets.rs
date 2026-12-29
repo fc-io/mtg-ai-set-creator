@@ -373,7 +373,8 @@ impl DraftView {
     /// `lobby=booster|sealed|arena`, `bots-demo` or
     /// `bots-demo=<engine:model>` (LLM bots on made-up models,
     /// [`Self::screenshot_bots_demo`]), `set=<n>` (the picker's nth set),
-    /// `games`, `constructed` (its games), `decks`, `closed`.
+    /// `pick-order`, `analytics`, `games`, `constructed` (its games), `decks`,
+    /// `closed`.
     #[cfg(feature = "screenshot")]
     pub(crate) fn screenshot_play(&mut self, command: &str, cx: &mut Context<Self>) {
         match command.split_once('=') {
@@ -396,6 +397,8 @@ impl DraftView {
                 "constructed-mode" => self.open_constructed_mode(cx),
                 "lobby" => self.navigate(Page::Lobby),
                 "home" => self.navigate(Page::History),
+                "pick-order" => self.navigate(Page::Rank),
+                "analytics" => self.navigate(Page::Analytics),
                 "bots-demo" => self.screenshot_bots_demo("codex:gpt-quick"),
                 "games" => self.open_games(cx),
                 "constructed" => self.open_constructed_games(cx),

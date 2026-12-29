@@ -277,6 +277,8 @@ fn bar<V: 'static>(
     let filter = state.filter().clone();
     let open = state.more_open();
     let words = state.type_words().to_vec();
+    let mut groups = more_groups(&filter, &words.iter().map(String::as_str).collect::<Vec<_>>());
+    groups.retain(|group| state.offers(group.criterion));
     let choose_sets = !state.sets().is_empty();
     let hidden = hidden(&filter);
     let filtered = !filter.is_empty() || state.ai.is_some();
@@ -341,11 +343,7 @@ fn bar<V: 'static>(
                 .border_1()
                 .border_color(colors.border_variant)
                 .bg(colors.panel_background)
-                .children(
-                    more_groups(&filter, &words.iter().map(String::as_str).collect::<Vec<_>>())
-                        .into_iter()
-                        .map(|group| render_group(id, group, filters, &colors, narrow)),
-                ),
+                .children(groups.into_iter().map(|group| render_group(id, group, filters, &colors, narrow))),
         )
     });
     div()

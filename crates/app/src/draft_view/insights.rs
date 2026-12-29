@@ -6,17 +6,16 @@ fn rate(r: &Row) -> String {
 }
 impl DraftView {
     pub(super) fn designer_insights(&self, rows: &[Row], cx: &Context<Self>) -> Div {
-        let human = ranking::rank(&self.history, Filter::Human);
-        let llm = ranking::rank(&self.history, Filter::Llm);
+        let human = self.ranked(Filter::Human);
+        let llm = self.ranked(Filter::Llm);
         let comparisons = insights::compare(&human, &llm, rows);
-        let name = |r: &Row| {
-            crate::card_names::locale(&self.set).full_name(self.legacy.card(&self.history[r.draft_index].deal, &r.stem))
-        };
+        // A panel's `i`th card, which opens it.
+        let name = |panel: &'static str, i: usize, r: &Row| self.card_link((panel, i), self.row_name(r), &r.stem, cx);
         let mut flags=panel(cx).child(heading("Balance watch")).child(note("At least 20 offers and 5 copies with builds. High or low pick scores and inclusion together suggest a closer look, not a win rate.",cx));
         let mut any = false;
-        for r in rows {
+        for (i, r) in rows.iter().enumerate() {
             if let Some(label) = insights::balance_flag(r) {
-                flags = flags.child(row().child(name(r)).child(label).child(note(
+                flags = flags.child(row().child(name("watch-card", i, r)).child(label).child(note(
                     format!("{} · main {}/{} · rev {}", rate(r), r.played, r.built, &r.revision[..6]),
                     cx,
                 )));
@@ -33,9 +32,9 @@ impl DraftView {
         if comparisons.preferences.is_empty() {
             groups = groups.child(note("No matching human and LLM choices yet.", cx));
         }
-        for (human, llm) in comparisons.preferences.iter().take(12) {
+        for (i, (human, llm)) in comparisons.preferences.iter().take(12).enumerate() {
             groups =
-                groups.child(row().child(name(human)).child(note(
+                groups.child(row().child(name("gap-card", i, human)).child(note(
                     format!("{} · Human {}   /   LLM {}", &human.revision[..6], rate(human), rate(llm)),
                     cx,
                 )));
@@ -44,8 +43,8 @@ impl DraftView {
         if comparisons.revisions.is_empty() {
             revisions = revisions.child(note("Draft multiple versions of a card to compare them here.", cx));
         }
-        for (old, new) in comparisons.revisions.iter().take(12) {
-            revisions = revisions.child(row().child(name(new)).child(note(
+        for (i, (old, new)) in comparisons.revisions.iter().take(12).enumerate() {
+            revisions = revisions.child(row().child(name("revised-card", i, new)).child(note(
                 format!(
                     "{}: {}  →  {}: {}   ·   {:+.0} points",
                     &old.revision[..6],

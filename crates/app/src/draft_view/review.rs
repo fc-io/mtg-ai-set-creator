@@ -25,9 +25,9 @@ pub(super) fn shown_filter(filter: Filter) -> Filter {
 pub(super) fn rank_score(r: &ranking::Row, filter: Filter, decimals: usize) -> String {
     if filter == Filter::Both && r.human == 0 { "—".into() } else { format!("{:.decimals$}%", r.score * 100.) }
 }
-/// A card's figures in the pick order: score, picks and offers, average
-/// pick, first picks (a dash for none), main-deck share and revision; in
-/// the combined order, any tie-breaks in priority order.
+/// A card's figures in the pick order, in a line: score, picks and offers,
+/// average pick, first picks (a dash for none), main-deck share and
+/// revision, then its [`tie_breaks`].
 pub(super) fn rank_figures(r: &ranking::Row, filter: Filter) -> String {
     let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
     let first = if r.first > 0 { r.first.to_string() } else { "—".to_string() };
@@ -40,21 +40,32 @@ pub(super) fn rank_figures(r: &ranking::Row, filter: Filter) -> String {
         r.built,
         &r.revision[..r.revision.len().min(6)]
     );
-    if filter == Filter::Both {
-        if let Some(score) = r.unfinished_human {
-            text.push_str(&format!("   ·   Unfinished human {:.0}%", score * 100.));
-        }
-        if r.llm > 0 {
-            text.push_str(&format!("   ·   LLM {:.0}%", r.tiebreak * 100.));
-        }
-        if let Some(score) = r.unfinished_llm {
-            text.push_str(&format!("   ·   Unfinished LLM {:.0}%", score * 100.));
-        }
-        if r.human == 0 && r.unfinished_human.is_none() {
-            text.push_str("   ·   not yet offered to a person · LLM order");
-        }
+    for tie in tie_breaks(r, filter) {
+        text.push_str("   ·   ");
+        text.push_str(&tie);
     }
     text
+}
+/// In the combined order, what orders cards level by people's completed
+/// drafts, in priority order.
+pub(super) fn tie_breaks(r: &ranking::Row, filter: Filter) -> Vec<String> {
+    let mut said = vec![];
+    if filter != Filter::Both {
+        return said;
+    }
+    if let Some(score) = r.unfinished_human {
+        said.push(format!("Unfinished human {:.0}%", score * 100.));
+    }
+    if r.llm > 0 {
+        said.push(format!("LLM {:.0}%", r.tiebreak * 100.));
+    }
+    if let Some(score) = r.unfinished_llm {
+        said.push(format!("Unfinished LLM {:.0}%", score * 100.));
+    }
+    if r.human == 0 && r.unfinished_human.is_none() {
+        said.push("not yet offered to a person · LLM order".into());
+    }
+    said
 }
 impl DraftView {
     fn seats(&self, cx: &Context<Self>, compare: bool) -> Div {
@@ -254,98 +265,5 @@ impl DraftView {
             .filter(|r| deal.cards.get(&r.stem).is_some_and(|c| ranking::revision(c, &deal.keywords) == r.revision))
             .map(|r| r.stem)
             .collect()
-    }
-    pub(super) fn ranks(&self, cx: &Context<Self>) -> Div {
-        let analytics = self.page == Page::Analytics;
-        let mut page = stack().gap_3().child(ui::page_heading(
-            if analytics { "Set analytics" } else { "Pick order" },
-            self.set.name.clone(),
-            cx,
-        ));
-        let filter = shown_filter(self.filter);
-        page = page.child(row().children(SOURCES.into_iter().enumerate().map(|(i, (f, label))| {
-            button(cx, ("filter", i), label, filter == f, move |v, _| {
-                v.filter = f;
-                Ok(())
-            })
-            .test_support()
-        })));
-        let mut rows = ranking::rank(&self.history, filter);
-        if rows.is_empty() && !analytics {
-            return page
-                .child(note("No picks to compare for this group yet. Picks count as soon as they’re saved.", cx));
-        }
-        if analytics {
-            let mut colors = std::collections::BTreeMap::<String, usize>::new();
-            for d in self.history.iter().filter(|d| d.complete() && !d.excluded) {
-                for b in (0..d.seats()).filter_map(|s| d.latest(s)) {
-                    if !matches!(
-                        (&b.source, filter),
-                        (Source::Human, Filter::Human | Filter::Both) | (Source::Llm(_), Filter::Llm | Filter::Both)
-                    ) {
-                        continue;
-                    }
-                    let key = draft::insights::colors(d, &b.main, 1);
-                    *colors.entry(if key.is_empty() { "Colorless".into() } else { key }).or_default() += 1;
-                }
-            }
-            page = page.child(
-                panel(cx)
-                    .child(heading("Top colors by finished deck"))
-                    .child(colors.into_iter().map(|(s, n)| format!("{s}  {n}")).collect::<Vec<_>>().join("   ·   ")),
-            );
-            page = page.child(self.designer_insights(&rows, cx));
-            if rows.is_empty() {
-                return page.child(note("Sealed contributes deck colors but has no pick comparisons.", cx));
-            }
-            rows.sort_by_key(|r| std::cmp::Reverse(r.built - r.played));
-            page = page.child(heading("Most often left in the sideboard"));
-        } else {
-            let text = rows
-                .iter()
-                .enumerate()
-                .map(|(i, r)| format!("{}\t{}\t{}\t{}", i + 1, r.name, rank_score(r, filter, 1), r.revision))
-                .collect::<Vec<_>>()
-                .join("\n");
-            page = page.child(
-                row()
-                    .child(button(cx, "copy-rank", "Copy pick order", false, move |v, cx| {
-                        cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-                        v.notice = "Ranking copied.".into();
-                        Ok(())
-                    }))
-                    .child(note("New Booster drafts use the combined order by default.", cx)),
-            );
-            page = page.child(note(
-                if filter == Filter::Both {
-                    "Completed human drafts come first. Ties go to unfinished human drafts, then completed LLM drafts, then unfinished LLM drafts."
-                } else {
-                    "This view combines finished and unfinished picks for one group. Early picks count more."
-                },
-                cx,
-            ));
-        }
-        page = page.child(note(
-            "* Small sample. Forced picks and closed or excluded drafts don’t count. Revisions are scored separately.",
-            cx,
-        ));
-        let names = crate::card_names::locale(&self.set);
-        for (i, r) in rows.into_iter().enumerate() {
-            let figures = rank_figures(&r, filter);
-            let stem = r.stem;
-            let card = self.legacy.card(&self.history[r.draft_index].deal, &stem);
-            let name = format!("{}. {}{}", i + 1, names.full_name(card), if r.provisional { " *" } else { "" });
-            page = page.child(
-                row()
-                    .child(button(cx, ("rank", i), name, false, move |v, cx| {
-                        let p = card::card_ids::card_path(&v.root, &stem)
-                            .ok_or_else(|| anyhow::anyhow!("Card no longer in this set."))?;
-                        cx.emit(DraftEvent::Open(p));
-                        Ok(())
-                    }))
-                    .child(note(figures, cx)),
-            );
-        }
-        page
     }
 }

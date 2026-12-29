@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 const AFTER_ONE: usize = 2 * draft::SEATS - 1;
 
 /// A pane at the left of a window, `width` wide.
-struct Host {
+pub(in crate::draft_view) struct Host {
     view: Entity<DraftView>,
     width: Pixels,
 }
@@ -23,14 +23,14 @@ impl Render for Host {
     }
 }
 
-struct Shown {
+pub(in crate::draft_view) struct Shown {
     window: WindowHandle<Host>,
-    view: Entity<DraftView>,
-    cx: VisualTestContext,
+    pub(in crate::draft_view) view: Entity<DraftView>,
+    pub(in crate::draft_view) cx: VisualTestContext,
 }
 
 impl Shown {
-    fn new(view: Entity<DraftView>, width: f32, cx: &mut TestAppContext) -> Self {
+    pub(in crate::draft_view) fn new(view: Entity<DraftView>, width: f32, cx: &mut TestAppContext) -> Self {
         let window = cx.add_window(|_, _| Host { view: view.clone(), width: px(width) });
         let cx = VisualTestContext::from_window(window.into(), cx);
         cx.simulate_resize(size(px(1500.), px(3000.)));
@@ -42,7 +42,7 @@ impl Shown {
     }
 
     /// Twice: a pane is measured by the first.
-    fn draw(&mut self) {
+    pub(in crate::draft_view) fn draw(&mut self) {
         for _ in 0..2 {
             self.cx.run_until_parked();
             self.cx.update(|window, cx| window.render_frame(cx));
@@ -53,24 +53,24 @@ impl Shown {
         self.view.read_with(&self.cx, |v, _| v.current.clone().expect("an event"))
     }
 
-    fn click(&mut self, id: impl Into<ElementId>) {
+    pub(in crate::draft_view) fn click(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.cx.update(|window, cx| window.click(id, cx));
         self.draw();
     }
 
-    fn double_click(&mut self, id: impl Into<ElementId>) {
+    pub(in crate::draft_view) fn double_click(&mut self, id: impl Into<ElementId>) {
         let id = id.into();
         self.cx.update(|window, cx| window.double_click(id, cx));
         self.draw();
     }
 
-    fn press(&mut self, keys: &str) {
+    pub(in crate::draft_view) fn press(&mut self, keys: &str) {
         self.cx.simulate_keystrokes(keys);
         self.draw();
     }
 
-    fn bounds(&mut self, id: impl Into<ElementId>) -> Option<Bounds<Pixels>> {
+    pub(in crate::draft_view) fn bounds(&mut self, id: impl Into<ElementId>) -> Option<Bounds<Pixels>> {
         let id = id.into();
         self.cx.update(|window, _| window.try_find(id).map(|el| el.bounds()))
     }
@@ -86,7 +86,7 @@ impl Shown {
     }
 }
 
-fn init(cx: &mut TestAppContext) {
+pub(in crate::draft_view) fn init(cx: &mut TestAppContext) {
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
@@ -94,7 +94,7 @@ fn init(cx: &mut TestAppContext) {
     });
 }
 
-fn sample() -> PathBuf {
+pub(in crate::draft_view) fn sample() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set")
 }
 

@@ -127,6 +127,22 @@ pub fn load(root: &Path) -> Result<Vec<Draft>> {
     Ok(drafts)
 }
 
+/// The files [`load`] stops at, each with why it can't be read, by name:
+/// what to put right before the drafts are listed and ranked again. Empty
+/// when it is `drafts/` itself that can't be.
+pub fn unreadable(root: &Path) -> Vec<(String, anyhow::Error)> {
+    let Ok(entries) = fs::read_dir(root.join("drafts")) else { return Vec::new() };
+    let names = entries.flatten().map(|entry| entry.file_name().to_string_lossy().into_owned());
+    let mut found: Vec<_> = names
+        .filter_map(|name| {
+            let why = read(root, name.strip_suffix(".json")?).err()?;
+            Some((name, why))
+        })
+        .collect();
+    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found
+}
+
 pub fn save(root: &Path, d: &Draft) -> Result<()> {
     check_id(&d.id)?;
     validate(d)?;

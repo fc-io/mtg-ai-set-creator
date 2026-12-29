@@ -569,6 +569,7 @@ const CONSTRUCTED: &[Group] = &[
 ];
 
 const LIMITED: &[Group] = &[
+    group("Pick order", "", &[row("Edit the card", &[mouse("", DoubleClick, &["draft_view/pick_order.rs"])])]),
     group(
         "Picking cards",
         "",

@@ -178,6 +178,8 @@ impl Render for DraftView {
             && let Some(games) = games
         {
             content.child(games)
+        } else if self.shown_part() == Some(pane::Part::PickOrder) {
+            content.child(self.pick_order_page(window, cx))
         } else if self.page == Page::Decks {
             // A box of its own size: the view's lists need a definite height.
             content.child(
