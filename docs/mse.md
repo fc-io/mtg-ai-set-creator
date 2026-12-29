@@ -177,6 +177,16 @@ The layout comes from the card's stylesheet (else the set's) and its
 | a planeswalker's type line | — | `m15-planeswalker` |
 | a second face with a one-face stylesheet | `transform` (a warning) | — |
 
+On import, a leveler with an empty `level_2_text` or `level_3_text`
+uses the corresponding `rule_text_2` or `rule_text_3` (the `new-leveler`
+frame). These are level bands, not additional faces.
+
+Some planeswalker frames such as `m15-mainframe-planeswalker` have
+no `rule_text`. Import takes the printed abilities in `special_text`,
+or the individual `level_N_text` boxes when that is empty. Printed
+costs such as `[-2]:` become `-2:`; a separate `loyalty_cost_N` applies
+only when that ability doesn't already have a cost.
+
 `layout` is written only when the type line wouldn't give it. A saga's
 text is MSE's `special_text` (the chapters as printed), else its
 `chapter_text` and one `I — …` line per `level_N_text`. A leveler's is

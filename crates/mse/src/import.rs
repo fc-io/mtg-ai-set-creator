@@ -263,7 +263,8 @@ fn read_face(
     let s = suffix(ix);
     let get = |key: &str| entry.str(&format!("{key}{s}"));
     let some = |text: String| Some(text).filter(|text| !text.is_empty());
-    let types = fields::join_type_line(&tags::plain(get("super_type")), &tags::plain(get("sub_type")));
+    let super_type = tags::plain(get("super_type"));
+    let types = fields::join_type_line(&super_type, &tags::plain(get("sub_type")));
     let mut rules = if layout == Some(CardLayout::Saga) {
         saga_text(entry, &s)
     } else if layout == Some(CardLayout::Leveler) && ix == 0 {
@@ -272,7 +273,19 @@ fn read_face(
         rules(&crate::keywords::strip_auto_reminders(get("rule_text"), keywords))
     };
     if ix == 0 {
-        rules = with_loyalty_costs(entry, rules);
+        let mainframe = rules.is_empty()
+            && layout.is_none()
+            && super_type.split_whitespace().any(|word| word.eq_ignore_ascii_case("planeswalker"));
+        let mut lines = if mainframe {
+            planeswalker_abilities(entry, keywords)
+        } else {
+            rules.lines().map(str::to_string).collect()
+        };
+        add_loyalty_costs(entry, &mut lines);
+        if mainframe {
+            lines.retain(|line| !line.is_empty());
+        }
+        rules = lines.join("\n");
     }
     let loyalty = some(tags::plain(get("loyalty")));
     let battle = types.to_ascii_lowercase().contains("battle");
@@ -355,13 +368,17 @@ fn saga_text(entry: &Entry, s: &str) -> String {
 /// m15-leveler has the card's own text in `rule_text`, then two level
 /// bands, each its range in `level_1`/`level_2`, its P/T in
 /// `power_2`/`toughness_2`, `power_3`/`toughness_3` and its text in
-/// `level_2_text`/`level_3_text`.
+/// `level_2_text`/`level_3_text`. Older frames use `rule_text_2` and
+/// `rule_text_3` for those bands, not for separate faces.
 fn leveler_text(entry: &Entry, keywords: &[card::keywords::Keyword]) -> String {
     let rules_of = |key: &str| rules(&crate::keywords::strip_auto_reminders(entry.str(key), keywords));
     let mut lines = vec![rules_of("rule_text")];
     for n in 2..=3 {
         let label = tags::plain(entry.str(&format!("level_{}", n - 1)));
-        let text = rules_of(&format!("level_{n}_text"));
+        let mut text = rules_of(&format!("level_{n}_text"));
+        if text.is_empty() {
+            text = rules_of(&format!("rule_text_{n}"));
+        }
         let (power, toughness) =
             (tags::plain(entry.str(&format!("power_{n}"))), tags::plain(entry.str(&format!("toughness_{n}"))));
         if label.is_empty() && text.is_empty() && power.is_empty() && toughness.is_empty() {
@@ -377,22 +394,39 @@ fn leveler_text(entry: &Entry, keywords: &[card::keywords::Keyword]) -> String {
     lines.join("\n")
 }
 
-/// A planeswalker's rules text with its `loyalty_cost_N` in front of line
-/// N (`+1: …`), as a card file has them.
-fn with_loyalty_costs(entry: &Entry, rules: String) -> String {
-    let mut lines: Vec<String> = rules.split('\n').map(str::to_string).collect();
-    let mut changed = false;
-    for n in 1..=16 {
-        let cost = tags::plain(entry.str(&format!("loyalty_cost_{n}")));
-        if let Some(line) = lines.get_mut(n - 1)
-            && !cost.is_empty()
-            && fields::loyalty_cost(line).is_none()
-        {
-            *line = format!("{cost}: {line}");
-            changed = true;
+/// Mainframe planeswalkers can have no rule_text. Take the printed block
+/// once, or the individual boxes. Empty boxes still count for cost numbering.
+fn planeswalker_abilities(entry: &Entry, keywords: &[card::keywords::Keyword]) -> Vec<String> {
+    let read = |key: &str| rules(&crate::keywords::strip_auto_reminders(entry.str(key), keywords));
+    let printed = read("special_text");
+    let mut abilities: Vec<String> = if printed.is_empty() {
+        (1..=16).map(|n| read(&format!("level_{n}_text"))).collect()
+    } else {
+        printed.lines().map(str::to_string).collect()
+    };
+    // MSE prints costs as "[-2]: …". Leave other bracketed text alone.
+    for line in &mut abilities {
+        if let Some((cost, rest)) = line.strip_prefix('[').and_then(|s| s.split_once("]:")) {
+            let plain = format!("{cost}: {}", rest.trim_start());
+            if fields::loyalty_cost(&plain).is_some() {
+                *line = plain;
+            }
         }
     }
-    if changed { lines.join("\n") } else { rules }
+    abilities
+}
+
+/// Add loyalty_cost_N to ability N unless the cost was already printed.
+fn add_loyalty_costs(entry: &Entry, lines: &mut [String]) {
+    for (ix, line) in lines.iter_mut().take(16).enumerate() {
+        if line.is_empty() || fields::loyalty_cost(line).is_some() {
+            continue;
+        }
+        let cost = tags::plain(entry.str(&format!("loyalty_cost_{}", ix + 1)));
+        if !cost.is_empty() {
+            *line = format!("{cost}: {line}");
+        }
+    }
 }
 
 /// Top-level keys MSE writes for itself, not kept.
