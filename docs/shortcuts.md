@@ -280,6 +280,7 @@ In a deck’s preview.
 | Cut | `⌘X` | `Ctrl+X` |
 | Copy | `⌘C` | `Ctrl+C` |
 | Paste | `⌘V` | `Ctrl+V` |
+| Duplicate (The selected cards, or the one under the pointer; the copies are selected) | `⌘D` | `Ctrl+D` |
 | Remove the selected cards (None selected: the one under the pointer) | `Delete`, `⌫` | `Delete`, `Backspace` |
 | Move between the main deck and the sideboard | `Double-click` | `Double-click` |
 | Add a land (On a land icon) | `Double-click` | `Double-click` |
@@ -351,6 +352,7 @@ Keys act on the highlighted area; gestures act under the pointer.
 | Select All (The section’s cards) | `⌘A` | `Ctrl+A` |
 | Select none | `Esc` | `Esc` |
 | Copy (As a deck list) | `⌘C` | `Ctrl+C` |
+| Duplicate added lands (The selected ones, or the one under the pointer) | `⌘D` | `Ctrl+D` |
 | Move between the main deck and the sideboard | `Double-click` | `Double-click` |
 | Add a land (On a land icon) | `Double-click` | `Double-click` |
 | Remove added lands (The selected ones, or the one under the pointer) | `Delete`, `⌫` | `Delete`, `Backspace` |

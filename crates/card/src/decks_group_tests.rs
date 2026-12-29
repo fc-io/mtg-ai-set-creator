@@ -224,3 +224,72 @@ fn the_cards_alone_are_put_back() {
     assert_eq!((deck.name.as_str(), deck.flag.as_deref()), ("Other", Some("look")));
     assert_eq!(shown(&deck, Part::Main), shown(&arranged().0, Part::Main));
 }
+
+#[test]
+fn copies_are_doubled_below_themselves() {
+    let (mut deck, cards) = arranged();
+    let before = held(&deck);
+    // Two in the middle of a pile, one lower in it, a Mountain, and one of
+    // the sideboard; one named twice is one.
+    let group = [
+        at(Part::Main, "SWE:shock", 0),
+        at(Part::Main, "SWE:shock", 1),
+        at(Part::Main, "SWE:shock", 3),
+        at(Part::Main, "SWE:shock", 3),
+        at(Part::Main, "Mountain", 7),
+        at(Part::Sideboard, "SWE:giant", 0),
+    ];
+    let now = deck.duplicate_copies(&group, &cards).unwrap();
+    let want = [
+        at(Part::Main, "SWE:shock", 2),
+        at(Part::Main, "SWE:shock", 3),
+        at(Part::Main, "SWE:shock", 6),
+        at(Part::Main, "Mountain", 8),
+        at(Part::Sideboard, "SWE:giant", 1),
+    ];
+    assert_eq!(now, want);
+    let main = shown(&deck, Part::Main);
+    assert_eq!((&main[0], main.last().unwrap()), (&vec!["7 SWE:shock".to_owned()], &vec!["9 Mountain".to_owned()]));
+    let after = held(&deck);
+    let more = |key: &str| after[key] - before[key];
+    assert_eq!((more("SWE:shock"), more("Mountain"), more("SWE:giant"), more("SWE:troll")), (3, 1, 1, 0));
+    // Again, those: the next ones.
+    let again = deck.duplicate_copies(&now, &cards).unwrap();
+    assert_eq!(again.len(), 5);
+    assert_eq!(held(&deck)["SWE:shock"], after["SWE:shock"] + 3);
+}
+
+#[test]
+fn copies_are_doubled_in_free_and_sorted_areas() {
+    let (mut deck, cards) = arranged();
+    deck.arrange(Part::Main, None, Some(Spread::Free), None, &cards);
+    let places = deck.shown_layout(&cards).main.places.clone();
+    let group = [at(Part::Main, "SWE:shock", 1), at(Part::Main, "SWE:shock", 2), at(Part::Main, "SWE:troll", 0)];
+    let now = deck.duplicate_copies(&group, &cards).unwrap();
+    are(&deck, &now, &["SWE:shock", "SWE:shock", "SWE:troll"]);
+    let after = deck.shown_layout(&cards).main.places.clone();
+    assert_eq!(after[..places.len()], places, "those there stay");
+    let bottom = places.iter().filter(|place| place.0 == slot("SWE:shock")).map(|place| place.2).fold(0., f32::max);
+    let new: Vec<f32> = after[places.len()..].iter().take(2).map(|place| place.2).collect();
+    assert_eq!(new, [bottom + 24., bottom + 48.], "at the bottom of their pile");
+    // Sorted, it stays sorted, a land in piles of eight.
+    deck.arrange(Part::Main, Some(Sort::Cost), Some(Spread::Columns), None, &cards);
+    let now = deck.duplicate_copies(&[at(Part::Main, "Mountain", 7)], &cards).unwrap();
+    assert_eq!(now, [at(Part::Main, "Mountain", 8)]);
+    assert_eq!(deck.layout.main.sort, Sort::Cost);
+    let piles = shown(&deck, Part::Main);
+    assert_eq!(piles[piles.len() - 2..], [vec!["8 Mountain".to_owned()], vec!["1 Mountain".to_owned()]]);
+}
+
+#[test]
+fn doubling_adds_all_or_none() {
+    let (mut deck, cards) = arranged();
+    deck.set_count(Part::Main, "SWE:shock", MAX_COUNT);
+    deck.repair_layout(&cards);
+    let was = deck.clone();
+    let group = [at(Part::Main, "SWE:troll", 0), at(Part::Main, "SWE:shock", 0)];
+    let err = deck.duplicate_copies(&group, &cards).unwrap_err().to_string();
+    assert!(err.contains("more than 250"), "{err}");
+    assert!(deck.duplicate_copies(&[at(Part::Main, "SWE:troll", 9)], &cards).is_err());
+    assert_eq!(deck, was);
+}

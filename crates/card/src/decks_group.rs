@@ -94,6 +94,44 @@ impl DeckFile {
         self.put_copies(slots.iter().map(|slot| (None, slot.clone(), 0)).collect(), to, at, cards)
     }
 
+    /// One copy more of each of `copies`, in its section, below it as
+    /// [`Self::add_copy`] puts one; where the new ones are. All, or none if
+    /// one of them has no room.
+    pub fn duplicate_copies(&mut self, copies: &[CopyAt], cards: &BTreeMap<String, Card>) -> Result<Vec<CopyAt>> {
+        let mut deck = self.clone();
+        let mut shown = deck.shown_layout(cards);
+        let mut stacks: Vec<(Part, &Slot, Vec<usize>)> = Vec::new();
+        for CopyAt { part, slot, nth } in copies {
+            match stacks.iter_mut().find(|(p, s, _)| p == part && *s == slot) {
+                Some((.., all)) if all.contains(nth) => {}
+                Some((.., all)) => all.push(*nth),
+                None => stacks.push((*part, slot, vec![*nth])),
+            }
+        }
+        let mut now = Vec::new();
+        for (part, slot, all) in stacks {
+            let (had, n) = (deck.stack_count(part, slot), all.len() as u32);
+            let most = MAX_COUNT.saturating_sub(had);
+            ensure!(n <= most, "The {} can't have more than {MAX_COUNT} copies of a card.", part.title());
+            let area = shown.area_mut(part);
+            let new = if area.keeps_places() {
+                let new = deck_piles::double_free(&mut area.places, slot, &all);
+                area.places.iter_mut().for_each(|place| place.2 = place.2.min(FREE_MAX));
+                new
+            } else {
+                deck_columns::double(&mut area.columns, slot, &all)
+            };
+            let new = new.context("That card isn't in this part of the deck.")?;
+            deck.add_slot(part, slot, n as i32);
+            ensure!(deck.stack_count(part, slot) == had + n, "The {} has no room for more cards.", part.title());
+            now.extend(new.into_iter().map(|nth| CopyAt { part, slot: slot.clone(), nth }));
+        }
+        deck.layout = shown.stored();
+        deck.repair_layout(cards);
+        *self = deck;
+        Ok(now)
+    }
+
     /// Takes `copies` out; the others stay where they lie.
     pub fn remove_copies(&mut self, copies: &[CopyAt], cards: &BTreeMap<String, Card>) -> Result<()> {
         let mut deck = self.clone();

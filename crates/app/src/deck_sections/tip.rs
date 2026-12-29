@@ -64,3 +64,8 @@ pub(crate) fn no_edit() -> PopupMenuItem {
     })
     .disabled(true)
 }
+
+/// Add Copy, or Duplicate … Cards, in a card's menu, with its key.
+pub(crate) fn duplicate_item(label: impl Into<SharedString>) -> PopupMenuItem {
+    PopupMenuItem::new(label).action(Box::new(super::DuplicateCards))
+}

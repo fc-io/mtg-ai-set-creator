@@ -212,6 +212,37 @@ pub fn find_copy<S: PartialEq>(columns: &[Vec<S>], slot: &S, nth: usize) -> Opti
     places.take(nth.saturating_add(1)).last()
 }
 
+/// One more of each of `copies` (as the nth of `slot`), right below it; of
+/// several on top of each other, below the last of them. Which copies the new
+/// ones are then; `None`, and nothing done, if one isn't there.
+pub fn double<S: Clone + PartialEq>(columns: &mut [Vec<S>], slot: &S, copies: &[usize]) -> Option<Vec<usize>> {
+    let places: Vec<(usize, usize)> = columns
+        .iter()
+        .enumerate()
+        .flat_map(|(c, col)| col.iter().enumerate().filter(|(_, s)| *s == slot).map(move |(i, _)| (c, i)))
+        .collect();
+    let mut copies = copies.to_vec();
+    copies.sort_unstable();
+    copies.dedup();
+    if copies.last().is_some_and(|&last| last >= places.len()) {
+        return None;
+    }
+    let below = |a: usize, b: usize| places[b] == (places[a].0, places[a].1 + 1);
+    let runs: Vec<(usize, usize)> =
+        copies.chunk_by(|&a, &b| b == a + 1 && below(a, b)).map(|run| (run[run.len() - 1], run.len())).collect();
+    let mut new = Vec::new();
+    for &(last, n) in &runs {
+        let first = last + new.len() + 1;
+        new.extend(first..first + n);
+    }
+    // From the last, so that the places before it hold.
+    for &(last, n) in runs.iter().rev() {
+        let (column, index) = places[last];
+        columns[column].splice(index + 1..index + 1, std::iter::repeat_n(slot.clone(), n));
+    }
+    Some(new)
+}
+
 /// Moves the entry at `from` before position `index` of column `column`,
 /// both as before the move ([`insert_at`]).
 pub fn move_entry<S>(columns: &mut [Vec<S>], from: (usize, usize), column: usize, index: usize) {

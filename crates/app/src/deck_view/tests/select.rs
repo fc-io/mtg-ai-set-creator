@@ -240,6 +240,7 @@ fn the_menu_acts_on_all_selected(cx: &mut TestAppContext) {
             "Move 3 Cards to Main Deck",
             "Move 3 Cards to Sideboard",
             "Move 3 Cards to Cards of Interest",
+            "Duplicate 3 Cards",
             "Copy",
             "Cut",
             "Remove 3 Cards"

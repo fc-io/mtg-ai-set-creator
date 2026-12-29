@@ -133,3 +133,24 @@ fn a_draft_keeps_its_rows_and_reads_without_them() {
     d.sort_area(true, Sort::Color);
     assert_eq!(d.layout.main.rows, None);
 }
+
+#[test]
+fn only_added_basics_are_doubled() {
+    let mut d = built();
+    d.working.add_basics(true, 1, 3);
+    d.repair_layout();
+    let was = d.clone();
+    let card = d.copies_shown(true).into_iter().find(|copy| matches!(copy.1, Slot::Card(_))).unwrap();
+    let had = d.working.basics[1];
+    let island = |nth| (true, Slot::Basic(1), nth);
+    // With one of the pool's: that one stays the only one.
+    let now = d.duplicate_basics(&[card, island(0), island(1)]).unwrap();
+    assert_eq!(now, [island(2), island(3)]);
+    assert_eq!((d.working.basics[1], &d.working.main), (had + 2, &was.working.main));
+    check(&d);
+    let next = d.clone();
+    let err = d.duplicate_basics(&[card]).unwrap_err().to_string();
+    assert!(err.starts_with("Only added basic lands"), "{err}");
+    assert!(d.duplicate_basics(&[island(99)]).is_err());
+    assert_eq!(d, next);
+}

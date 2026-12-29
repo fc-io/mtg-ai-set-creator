@@ -272,6 +272,21 @@ pub(crate) fn select_all<V: Sections>(v: &mut V, cx: &mut Context<V>) {
     cx.notify();
 }
 
+/// `⌘D`: one copy more of each card selected, or with none selected of the
+/// one under the pointer. The new ones are selected, for the next `⌘D`.
+pub(crate) fn duplicate<V: Sections>(v: &mut V, cx: &mut Context<V>) {
+    let mut copies = group(v);
+    if copies.is_empty() {
+        copies.extend(v.pointed().copy());
+    }
+    if copies.is_empty() {
+        return;
+    }
+    v.acting();
+    let result = v.duplicate(&copies, cx);
+    done(v, result, cx);
+}
+
 /// Select All Copies: those of `slot` in the section.
 pub(crate) fn select_copies<V: Sections>(v: &mut V, part: V::Part, slot: &V::Slot, cx: &mut Context<V>) {
     let all = v.copies_shown(part).into_iter().filter(|copy| copy.1 == *slot).collect();

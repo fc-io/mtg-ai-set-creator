@@ -651,3 +651,41 @@ fn lands_added_at_once_are_piles_of_eight(cx: &mut TestAppContext) {
     draw(cx);
     assert_eq!(draft(window, cx), before);
 }
+
+#[gpui_kit::test]
+fn added_lands_are_duplicated_and_the_pools_cards_never(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    window
+        .update(cx, |v, window, cx| {
+            v.edit_deck(cx, |b| b.basics = [0, 3, 0, 0, 0]).unwrap();
+            v.keys.focus(window, cx);
+        })
+        .unwrap();
+    draw(cx);
+    let first = draft(window, cx);
+    let card = first.layout.shown(&first).main.columns[0][0];
+    let press = |cx: &mut VisualTestContext, keys: &str| {
+        cx.simulate_keystrokes(keys);
+        draw(cx);
+    };
+    // A drafted card: it says why not.
+    click_held(cx, tile(true, card), Modifiers::default());
+    press(cx, "secondary-d");
+    assert_eq!(draft(window, cx), first);
+    let error = window.update(cx, |v, _, _| v.error.clone()).unwrap().unwrap();
+    assert!(error.starts_with("Only added basic lands can be duplicated"), "{error}");
+    // With two Islands: those alone, again and again.
+    click_held(cx, basic(true, 1, 0), Modifiers::secondary_key());
+    click_held(cx, basic(true, 1, 1), Modifiers::secondary_key());
+    press(cx, "secondary-d");
+    let group = window.update(cx, |v, _, _| select::group(v)).unwrap();
+    assert_eq!(group, [(true, Slot::Basic(1), 2), (true, Slot::Basic(1), 3)]);
+    press(cx, "secondary-d");
+    let d = draft(window, cx);
+    assert_eq!((d.working.basics[1], owned(&d).0), (7, owned(&first).0));
+    press(cx, "secondary-z");
+    press(cx, "secondary-z");
+    assert_eq!(draft(window, cx), first, "each one step");
+}

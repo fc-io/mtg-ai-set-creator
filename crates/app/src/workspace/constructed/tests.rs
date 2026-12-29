@@ -746,6 +746,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
          Move Tab to Next Pane\n---\nEnter Full Screen"
     );
     assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
+    assert_eq!(menu("Edit"), "Undo\nRedo\n---\nCut\nCopy\nPaste\nDuplicate\nSelect All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
     assert!(menu("Decks").starts_with(
         "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n(Undo Move or Copy)\n---\nCards Overview\nCollection Overview\nEdit Format's Sets…\n"

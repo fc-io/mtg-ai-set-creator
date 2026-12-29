@@ -485,6 +485,8 @@ const CONSTRUCTED: &[Group] = &[
             row("Cut", &[within(DECK, "secondary-x", "Cut")]),
             row("Copy", &[within(DECK, "secondary-c", "Copy")]),
             row("Paste", &[within(DECK, "secondary-v", "Paste")]),
+            row("Duplicate", &[within(DECK, "secondary-d", "DuplicateCards")])
+                .note("The selected cards, or the one under the pointer; the copies are selected"),
             row("Remove the selected cards", &[key("delete", DECK_VIEW), key("backspace", DECK_VIEW)])
                 .note("None selected: the one under the pointer"),
             row("Move between the main deck and the sideboard", &[mouse("", DoubleClick, SELECT)]),
@@ -598,6 +600,8 @@ const LIMITED: &[Group] = &[
             row("Select All", &[within(DRAFT, "secondary-a", "SelectAll")]).note("The section’s cards"),
             row("Select none", &[key("escape", DRAFT_VIEW)]),
             row("Copy", &[within(DRAFT, "secondary-c", "Copy")]).note("As a deck list"),
+            row("Duplicate added lands", &[within(DRAFT, "secondary-d", "DuplicateCards")])
+                .note("The selected ones, or the one under the pointer"),
             row("Move between the main deck and the sideboard", &[mouse("", DoubleClick, SELECT)]),
             row("Add a land", &[mouse("", DoubleClick, LANDS)]).note("On a land icon"),
             row("Remove added lands", &[key("delete", DRAFT_VIEW), key("backspace", DRAFT_VIEW)])

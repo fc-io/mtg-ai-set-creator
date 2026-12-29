@@ -129,6 +129,32 @@ impl Draft {
         Ok(put.into_iter().map(|(slot, nth)| (to, slot, nth)).collect())
     }
 
+    /// One more of each added basic land among `copies`, below it as
+    /// [`Self::add_basic`] puts one; where the new ones are. The pool's cards
+    /// are as many as were drafted, so there is never one more of them.
+    pub fn duplicate_basics(&mut self, copies: &[CopyAt]) -> Result<Vec<CopyAt>> {
+        let mut d = self.clone();
+        d.layout = d.layout.shown(&d);
+        let mut now = Vec::new();
+        for main in [true, false] {
+            for i in 0..deck::BASICS.len() {
+                let slot = Slot::Basic(i);
+                let of = copies.iter().filter(|copy| (copy.0, copy.1) == (main, slot));
+                let all: Vec<usize> = of.map(|copy| copy.2).collect();
+                let new = deck_columns::double(&mut d.layout.area_mut(main).columns, &slot, &all);
+                let new = new.context("That card isn't there any more.")?;
+                let room = deck::MAX_BASICS.saturating_sub(d.working.basics_in(main)[i]);
+                ensure!(new.len() <= room, "At most {} of a basic land can be added.", deck::MAX_BASICS);
+                d.working.add_basics(main, i, new.len() as i32);
+                now.extend(new.into_iter().map(|nth| (main, slot, nth)));
+            }
+        }
+        ensure!(!now.is_empty(), "Only added basic lands can be duplicated: the other cards are your pool's.");
+        d.repair_layout();
+        *self = d;
+        Ok(now)
+    }
+
     /// Takes `copies` out of the deck: added basics go, the main deck's
     /// cards go to the sideboard (the pool keeps what was drafted), the
     /// sideboard's stay.

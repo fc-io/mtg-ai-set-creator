@@ -558,6 +558,18 @@ impl Sections for DraftView {
         DraftView::with_area_menu(self, tile, target, (main, *slot, nth), cx)
     }
 
+    /// Added basics only: the pool's cards are as many as were drafted.
+    fn duplicate(&mut self, copies: &[OneCopy<bool, Slot>], cx: &mut Context<Self>) -> Result<()> {
+        let mut now = Vec::new();
+        self.change(cx, |d| {
+            now = d.duplicate_basics(copies)?;
+            Ok(())
+        })?;
+        self.hand.clear();
+        self.selecting.set(now);
+        Ok(())
+    }
+
     fn sort_section(&mut self, main: bool, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
         self.sort_area(main, sort, cx)
     }

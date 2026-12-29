@@ -365,7 +365,10 @@ is a card of its own, in [piles of eight](#piles-of-eight) of its kind; drag one
 another column or to the other section like any card. The one under the
 pointer has a small **−** and **+**; right-click has **Add Copy**,
 **Remove This Copy** and **Remove All Copies** (**Edit Card** is grayed
-out: an added land is no card of the set), and Delete removes it. A game deals only the main
+out: an added land is no card of the set), and Delete removes it. `⌘D`
+(Ctrl elsewhere) adds one more of each added basic selected, or of the one
+under the pointer; never of a card of your pool, which you have only as
+often as you drafted or opened it. A game deals only the main
 deck's. The live chart counts
 lands separately and counts multicolor spells once in each of their
 colors. Above 40 cards the builder suggests optional cuts based on color
@@ -1048,7 +1051,7 @@ in such piles under one heading with their whole count, on the next row when
 the width ends, and so does any card there are more than eight of.
 
 A pile you make yourself may be as tall as you like: a drag lands where you
-drop it, and **+** on a card (or **Add Copy**) adds in its pile. Nothing is split
+drop it, and **+** on a card (or **Add Copy**, or `⌘D`) adds in its pile. Nothing is split
 afterwards by itself. **Split into Piles** does it, in the right-click menu of
 the count over a column with more than eight of a card, beside **Select
 Column**. In a sorted section the piles are always eight: make it **Custom** to
@@ -1165,7 +1168,11 @@ Then all of them:
   keep how they lie to each other), or on another deck in the sidebar or
   another pane, which gets a copy of each while this deck keeps its own;
 - right-click one: **Edit Card** (that one), **Move … Cards to** a section, **Copy to Deck** ▸,
-  **Copy**, **Cut** and **Remove … Cards**;
+  **Duplicate … Cards**, **Copy**, **Cut** and **Remove … Cards**;
+- `⌘D` (**Edit ▸ Duplicate**, or **Duplicate … Cards** in the right-click
+  menu) adds one more of each to the section it is in, right below it, as
+  **+** does; with none selected, of the card under the pointer. The new
+  copies are selected, so `⌘D` again adds as many more;
 - Delete removes them (with none selected, the copy under the pointer);
 - `⌘C`, `⌘X` and `⌘V` copy, cut and paste between decks, each card to the
   section it came from; cards from a single section go to the section you

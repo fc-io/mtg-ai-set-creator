@@ -490,6 +490,10 @@ impl Sections for DeckView {
         DeckView::with_menu(self, tile, Target { part, slot: slot.clone(), nth }, cx)
     }
 
+    fn duplicate(&mut self, copies: &[OneCopy<Part, Slot>], cx: &mut Context<Self>) -> Result<()> {
+        self.duplicate_group(copies, cx)
+    }
+
     fn sort_section(&mut self, part: Part, sort: Sort, cx: &mut Context<Self>) -> Result<()> {
         self.arrange(part, Some(sort), None, cx)
     }

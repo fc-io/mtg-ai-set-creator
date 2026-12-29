@@ -1,7 +1,7 @@
 //! Play Mode's window, set-wide draft history and new draft setup.
 use super::start::Mode;
 use super::*;
-use crate::deck_sections::{DRAFT_CONTEXT, Sections, expand, select};
+use crate::deck_sections::{DRAFT_CONTEXT, DuplicateCards, Sections, expand, select};
 use gpui_kit::component::input::{Copy, Redo, SelectAll, Undo};
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -217,6 +217,11 @@ impl Render for DraftView {
                     .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
                     .on_action(cx.listener(|v, _: &SelectAll, _, cx| select::select_all(v, cx)))
                     .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(cx)))
+                    .on_action(cx.listener(|v, _: &DuplicateCards, window, cx| {
+                        if v.area_keys(window) {
+                            select::duplicate(v, cx);
+                        }
+                    }))
                     .on_action(cx.listener(|v, _: &expand::ExpandDeckArea, window, cx| {
                         if v.area_keys(window) {
                             expand::toggle_focused(v, window, cx);

@@ -830,6 +830,12 @@ impl Render for DeckView {
             .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(false, cx)))
             .on_action(cx.listener(|v, _: &Cut, _, cx| v.copy_group(true, cx)))
             .on_action(cx.listener(|v, _: &Paste, _, cx| v.paste(cx)))
+            .on_action(cx.listener(|v, _: &deck_sections::DuplicateCards, window, cx| {
+                // Not while typing in Quick add.
+                if v.quick_part(window, cx).is_none() && deck_sections::expand::free_to(window) {
+                    select::duplicate(v, cx);
+                }
+            }))
             .relative()
             .flex()
             .flex_col()

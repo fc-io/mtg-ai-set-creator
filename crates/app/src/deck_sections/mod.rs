@@ -50,7 +50,7 @@ pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
 use select::Drawn;
 pub(crate) use select::Selecting;
-pub(crate) use tip::{menu_open, no_edit, tip};
+pub(crate) use tip::{duplicate_item, menu_open, no_edit, tip};
 pub(crate) use under::{Pointed, Under};
 
 /// The key contexts of a constructed deck's preview, of Limited's deck
@@ -58,6 +58,8 @@ pub(crate) use under::{Pointed, Under};
 pub(crate) const DECK_CONTEXT: &str = "DeckView";
 pub(crate) const DRAFT_CONTEXT: &str = "DraftView";
 pub(crate) const OVERVIEW_CONTEXT: &str = "CollectionCards";
+
+actions!(deck_sections, [DuplicateCards]);
 
 /// The builders' keys, those text fields have: they work where the focus
 /// is, a field's in the field.
@@ -83,6 +85,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
     ]);
     for context in [DECK_CONTEXT, DRAFT_CONTEXT] {
         cx.bind_keys([
+            KeyBinding::new("secondary-d", DuplicateCards, Some(context)),
             KeyBinding::new("secondary-z", Undo, Some(context)),
             KeyBinding::new("secondary-shift-z", Redo, Some(context)),
         ]);
@@ -264,6 +267,9 @@ pub(crate) trait Sections: Render + Sized {
         nth: usize,
         cx: &mut Context<Self>,
     ) -> AnyElement;
+    /// One copy more of each of `copies`, below it; the new ones are selected
+    /// ([`select::duplicate`]).
+    fn duplicate(&mut self, copies: &[OneCopy<Self::Part, Self::Slot>], cx: &mut Context<Self>) -> Result<()>;
     fn sort_section(&mut self, part: Self::Part, sort: Sort, cx: &mut Context<Self>) -> Result<()>;
     /// Its Layout dropdown, of a builder whose sections have one
     /// ([`Header::spread`]).

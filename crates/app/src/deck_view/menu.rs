@@ -40,6 +40,7 @@ pub(crate) enum CardAction {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum GroupAction {
     Move(Part),
+    Duplicate,
     Copy,
     Cut,
     Remove,
@@ -110,21 +111,23 @@ impl DeckView {
 
     /// The menu's items for the cards selected, when there are several:
     /// Move … to each section some aren't in, then (after Copy to Deck ▸)
-    /// Copy, Cut and Remove.
+    /// Duplicate, Copy, Cut and Remove.
     pub(crate) fn group_items(&self) -> [Vec<(String, GroupAction)>; 2] {
         let group = self.group();
         let cards = format!("{} Cards", group.len());
         let away = Part::ALL.into_iter().filter(|to| group.iter().any(|copy| copy.0 != *to));
         let moves = away.map(|to| (format!("Move {cards} to {}", to.title()), GroupAction::Move(to)));
         let rest = [("Copy", GroupAction::Copy), ("Cut", GroupAction::Cut)].map(|(label, act)| (label.to_owned(), act));
+        let duplicate = (format!("Duplicate {cards}"), GroupAction::Duplicate);
         let remove = (format!("Remove {cards}"), GroupAction::Remove);
-        [moves.collect(), rest.into_iter().chain([remove]).collect()]
+        [moves.collect(), [duplicate].into_iter().chain(rest).chain([remove]).collect()]
     }
 
     /// Carries out an item for the cards selected.
     pub(crate) fn act_on_group(&mut self, action: GroupAction, cx: &mut Context<Self>) -> Result<()> {
         match action {
             GroupAction::Move(to) => self.move_group(&self.group(), to, To::Own(self.drawn(to)), cx),
+            GroupAction::Duplicate => self.duplicate_group(&self.group(), cx),
             GroupAction::Copy | GroupAction::Cut => {
                 self.copy_group(action == GroupAction::Cut, cx);
                 Ok(())
@@ -168,7 +171,13 @@ impl DeckView {
                 Slot::Card(key) => self.edit_card(key, cx),
                 Slot::Basic(_) => Ok(()),
             },
-            AddCopy | RemoveCopy => deck_sections::Sections::step(self, *part, slot, *nth, action == AddCopy, cx),
+            // Gone since the menu opened: one goes where the section puts it.
+            AddCopy if deck_sections::Sections::held(self, *part, slot) == 0 => {
+                deck_sections::Sections::step(self, *part, slot, *nth, true, cx)
+            }
+            // As its key: the new copy is selected.
+            AddCopy => self.duplicate_group(&[(*part, slot.clone(), *nth)], cx),
+            RemoveCopy => deck_sections::Sections::step(self, *part, slot, *nth, false, cx),
             FindSets => {
                 if let Slot::Card(key) = slot
                     && let Some(name) = card::decks::name_of(key)
@@ -213,7 +222,9 @@ impl DeckView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let this = cx.entity().downgrade();
-        el.context_menu(move |mut menu, window, cx| {
+        let keys = self.keys.clone();
+        el.context_menu(move |menu, window, cx| {
+            let mut menu = menu.action_context(keys.clone());
             let Some(view) = this.upgrade() else { return menu };
             let Target { part, slot, nth } = target.clone();
             view.update(cx, |v, cx| select::for_menu(v, (part, slot, nth), cx));
@@ -222,7 +233,11 @@ impl DeckView {
                     return deck_sections::no_edit();
                 }
                 let target = target.clone();
-                PopupMenuItem::new(label).on_click(select::act(&this, move |v, cx| v.act(&target, action, cx)))
+                let item = match action {
+                    CardAction::AddCopy => deck_sections::duplicate_item(label),
+                    _ => PopupMenuItem::new(label),
+                };
+                item.on_click(select::act(&this, move |v, cx| v.act(&target, action, cx)))
             };
             let (group, moves, rest) = {
                 let v = view.read(cx);
@@ -231,7 +246,11 @@ impl DeckView {
             };
             if group {
                 let item = |(label, action): (String, GroupAction)| {
-                    PopupMenuItem::new(label).on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
+                    let item = match action {
+                        GroupAction::Duplicate => deck_sections::duplicate_item(label),
+                        _ => PopupMenuItem::new(label),
+                    };
+                    item.on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
                 };
                 // The card right-clicked's.
                 menu = menu.item(of_target(edit_item(&target.slot))).item(PopupMenuItem::separator());

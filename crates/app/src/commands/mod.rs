@@ -769,6 +769,10 @@ pub static COMMANDS: &[Command] = &[
         .menu(Edit, 60)
         .os(OsAction::SelectAll)
         .both(),
+    command("Edit: Duplicate", When::MenuOnly, || Box::new(crate::deck_sections::DuplicateCards))
+        .menu(Edit, 55)
+        .enabled_if(|s| s.scope.deck_preview)
+        .constructed(),
     // Window (workspace/window_menu.rs)
     command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10).both(),
     command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20).both(),

@@ -1,7 +1,7 @@
 //! What is done to several of a deck's cards at once, those selected
 //! (`crate::deck_sections::select`): moved, added, removed, copied and
 //! pasted ([`clipboard`]), each one step to undo. Moved cards stay
-//! selected, added and pasted ones are.
+//! selected, added, duplicated and pasted ones are.
 use super::*;
 use card::decks::{CopyAt, Drawn, To};
 use clipboard::{Pasted, read};
@@ -54,6 +54,12 @@ impl DeckView {
     pub(crate) fn add_cards(&mut self, cards: &[(Part, Slot)], cx: &mut Context<Self>) -> Result<()> {
         let drawn = Part::ALL.map(|part| self.drawn(part));
         self.edit_group(cx, |deck, pool| add_each(deck, cards, drawn, pool))
+    }
+
+    /// One copy more of each of `group`, in its section.
+    pub(crate) fn duplicate_group(&mut self, group: &[OneCopy<Part, Slot>], cx: &mut Context<Self>) -> Result<()> {
+        let copies = copies_at(group);
+        self.edit_group(cx, |deck, cards| deck.duplicate_copies(&copies, cards))
     }
 
     /// The selected copies, in reading order.

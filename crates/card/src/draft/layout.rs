@@ -10,7 +10,10 @@
 //! the English names of added basics. A basic named once stands for all of
 //! its copies in the area; basics lying apart are named once for each
 //! ([`Layout::shown`] has every one).
-use super::{Draft, Id, deck::BASICS};
+use super::{
+    Draft, Id,
+    deck::{self, BASICS},
+};
 use crate::Card;
 use crate::deck_columns::{self, Stack};
 pub use crate::deck_columns::{MAX_COLUMNS, Sort};
@@ -18,7 +21,7 @@ pub use crate::deck_piles::Drawn;
 use crate::deck_piles::{self, Added};
 use crate::deck_rows::{self, most};
 pub use crate::deck_rows::{Cell, Spot};
-use anyhow::{Result, ensure};
+use anyhow::{Context as _, Result, ensure};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::collections::{HashMap, HashSet};

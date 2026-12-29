@@ -354,6 +354,23 @@ pub fn free_piles<S: Stack>(places: &[(S, f32, f32)], slot: &S) -> Vec<Vec<usize
     own.chunk_by(next).map(<[usize]>::to_vec).collect()
 }
 
+/// One more of each of `copies` (as the nth of `slot`) in a free area, at the
+/// bottom of its pile. The new places go last; which copies they are, or
+/// `None`, and nothing done, if one of `copies` isn't there.
+pub fn double_free<S: Stack>(places: &mut Vec<(S, f32, f32)>, slot: &S, copies: &[usize]) -> Option<Vec<usize>> {
+    let own: Vec<usize> = (0..places.len()).filter(|&i| places[i].0 == *slot).collect();
+    let picked: Vec<usize> = copies.iter().map(|&nth| own.get(nth).copied()).collect::<Option<_>>()?;
+    let mut new = 0;
+    for pile in free_piles(places, slot) {
+        let n = pile.iter().filter(|i| picked.contains(i)).count();
+        let Some(&last) = pile.last() else { continue };
+        let (x, y) = (places[last].1, places[last].2);
+        places.extend((1..=n).map(|i| (slot.clone(), x, y + LINE * i as f32)));
+        new += n;
+    }
+    Some((own.len()..own.len() + new).collect())
+}
+
 /// Puts `adds` in a free area, as [`add`] does in columns: under a card's
 /// piles with room, where no other card lies, or in piles of their own to the
 /// right of the cards, to the left of them, or below them all. The new places
