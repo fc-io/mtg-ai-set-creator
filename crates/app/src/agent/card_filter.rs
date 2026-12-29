@@ -275,7 +275,7 @@ mod tests {
     use super::*;
     #[test]
     fn checks_every_card_across_batches_or_returns_no_partial_result() {
-        let cards = (0..65).map(|id| Card::named(&format!("Card {id}"))).collect::<Vec<_>>();
+        let cards = (0..65).map(|id| Card::named(format!("Card {id}"))).collect::<Vec<_>>();
         let mut sizes = Vec::new();
         let reply = futures::executor::block_on(batches("graveyard payoffs", &cards, |data| {
             let input: Value = serde_json::from_str(&data).unwrap();
