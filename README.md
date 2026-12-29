@@ -217,7 +217,7 @@ when you quit).
   until then Windows says "Windows protected your PC" the first time
   you run a download: click More info ▸ Run anyway. Updates of an
   installed app don't ask again.
-- **Beta**: [v0.1.8-beta.20](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.8-beta.20). If you installed a
+- **Beta**: [v0.1.8-beta.21](https://github.com/fc-io/mtg-ai-set-creator/releases/tag/v0.1.8-beta.21). If you installed a
   beta, you keep getting betas; switch with Settings ▸ Updates ▸
   Channel.
 
