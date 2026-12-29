@@ -2,14 +2,15 @@
 //! (`card::draft::ranking`), as a table that sorts by its headings or as a
 //! grid of cards, with the card views' filter bar and a search. A card
 //! keeps the set's rank however the page is sorted or filtered. The filter
-//! is this page's own, kept nowhere: the editor's isn't touched.
+//! is this page's own: the editor's isn't touched, and Limited's workspace
+//! remembers it beside its tabs ([`DraftView::keep_order_filter`]).
 //!
 //! The rankings are worked out once for the history as it is
 //! ([`PickOrder::ranks`]), and only the rows in view are drawn.
 use super::review::{rank_figures, rank_score, shown_filter, tie_breaks};
 use super::{pages::*, *};
 use crate::cards_view::grid::{card_width_for, columns_for, resize_rows};
-use crate::filters::FilterState;
+use crate::filters::{FilterState, Kept};
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::{Input, InputEvent, InputState};
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
@@ -87,6 +88,8 @@ pub(super) struct PickOrder {
     /// Cards, not the table.
     cards: bool,
     filters: Option<Entity<FilterState>>,
+    /// Where the filter is remembered; `None`: nowhere.
+    kept: Option<Kept>,
     search: Option<Entity<InputState>>,
     /// The rankings worked out since the history was read.
     ranks: RefCell<Vec<(Filter, Rc<Vec<Row>>)>>,
@@ -106,6 +109,7 @@ impl Default for PickOrder {
             sort: None,
             cards: false,
             filters: None,
+            kept: None,
             search: None,
             ranks: Default::default(),
             shown: None,
@@ -201,13 +205,26 @@ impl DraftView {
         shown
     }
 
+    /// Remembers the page's filter in `kept`, and begins with the one there:
+    /// before the page first draws.
+    pub(crate) fn keep_order_filter(&mut self, kept: Kept) {
+        self.order.kept = Some(kept);
+    }
+
+    /// The page's filter, once it has drawn.
+    #[cfg(test)]
+    pub(crate) fn order_filter(&self) -> Option<Entity<FilterState>> {
+        self.order.filters.clone()
+    }
+
     /// The filter and the search box, made as the page first draws, and the
     /// types the ranked cards have to choose from.
     fn order_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<FilterState> {
         let filters = match &self.order.filters {
             Some(filters) => filters.clone(),
             None => {
-                let filters = cx.new(|_| FilterState::of_drafts());
+                let kept = self.order.kept.clone();
+                let filters = cx.new(|_| FilterState::of_drafts(kept));
                 let input =
                     cx.new(|cx| InputState::new(window, cx).placeholder("Search names, type lines and rules text"));
                 let follow = cx.observe(&filters, |v, _, cx| {

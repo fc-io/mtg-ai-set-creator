@@ -116,6 +116,14 @@ impl LimitedPage {
         }
     }
 
+    /// Whether an event's tab shows it otherwise than its file has it now.
+    /// (One that has nothing to show looks again too.)
+    pub(super) fn differs_from_disk(&self, cx: &App) -> bool {
+        let Spot::Event(id) = &self.spot else { return false };
+        let shown = self.view().and_then(|view| view.read(cx).shown_event());
+        shown.is_none() || shown != card::draft::store::read(&self.root, id).ok().as_ref()
+    }
+
     pub(super) fn is_stale(&self) -> bool {
         !self.stale.is_empty()
     }
@@ -124,10 +132,18 @@ impl LimitedPage {
     pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
         let paths = std::mem::take(&mut self.stale);
         let Some(view) = self.view().cloned().filter(|_| !paths.is_empty()) else { return };
-        let set = paths.contains(&self.root.join(card::project::SET_FILE));
-        let set = set.then(|| card::project::load_set(&self.root).ok()).flatten();
-        let cards = card::folders::cards_dir(&self.root);
-        let cards_changed = paths.iter().any(|path| path.starts_with(&cards));
+        let (root, cards) = (&self.root, card::folders::cards_dir(&self.root));
+        // What a set is read with; a report may name only the folder above.
+        let with_set = [
+            root.join(card::project::SET_FILE),
+            card::folders::keywords_dir(root),
+            root.join(card::lang::LOCALES_DIR),
+            root.join(card::card_types::DIR),
+        ];
+        let touches = |place: &Path| paths.iter().any(|path| path.starts_with(place) || place.starts_with(path));
+        let set = with_set.iter().any(|place| touches(place));
+        let set = set.then(|| card::project::load_set(root).ok()).flatten();
+        let cards_changed = touches(&cards);
         view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
     }
 }
@@ -268,6 +284,12 @@ impl Workspace {
                 });
             }
         };
+        if spot == Spot::PickOrder
+            && let Some(set) = self.limited_set(&root)
+        {
+            let kept = crate::filters::Kept::new(&self.root(cx), set.code.clone());
+            view.update(cx, |view, _| view.keep_order_filter(kept));
+        }
         let weak = page.downgrade();
         let follow = vec![
             cx.observe_in(&view, window, move |this, _, window, cx| {

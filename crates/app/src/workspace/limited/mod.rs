@@ -19,6 +19,7 @@
 //! without a library it is a temporary one, and nothing is remembered.
 
 mod actions;
+mod finder;
 mod page;
 #[cfg(feature = "screenshot")]
 mod script;
@@ -31,6 +32,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, ensure};
 use card::play::{Candidate, Library, Sets};
+use card::watch::FileStamp;
 use gpui_kit::*;
 
 use super::games::LimitedEvent;
@@ -144,6 +146,9 @@ pub(super) struct Limited {
     /// Those added, as the tree lists them.
     sets: Vec<LimitedSet>,
     events: HashMap<PathBuf, Events>,
+    /// What the files written here looked like then: a report of the same
+    /// is no news ([`Workspace::limited_disk_changed`]).
+    written: HashMap<PathBuf, Option<FileStamp>>,
     /// Without a library, the workspace's folder while it is open.
     _temporary: Option<tempfile::TempDir>,
 }
@@ -177,8 +182,14 @@ impl Workspace {
         }
         let mut this = Self::build(root.clone(), backend, WorkspaceKind::Limited, None, window, cx);
         let remembers = library.is_some();
-        this.limited =
-            Some(Limited { library, known, sets: Vec::new(), events: HashMap::new(), _temporary: temporary });
+        this.limited = Some(Limited {
+            library,
+            known,
+            sets: Vec::new(),
+            events: HashMap::new(),
+            written: HashMap::new(),
+            _temporary: temporary,
+        });
         this.lock.opened_library();
         // The agent has nothing to go by here yet.
         this.right_open = false;
@@ -247,16 +258,28 @@ impl Workspace {
     /// Lists the sets `known` says were added; their games follow.
     fn list_sets(&mut self, cx: &mut Context<Self>) {
         let Some(limited) = self.limited.as_mut() else { return };
+        let there = |sets: &[LimitedSet]| -> Vec<PathBuf> {
+            sets.iter().filter(|set| !set.missing).map(|set| set.root.clone()).collect()
+        };
+        let before = there(&limited.sets);
         limited.sets = limited
             .known
             .in_limited()
-            .map(|set| LimitedSet {
-                code: set.code.clone(),
-                name: if set.name.trim().is_empty() { set.code.clone() } else { set.name.clone() },
-                root: card::platform::canonical_or_same(&set.path),
-                missing: set.is_missing(),
+            .map(|set| {
+                let root = card::platform::canonical_or_same(&set.path);
+                // As the set has it now; the library's list learns a new
+                // name when Play Mode next looks at the sets.
+                let missing = set.is_missing();
+                let now = if missing { None } else { card::project::load_set(&root).ok() };
+                let now = now.map(|set| set.name).unwrap_or_default();
+                let named = [now, set.name.clone()].into_iter().find(|name| !name.trim().is_empty());
+                LimitedSet { code: set.code.clone(), name: named.unwrap_or_else(|| set.code.clone()), root, missing }
             })
             .collect();
+        let now = there(&limited.sets);
+        if now != before {
+            cx.emit(LimitedEvent::Sets(now));
+        }
         let roots: Vec<PathBuf> = limited.sets.iter().map(|set| set.root.clone()).collect();
         limited.events.retain(|root, _| roots.contains(root));
         for set in limited.sets.iter().filter(|set| !set.missing) {
@@ -284,6 +307,13 @@ impl Workspace {
                 self.close_set_tabs(&set.root, window, cx);
             }
         }
+        // Back in its place: its events and games were last looked for there
+        // in vain.
+        let back = |set: &&LimitedSet| before.iter().any(|was| was.root == set.root && was.missing && !set.missing);
+        let back: Vec<PathBuf> = self.limited_sets().iter().filter(back).map(|set| set.root.clone()).collect();
+        for root in back {
+            self.limited_files_changed(&root, &[root.clone()].into(), cx);
+        }
         for page in self.limited_pages() {
             let root = page.read(cx).root().to_path_buf();
             let was = before.iter().find(|set| set.root == root).map(|set| set.missing);
@@ -293,8 +323,8 @@ impl Workspace {
         }
     }
 
-    /// Play Mode's window came to the front: what changed on the disk
-    /// meanwhile. (Watching every set's folder comes with step 8.)
+    /// Play Mode's window came to the front: a missing set may be back, and
+    /// a set that couldn't be watched may have changed.
     pub(crate) fn limited_activated(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.limited_sets_changed(window, cx);
         let roots: Vec<PathBuf> = self.limited_sets().iter().map(|set| set.root.clone()).collect();
@@ -435,6 +465,7 @@ impl Workspace {
                 let Some(events) = events else { return };
                 events.take(read);
                 this.read_due_events(&root, cx);
+                this.refresh_limited_finder(cx);
                 this.redraw_tree(cx);
                 cx.notify();
             })
@@ -447,7 +478,52 @@ impl Workspace {
     fn event_written(&mut self, root: &Path, file: &str, cx: &mut Context<Self>) {
         let paths = std::collections::HashSet::from([root.join(file)]);
         self.limited_files_changed(root, &paths, cx);
-        cx.emit(LimitedEvent::Changed(root.to_path_buf(), file.to_owned()));
+        self.say_set_changed(root, file.to_owned(), cx);
+    }
+
+    /// Tells Play Mode's window that `file` of the set at `root` was written
+    /// here, and knows it when the watcher reports it.
+    pub(super) fn say_set_changed(&mut self, root: &Path, file: String, cx: &mut Context<Self>) {
+        if let Some(limited) = self.limited.as_mut() {
+            let path = root.join(&file);
+            let stamp = FileStamp::of(&path);
+            limited.written.insert(path, stamp);
+        }
+        cx.emit(LimitedEvent::Changed(root.to_path_buf(), file));
+    }
+
+    /// The disk changed under the set at `root`, as a watcher saw: by
+    /// another app, an editor's window or `git`, or by this workspace, which
+    /// took that in as it wrote it.
+    pub(crate) fn limited_disk_changed(
+        &mut self,
+        root: &Path,
+        paths: &std::collections::HashSet<PathBuf>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(limited) = self.limited.as_ref().filter(|_| self.limited_set(root).is_some()) else { return };
+        let ours = |path: &PathBuf| limited.written.get(path).is_some_and(|stamp| *stamp == FileStamp::of(path));
+        let paths: std::collections::HashSet<PathBuf> = paths.iter().filter(|path| !ours(path)).cloned().collect();
+        if paths.is_empty() {
+            return;
+        }
+        let set_file = root.join(card::project::SET_FILE);
+        if paths.iter().any(|path| set_file.starts_with(path)) {
+            // Renamed, or its folder gone or back.
+            self.limited_sets_changed(window, cx);
+        }
+        self.limited_files_changed(root, &paths, cx);
+        // An open event changed under its tab: the tab shows it as it is now.
+        for page in self.limited_pages() {
+            let changed = {
+                let page = page.read(cx);
+                paths.iter().any(|path| page.path().starts_with(path)) && page.differs_from_disk(cx)
+            };
+            if changed {
+                self.load_page(&page, window, cx);
+            }
+        }
     }
 
     /// Files of the set at `root` changed. Its tabs take it in when they

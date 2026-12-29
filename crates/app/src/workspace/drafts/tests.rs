@@ -9,6 +9,8 @@ use gpui_kit::{AnyWindowHandle, Entity, Focusable as _, TestAppContext, VisualTe
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+mod watching;
+
 thread_local! {
     /// The Play library a test gives Play Mode: none unless it sets one.
     pub(super) static LIBRARY: RefCell<Option<PathBuf>> = const { RefCell::new(None) };

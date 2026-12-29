@@ -233,6 +233,32 @@ impl Palette {
         self.rows.iter().map(|row| self.items[row.index].label.clone()).collect()
     }
 
+    /// The selected row's item, by its index.
+    pub fn selected_item(&self) -> Option<usize> {
+        self.rows.get(self.selected).map(|row| row.index)
+    }
+
+    /// Has these items and `ranker` from now on, for the text typed, with
+    /// the item `on` selected if it still shows; still at the top if no
+    /// other row was selected. Without [`RowExtra`]s.
+    pub fn replace(
+        &mut self,
+        items: Vec<PaletteItem>,
+        ranker: impl Fn(&str) -> Vec<Ranked> + 'static,
+        on: Option<usize>,
+        cx: &mut Context<Self>,
+    ) {
+        let on = on.filter(|_| self.selected > 0);
+        self.items = items;
+        self.extras = Vec::new();
+        self.ranker = Some(Box::new(ranker));
+        self.filter(cx);
+        if let Some(row) = on.and_then(|on| self.rows.iter().position(|row| row.index == on)) {
+            self.selected = row;
+            self.scroll.scroll_to_item(row, ScrollStrategy::Nearest);
+        }
+    }
+
     fn filter(&mut self, cx: &mut Context<Self>) {
         let query = self.query.read(cx).value().to_string();
         self.rows = match &self.ranker {

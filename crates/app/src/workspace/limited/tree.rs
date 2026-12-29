@@ -15,11 +15,11 @@ use super::*;
 use crate::draft_view::EditorTask;
 use crate::theme;
 
-const PICK_ORDER: &str = "Pick order";
-const ANALYTICS: &str = "Set analytics";
+pub(super) const PICK_ORDER: &str = "Pick order";
+pub(super) const ANALYTICS: &str = "Set analytics";
 const EVENTS: &str = "Events";
 const CLOSED: &str = "Closed";
-const LOBBY: &str = "Draft Lobby";
+pub(super) const LOBBY: &str = "Draft Lobby";
 
 /// What a menu's item does with the row's path.
 type Act = fn(&mut Workspace, &Path, &mut Window, &mut Context<Workspace>) -> anyhow::Result<()>;

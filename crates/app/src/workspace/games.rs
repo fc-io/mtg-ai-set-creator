@@ -27,7 +27,7 @@ use crate::game_view::{GameEvent, GameView, RenameGame, ResumeGame};
 use crate::theme;
 
 pub(super) const GAMES: &str = ".mtg/Games";
-const LOBBY_LABEL: &str = "Game Lobby";
+pub(super) const LOBBY_LABEL: &str = "Game Lobby";
 
 /// The game a row or tab under Active Games is of.
 fn resume_id(path: &Path) -> Option<&str> {
@@ -117,6 +117,8 @@ pub(crate) enum LimitedEvent {
     Editor(PathBuf, crate::draft_view::EditorTask),
     /// The Play library's list of Limited's sets changed: to commit.
     Library,
+    /// The added sets that are there now, by folder: to watch.
+    Sets(Vec<PathBuf>),
 }
 
 impl EventEmitter<LimitedEvent> for Workspace {}
@@ -160,6 +162,7 @@ impl Workspace {
                 if let Some(place) = this.game_tabs.places.iter_mut().find(|place| place.root == root) {
                     place.active = active;
                     place.reading = None;
+                    this.refresh_limited_finder(cx);
                     this.redraw_tree(cx);
                     cx.notify();
                 }
@@ -175,6 +178,14 @@ impl Workspace {
     /// Whose tab `path` is.
     fn place_of_tab(&self, path: &Path) -> Option<&GamePlace> {
         self.game_tabs.places.iter().find(|place| place.has_tab(path))
+    }
+
+    /// The unfinished games of the set at `root`, for Go to File: each one's
+    /// tab, and its name with when it began.
+    pub(super) fn games_to_find(&self, root: &Path) -> Vec<(PathBuf, String)> {
+        let Some(place) = self.game_place(root) else { return Vec::new() };
+        let games = place.active.iter().rev();
+        games.map(|(id, name)| (resume_path(root, id), GameView::timed_label(id, name))).collect()
     }
 
     /// The set whose game or lobby `path` is: its folder in the tree.
@@ -370,10 +381,10 @@ impl Workspace {
 
     /// Tells Play Mode's window that `file` of the set or library at
     /// `root` was written.
-    fn say_game_changed(&self, root: &Path, file: String, cx: &mut Context<Self>) {
+    fn say_game_changed(&mut self, root: &Path, file: String, cx: &mut Context<Self>) {
         match self.game_place(root).is_some_and(|place| place.library.is_some()) {
             true => cx.emit(ConstructedEvent::Library),
-            false => cx.emit(LimitedEvent::Changed(root.to_path_buf(), file)),
+            false => self.say_set_changed(root, file, cx),
         }
     }
 

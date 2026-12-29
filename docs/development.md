@@ -262,9 +262,12 @@ holds what it adds. Where the two differ:
   set's events are read in the background once its folder is open
   (`draft_view/event.rs`, one file at a time, so a broken one is named and
   hides nothing). The session is in the library's `.mtg/limited/`, or a
-  temporary folder without a library. Files changed on the disk come in from
-  the editor that has the set open and as Play Mode's window comes to the
-  front; `limited_files_changed` is where a watcher of every set goes.
+  temporary folder without a library, with each Pick order's filter in
+  `pick-order.toml` beside it (`filters/kept.rs`, by the set's code). Files
+  changed on the disk come in through `limited_disk_changed`, which leaves
+  out what the workspace wrote itself; who watches is below. Go to File is
+  `limited/finder.rs`: the pages, events, builds and unfinished games of
+  every added set.
 - A deck and a `format.toml` are `CardTab`s with a `PlayTab`
   (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
   shared by its tabs) or a `FormatPage`. A deck's `DeckView` writes its
@@ -348,7 +351,7 @@ Copy, Undo Import and an answer's Undo are other things and touch none of
 them. The keys are the text fields' actions (`input::Undo`, `Copy`, …) bound
 in the builders' contexts, so the Edit menu and the focus decide.
 
-Tests: `workspace/limited/tests.rs` (Limited's workspace), `workspace/games_tests.rs` and `workspace/constructed/games_tests.rs`
+Tests: `workspace/limited/tests.rs` and `limited/tests/` (Limited's workspace), `workspace/games_tests.rs` and `workspace/constructed/games_tests.rs`
 (game tabs), `workspace/constructed/tests.rs`
 (the shell, search, sub-tabs, menus, session, drags and renames),
 `card_steps_tests.rs` and `card_select_tests.rs` (undo and several cards
@@ -375,7 +378,15 @@ picked (`workspace/drafts/routes.rs`):
   new window, with the lock question if another app has it), then the
   card.
 
+The sets added to Limited's workspace are each watched by Play Mode all the
+time (`routes.rs`, `watch_added`), also while an editor has one open, whose
+own reports are then left out (`drafts::limited::set_files_changed`): so
+nothing is taken in twice, nor lost as an editor opens or closes. A folder
+the old view drafts in as well is still watched once. Their commits go as
+above, each set's to its own history.
+
 The library has its own watcher and commits (`Library::commit`). Tests:
+`workspace/drafts/tests/watching.rs` (Limited's sets watched),
 `workspace/drafts/tests.rs` (no set, one window for two editors, both
 routes, the hand-over, an editor closing, the library, constructed games)
 `draft_view/tests.rs` (sources, bots, switching the limited set, closed

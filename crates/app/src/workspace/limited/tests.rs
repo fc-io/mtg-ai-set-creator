@@ -18,6 +18,9 @@ use super::{AddLimitedSet, LimitedPage, OpenPickOrder, Spot};
 use crate::draft_view::{Part, sample_copy};
 use crate::workspace::constructed::tests::{click, draw};
 
+mod files;
+mod finder;
+
 /// Two sets a draft can be dealt from, Alpha and Beta, and a library that
 /// knows both; neither is added yet.
 struct Stage {

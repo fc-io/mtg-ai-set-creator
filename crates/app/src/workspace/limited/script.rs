@@ -2,7 +2,9 @@
 //! [`crate::screenshot`]): `lobby=<code>`, `pick-order=<code>`,
 //! `analytics=<code>`, `games=<code>`, `event=<code>` (its latest event),
 //! `add=<code>` (a set Play Mode knows), `remove=<code>`, `expand=<code>`
-//! (its folder and its Events), `fold=<code>`, `split` and `ask-add`.
+//! (its folder, Events and Active Games), `fold=<code>`, `split`, `ask-add`
+//! and, on the game or lobby in the active tab, `game=<step>` (a `game:` one:
+//! `game=quick`, `game=mid`).
 use anyhow::{Context as _, Result, bail};
 
 use super::super::pane_group::SplitDirection;
@@ -27,6 +29,11 @@ impl Workspace {
                 self.ask_add_set(window, cx);
                 return Ok(());
             }
+            "game" => {
+                let Some(TabItem::Games(games)) = self.active_item().cloned() else { bail!("No game's tab.") };
+                games.update(cx, |games, cx| games.script(code, cx));
+                return Ok(());
+            }
             "add" => {
                 let limited = self.limited.as_ref().context("This isn't Limited.")?;
                 let set = limited.known.get(code).context("No such set.")?.path.clone();
@@ -43,7 +50,8 @@ impl Workspace {
             "remove" => return self.remove_limited_set(&root, window, cx),
             "event" => Spot::Event(card::draft::store::ids(&root)?.pop().context("It has no events.")?),
             "expand" => {
-                self.expanded.extend([root.clone(), Spot::Events.path(&root)]);
+                let games = root.join(card::play::ACTIVE_GAMES);
+                self.expanded.extend([root.clone(), Spot::Events.path(&root), games]);
                 return Ok(());
             }
             "fold" => {

@@ -9,6 +9,7 @@
 
 pub(crate) mod cache;
 pub mod criteria;
+mod kept;
 mod semantic;
 mod view;
 pub(crate) use semantic::search_bar;
@@ -19,6 +20,7 @@ use card::filter::CardFilter;
 use card::play::SetChoice;
 use gpui_kit::*;
 
+pub use kept::Kept;
 pub use view::FiltersView;
 pub(crate) use view::{chip, type_label};
 
@@ -50,6 +52,8 @@ pub struct FilterState {
     more_open: bool,
     /// The cards are of saved drafts, as they were dealt ([`Self::of_drafts`]).
     of_drafts: bool,
+    /// Where such a filter is remembered, if it is.
+    kept: Option<Kept>,
 }
 
 impl FilterState {
@@ -76,13 +80,14 @@ impl FilterState {
             counts: (0, 0),
             more_open: false,
             of_drafts: false,
+            kept: None,
         }
     }
 
-    /// A filter for cards as saved drafts dealt them: kept nowhere, so the
-    /// set's own isn't touched, and without the parts that ask what the
+    /// A filter for cards as saved drafts dealt them: `kept` in a place of
+    /// its own or nowhere, so the set's isn't touched, and without the parts that ask what the
     /// set's files are like now (lints, art, review).
-    pub fn of_drafts() -> FilterState {
+    pub fn of_drafts(kept: Option<Kept>) -> FilterState {
         FilterState {
             ai: None,
             agent: None,
@@ -91,7 +96,7 @@ impl FilterState {
             notice: None,
             checking: None,
             root: PathBuf::new(),
-            filter: CardFilter::default(),
+            filter: kept.as_ref().map(Kept::load).unwrap_or_default(),
             search: String::new(),
             search_flagged: false,
             type_words: card::filter::MAIN_TYPES.map(str::to_owned).to_vec(),
@@ -99,6 +104,7 @@ impl FilterState {
             counts: (0, 0),
             more_open: false,
             of_drafts: true,
+            kept,
         }
     }
 
@@ -159,8 +165,10 @@ impl FilterState {
         change(&mut self.filter);
         self.filter.text.clear();
         if self.filter != before {
-            if !self.of_drafts {
-                crate::workspace::save_card_filter(&self.root, &self.filter);
+            match &self.kept {
+                Some(kept) => kept.save(&self.filter),
+                None if self.of_drafts => {}
+                None => crate::workspace::save_card_filter(&self.root, &self.filter),
             }
             cx.notify();
         }

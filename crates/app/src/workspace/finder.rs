@@ -8,7 +8,8 @@
 //! `[lang.<code>]` names (keywords, art styles, print runs, `set.toml`).
 //! Case and diacritics don't count. Rows come from the tree's index
 //! ([`tree_filter::Index`]), which the watcher keeps current, so opening
-//! the finder reads no file. The files opened lately come first.
+//! the finder reads no file. The files opened lately come first. Limited's
+//! is its own (`limited/finder.rs`): its sets lie outside its folder.
 
 use std::collections::HashMap;
 
@@ -29,6 +30,9 @@ impl Workspace {
         if matches!(self.palette, Some(OpenPalette { kind: PaletteKind::Files(_), .. })) {
             self.close_palette(window, cx);
             return;
+        }
+        if self.limited.is_some() {
+            return self.toggle_limited_finder(window, cx);
         }
         self.write_all(cx);
         let root = self.root(cx);

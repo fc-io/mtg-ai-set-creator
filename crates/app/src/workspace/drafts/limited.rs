@@ -48,10 +48,15 @@ pub(super) fn hide(cx: &mut App) {
 }
 
 /// Files of the set at `root` changed on the disk, as the editor that has it
-/// open saw.
+/// open saw: heard only when Play Mode couldn't watch the set itself, so
+/// that no change is taken in twice.
 pub(crate) fn set_files_changed(root: &Path, paths: &HashSet<PathBuf>, cx: &mut App) {
     if let Some((_, simulator)) = simulator(cx) {
-        simulator.update(cx, |this, cx| this.limited_set_files(root, paths, cx));
+        simulator.update(cx, |this, cx| {
+            if !this.watches(root) {
+                this.limited_set_files(root, paths, cx);
+            }
+        });
     }
 }
 
@@ -107,12 +112,17 @@ impl Simulator {
         let backend = std::sync::Arc::new(crate::agent::stub::StubBackend);
         #[cfg(not(test))]
         let backend = crate::agent::choose_backend();
+        // Watched before they are read, so that no change falls between.
+        let sets = library.as_ref().map(|library| library.sets().0).unwrap_or_default();
+        let there = sets.in_limited().filter(|set| !set.is_missing());
+        self.watch_added(there.map(|set| card::platform::canonical_or_same(&set.path)).collect(), cx);
         let workspace = cx.new(|cx| Workspace::limited(library, &candidates, backend, window, cx));
         let follow = cx.subscribe(&workspace, |this, _, event: &LimitedEvent, cx| match event {
             LimitedEvent::Changed(root, file) => this.set_file_changed(root.clone(), file.clone(), cx),
             LimitedEvent::Open(path) => this.open_card(path.clone(), cx),
             LimitedEvent::Editor(root, task) => this.editor_task(Some(root.clone()), task.clone(), cx),
             LimitedEvent::Library => this.library_changed(cx),
+            LimitedEvent::Sets(roots) => this.watch_added(roots.clone(), cx),
         });
         self._subscriptions.push(follow);
         self.limited = Some(workspace.clone());
@@ -138,11 +148,18 @@ impl Simulator {
         });
     }
 
-    /// Files of a set changed on the disk while Play Mode watches it: the
-    /// old view's set for now. Step 8 watches every added set.
+    /// Files of a set changed on the disk: Limited's workspace follows, if
+    /// the set is in it. Later, as an editor's window may be updating now.
     pub(super) fn limited_set_files(&mut self, root: &Path, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
-        if let Some(workspace) = &self.limited {
-            workspace.update(cx, |workspace, cx| workspace.limited_files_changed(root, paths, cx));
-        }
+        let Some(workspace) = self.limited.clone() else { return };
+        let (root, paths) = (root.to_path_buf(), paths.clone());
+        cx.defer(move |cx| {
+            let Some((handle, _)) = simulator(cx) else { return };
+            handle
+                .update(cx, |_, window, cx| {
+                    workspace.update(cx, |workspace, cx| workspace.limited_disk_changed(&root, &paths, window, cx))
+                })
+                .ok();
+        });
     }
 }
