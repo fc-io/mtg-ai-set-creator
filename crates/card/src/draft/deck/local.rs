@@ -104,19 +104,65 @@ fn needs(d: &Draft, ids: &[Id]) -> [usize; 5] {
     pips(ids.iter().map(|&id| d.deal.card(id)), [0; 5])
 }
 
+/// How much help a general pick order is to this seat, not how late in
+/// the draft it is. A player can still be choosing a second color or
+/// moving into a new one in a later pack.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuideUse {
+    FirstPick,
+    Open,
+    Settled,
+}
+
+pub fn guide_use(d: &Draft, pool: &[Id]) -> GuideUse {
+    if pool.is_empty() {
+        return GuideUse::FirstPick;
+    }
+    let demand = needs(d, pool);
+    let base = focus(demand);
+    if pool.len() < 4 || base.len() < 2 || base.iter().any(|&i| demand[i] < 2) {
+        return GuideUse::Open;
+    }
+    // Two of the last three picks asking for the same new color are
+    // evidence of a pivot. One speculative pick isn't.
+    let mut recent = [0; 5];
+    for &id in pool.iter().rev().take(3) {
+        for (i, n) in needs(d, &[id]).into_iter().enumerate() {
+            if n > 0 && !base.contains(&i) {
+                recent[i] += 1;
+            }
+        }
+    }
+    if recent.iter().any(|&n| n >= 2) { GuideUse::Open } else { GuideUse::Settled }
+}
+
+impl GuideUse {
+    /// Compare close calls without making the guide a pick list. The
+    /// whole gap from last to first is worth at most three points, less
+    /// than an on-color bonus. An unranked card sits in the middle.
+    fn adjusted(self, d: &Draft, id: Id, score: i32) -> i64 {
+        let weight = match self {
+            Self::FirstPick => 3,
+            Self::Open => 2,
+            Self::Settled => return i64::from(score),
+        };
+        let span = d.guide.len().saturating_sub(1).max(1) as i64;
+        let bias = d.guide.iter().position(|k| k == &d.deal.copies[id]).map_or(0, |i| span - 2 * i as i64);
+        2 * span * i64::from(score) + weight * bias
+    }
+}
+
 /// Pick from a nonempty pack. A forced pick gets a strategy update, but
 /// its explanation never suggests that the seat preferred it to a rival.
 pub fn local_pick(d: &Draft, seat: usize, offered: &[Id]) -> (Id, String, String) {
     let mut pool = d.pool(seat);
     let base = focus(needs(d, &pool));
     let mut curve = Curve::of(d, &pool);
+    let guide = if d.guide.is_empty() { GuideUse::Settled } else { guide_use(d, &pool) };
     let pick = offered
         .iter()
         .map(|&id| Candidate::new(d, id, seat, &base))
-        .max_by_key(|option| {
-            let guide = d.guide.iter().position(|key| key == &d.deal.copies[option.id]).unwrap_or(usize::MAX);
-            (option.rank(&curve), Reverse(guide))
-        })
+        .max_by_key(|option| guide.adjusted(d, option.id, option.rank(&curve)))
         .expect("a draft turn has a nonempty pack");
     let card = d.deal.card(pick.id);
     let fit = if pick.off_color {

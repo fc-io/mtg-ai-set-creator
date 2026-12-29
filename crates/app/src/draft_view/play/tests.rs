@@ -384,6 +384,10 @@ fn the_pick_order_shows_first_picks_ranks_by_people_and_never_offers_non_llm_bot
     let both = Row { llm: 6, tiebreak: 0.6, ..row.clone() };
     assert!(rank_figures(&both, Filter::Both).starts_with("75%"));
     assert!(rank_figures(&both, Filter::Both).ends_with("LLM 60%"));
+    let mixed = Row { unfinished_human: Some(0.7), unfinished_llm: Some(0.2), ..both.clone() };
+    assert!(
+        rank_figures(&mixed, Filter::Both).ends_with("Unfinished human 70%   ·   LLM 60%   ·   Unfinished LLM 20%")
+    );
     let llm_only = Row { human: 0, llm: 6, score: NEUTRAL, ..row };
     let text = rank_figures(&llm_only, Filter::Both);
     assert!(text.starts_with("—   ·") && text.ends_with("not yet offered to a person · LLM order"), "{text}");

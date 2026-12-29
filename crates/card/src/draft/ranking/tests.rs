@@ -117,16 +117,63 @@ fn scores_a_rounding_error_apart_are_level_and_the_tie_break_decides() {
     assert_eq!(rows[0].name, "B");
 }
 
+fn unfinished(id: &str, choices: &[(&str, Source)]) -> Draft {
+    let mut d = log(id, choices);
+    assert_eq!(d.picks.pop().unwrap().offered.len(), 1);
+    assert!(!d.complete());
+    d
+}
+
 #[test]
-fn only_blind_completed_logs_once_per_id() {
+fn each_tier_only_orders_cards_left_level_by_every_higher_tier() {
+    use Source::Human;
+    let bot = || Source::Llm("v1".into());
+    // At each level a new pair is decided, opposing all earlier choices.
+    // The final pair is decided only by an unfinished LLM draft.
+    let history = [
+        log("finished", &[("BA", Human), ("AB", bot()), ("CD", bot()), ("FE", bot())]),
+        unfinished("open", &[("AB", Human), ("DC", Human), ("EF", bot()), ("HG", bot())]),
+    ];
+    let rows = rank(&history, Filter::Both);
+    let stems = rows.iter().map(|r| r.stem.as_str()).collect::<Vec<_>>();
+    assert_eq!(stems, ["B", "D", "F", "H", "G", "E", "C", "A"]);
+    assert_eq!(rows[1].unfinished_human, Some(1.0));
+    assert_eq!(rows[1].tiebreak, 0.0);
+    assert_eq!(rows[2].unfinished_llm, Some(0.0));
+    assert_eq!(rows[3].unfinished_llm, Some(1.0));
+    assert_eq!(rows[3].score, NEUTRAL);
+    assert_eq!(rows[3].offered, 1);
+    assert_eq!(rank_for_model(&history, Filter::Both, Some("v2")).len(), 4);
+    assert_eq!(rank(&history, Filter::Human).len(), 4);
+    assert_eq!(rank(&history, Filter::Llm).len(), 8);
+}
+
+#[test]
+fn finishing_a_guided_draft_moves_its_picks_instead_of_adding_votes() {
+    let mut d = unfinished("d", &[("AB", Source::Human), ("BA", Source::Llm("v1".into()))]);
+    d.guide = vec!["B".into()];
+    let first = &rank(std::slice::from_ref(&d), Filter::Both)[0];
+    assert_eq!((&*first.stem, first.score, first.offered), ("A", NEUTRAL, 2));
+    assert_eq!((first.unfinished_human, first.unfinished_llm), (Some(1.0), Some(0.0)));
+    d.picks.push(Pick { chosen: 3, offered: vec![3], ..Pick::default() });
+    assert!(d.complete());
+    let first = &rank(&[d], Filter::Both)[0];
+    assert_eq!((first.score, first.tiebreak, first.offered), (1.0, 0.0, 2));
+    assert_eq!((first.unfinished_human, first.unfinished_llm), (None, None));
+}
+
+#[test]
+fn count_each_active_log_once_but_keep_arena_sampling_separate() {
     let d = log("a", &[("AB", Source::Human)]);
-    let mut partial = d.clone();
-    partial.id = "partial".into();
-    partial.picks.pop();
+    let partial = unfinished("partial", &[("BA", Source::Human)]);
+    let closed = Draft { id: "closed".into(), closed: true, ..partial.clone() };
     let excluded = Draft { id: "excluded".into(), excluded: true, ..d.clone() };
     let guided = Draft { id: "guided".into(), guide: vec!["A".into()], ..d.clone() };
-    let rows = rank(&[partial, excluded, guided, d.clone(), d], Filter::Both);
-    assert_eq!(rows[0].offered, 1);
+    let history = [partial, closed, excluded, guided, d.clone(), d];
+    let rows = rank(&history, Filter::Both);
+    assert_eq!((rows[0].offered, rows[0].picked, rows[0].passed), (3, 2, 1));
+    assert_eq!((rows[0].score, rows[0].unfinished_human), (1.0, Some(0.0)));
+    assert_eq!(arena_scores(&history, Filter::Both)[0].samples, 1);
 }
 
 #[test]

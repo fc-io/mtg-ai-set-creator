@@ -21,13 +21,13 @@ pub(super) fn shown_filter(filter: Filter) -> Filter {
     if filter == Filter::Local { Filter::Human } else { filter }
 }
 /// A card's score in `filter`'s order: in the combined order, a dash for
-/// a card no person was offered (it sits by the LLMs' order).
+/// a card no person was offered in a completed draft.
 pub(super) fn rank_score(r: &ranking::Row, filter: Filter, decimals: usize) -> String {
     if filter == Filter::Both && r.human == 0 { "—".into() } else { format!("{:.decimals$}%", r.score * 100.) }
 }
 /// A card's figures in the pick order: score, picks and offers, average
 /// pick, first picks (a dash for none), main-deck share and revision; in
-/// the combined order, the LLMs' tiebreak or that no person has rated it.
+/// the combined order, any tie-breaks in priority order.
 pub(super) fn rank_figures(r: &ranking::Row, filter: Filter) -> String {
     let avg = if r.picked > 0 { format!("{:.1}", r.average) } else { "—".to_string() };
     let first = if r.first > 0 { r.first.to_string() } else { "—".to_string() };
@@ -40,10 +40,19 @@ pub(super) fn rank_figures(r: &ranking::Row, filter: Filter) -> String {
         r.built,
         &r.revision[..r.revision.len().min(6)]
     );
-    if filter == Filter::Both && r.human == 0 {
-        text.push_str("   ·   not yet offered to a person · LLM order");
-    } else if filter == Filter::Both && r.llm > 0 {
-        text.push_str(&format!("   ·   LLM {:.0}%", r.tiebreak * 100.));
+    if filter == Filter::Both {
+        if let Some(score) = r.unfinished_human {
+            text.push_str(&format!("   ·   Unfinished human {:.0}%", score * 100.));
+        }
+        if r.llm > 0 {
+            text.push_str(&format!("   ·   LLM {:.0}%", r.tiebreak * 100.));
+        }
+        if let Some(score) = r.unfinished_llm {
+            text.push_str(&format!("   ·   Unfinished LLM {:.0}%", score * 100.));
+        }
+        if r.human == 0 && r.unfinished_human.is_none() {
+            text.push_str("   ·   not yet offered to a person · LLM order");
+        }
     }
     text
 }
@@ -234,7 +243,9 @@ impl DraftView {
         page.child(self.grid(d, &p.offered, Some(p.chosen), window, cx))
     }
     pub(super) fn guide(&self, deal: &Deal) -> Vec<String> {
-        ranking::rank(&self.history, shown_filter(self.filter))
+        // The breakdown selected on Pick order or Set analytics is not
+        // a draft setting. Every new guide uses the same four tiers.
+        ranking::rank(&self.history, Filter::Both)
             .into_iter()
             .filter(|r| deal.cards.get(&r.stem).is_some_and(|c| ranking::revision(c, &deal.keywords) == r.revision))
             .map(|r| r.stem)
@@ -256,14 +267,12 @@ impl DraftView {
         })));
         let mut rows = ranking::rank(&self.history, filter);
         if rows.is_empty() && !analytics {
-            return page.child(note(
-                "No recorded comparisons for this group yet. Complete a blind draft to populate the ranking.",
-                cx,
-            ));
+            return page
+                .child(note("No picks to compare for this group yet. Picks count as soon as they’re saved.", cx));
         }
         if analytics {
             let mut colors = std::collections::BTreeMap::<String, usize>::new();
-            for d in self.history.iter().filter(|d| d.complete() && !d.excluded && d.guide.is_empty()) {
+            for d in self.history.iter().filter(|d| d.complete() && !d.excluded) {
                 for b in (0..d.seats()).filter_map(|s| d.latest(s)) {
                     if !matches!(
                         (&b.source, filter),
@@ -300,18 +309,21 @@ impl DraftView {
                         v.notice = "Ranking copied.".into();
                         Ok(())
                     }))
-                    .child(note("Use these rankings in New event.", cx)),
+                    .child(note("New Booster drafts use the combined order by default.", cx)),
             );
             page = page.child(note(
                 if filter == Filter::Both {
-                    "People’s picks rank the cards; LLM picks only break ties. Early picks count more."
+                    "Completed human drafts come first. Ties go to unfinished human drafts, then completed LLM drafts, then unfinished LLM drafts."
                 } else {
-                    "Early picks count more: the first pick of a draft in full, later picks less."
+                    "This view combines finished and unfinished picks for one group. Early picks count more."
                 },
                 cx,
             ));
         }
-        page=page.child(note("* Small sample. Forced picks, assisted drafts and excluded drafts don’t affect ranking. Revisions are scored separately.",cx));
+        page = page.child(note(
+            "* Small sample. Forced picks and closed or excluded drafts don’t count. Revisions are scored separately.",
+            cx,
+        ));
         let names = crate::card_names::locale(&self.set);
         for (i, r) in rows.into_iter().enumerate() {
             let figures = rank_figures(&r, filter);

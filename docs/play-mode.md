@@ -107,8 +107,9 @@ without this evidence still replay their original offers.
 Each distinct eligible card starts equally likely, regardless of print
 frequency. Arena uses two kinds of history for the same gameplay revision:
 
-- **Booster and Arena:** the same choices and passes that determine the
-  [pick order](#pick-history-and-pick-order).
+- **Booster and Arena:** choices and passes from completed events without
+  a guide. Unlike the [pick order](#pick-history-and-pick-order), Arena
+  weights don't use unfinished or guided events.
 - **Sealed:** the latest saved build for each seat. Arena compares the
   fraction of a card's copies in the main deck with the fraction of the
   whole pool that made the deck. For example, playing one of two copies
@@ -411,16 +412,34 @@ builds.
 
 ## Pick history and pick order
 
-**Pick order** ranks cards by what people picked, or by what LLMs picked.
-The combined order is people's: LLM picks never move a card past one
-people ranked differently, they only break ties. Because early picks
-count more, two cards are level mostly when people always took them,
-never took them, or have not been offered them yet. Those the LLMs
-order: cards no person has been offered sit in the middle, level with a
-card picked as often as passed, in the LLMs' order among themselves. Non-LLM bots pick by fixed
-rules, so their picks say nothing about the cards: they are never ranked
-and never counted as LLM picks, even when they finish an LLM draft. Historical human picks are
-from seat one across the set's drafts, not restricted to the current user.
+New Booster drafts default to **Human guide · LLM breaks ties**. The
+guide is a nudge, strongest on pack 1, pick 1 and useful again when
+choosing a second color or switching colors. Look for an accented rank
+under a card while your colors are open. Once they're settled, ranks
+stay visible but deck fit matters more. Nothing is selected for you.
+Bots see ranks only for their own pack. Choose **Blind draft** to turn
+off ranks for everyone. Each draft keeps the guide it started with.
+
+**Pick order** compares cards in this order, moving to the next score
+only on a tie:
+
+1. Human picks in completed drafts.
+2. Human picks in unfinished drafts.
+3. LLM picks in completed drafts.
+4. LLM picks in unfinished drafts.
+
+For example, if people always picked two cards in completed drafts, a
+preference in an unfinished human draft beats any number of LLM picks.
+With no offers in a group a card is neutral in that group, level with
+as many wins as losses. A dash means no completed human score.
+
+Picks from both guided and blind drafts count as soon as they're saved.
+Once the last pick is made, that draft's picks move into the completed
+scores; they aren't counted twice. **Close** or **Exclude from rankings**
+on Home leaves a draft out. Human picks come from everyone drafting the
+set. Non-LLM bots never count, even when they finish an LLM draft.
+The **Human** and **LLMs** views pool each group's finished and unfinished
+picks for comparison. Viewing or copying either doesn't change the guide.
 
 Taking A over B and C gives A one win and B and C half a loss each. It
 says nothing about B versus C. Rank by wins divided by wins plus losses.
@@ -441,10 +460,7 @@ shows the leading colors of built decks and cards frequently cut. Main-deck
 counts use the latest saved build per seat, not every attempted build.
 Click a card to open its current file.
 
-Copy the order or choose a human, LLM or combined guide in **New event**.
-The draft keeps that order; bots see only ranks for the current pack.
-Guided drafts, unfinished drafts and drafts excluded on Home don't
-contribute to the next ranking. This is separate from the [old print list](pickorder.md).
+The pick order is separate from the [old print list](pickorder.md).
 
 ## Balance checks
 

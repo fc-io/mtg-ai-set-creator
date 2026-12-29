@@ -8,8 +8,8 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 pub enum Filter {
     Human,
     Llm,
-    /// People's picks, with the LLMs' only to break ties: cards people
-    /// leave level, or were never offered, are ordered by the LLMs.
+    /// People before LLMs. Within each group, unfinished drafts only
+    /// break ties between cards left level by completed drafts.
     Both,
     /// Non-LLM bots alone, for diagnosing the bots: their picks follow
     /// fixed rules, so they never enter Both or any order shown as the set's.
@@ -43,8 +43,7 @@ pub fn pick_weight(held: usize) -> f64 {
     WEIGHT_FLOOR + (1.0 - WEIGHT_FLOOR) * 0.5f64.powf(held as f64 / WEIGHT_HALF_LIFE)
 }
 
-/// Where a card no person was offered sits in the combined order: level
-/// with a card picked as often as passed.
+/// Within any tier, no evidence is level with as many wins as losses.
 pub const NEUTRAL: f64 = 0.5;
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -56,13 +55,15 @@ pub struct Row {
     pub name: String,
     pub revision: String,
     /// Wins over wins plus losses, each pick weighted by [`pick_weight`].
-    /// In the combined order ([`Filter::Both`]) people's picks alone, and
-    /// [`NEUTRAL`] for a card no person was offered (`human` is zero).
+    /// In the combined order, people's picks in completed drafts alone.
+    /// A single-source view instead reports all that group's picks.
     pub score: f64,
-    /// Orders cards whose `score` is equal: the LLMs' own score in the
-    /// combined order, [`NEUTRAL`] where they have none and in every
-    /// other order.
+    /// The LLMs' completed score in the combined order, else [`NEUTRAL`].
     pub tiebreak: f64,
+    /// Only in the combined order: separate tie-breaks, never blended
+    /// into either completed score. None means the card wasn't offered.
+    pub unfinished_human: Option<f64>,
+    pub unfinished_llm: Option<f64>,
     /// Counts of decisions with a real choice, not physical copies. Raw
     /// counts: an early pick counts once here too.
     pub offered: usize,
@@ -76,11 +77,12 @@ pub struct Row {
     /// build. These count forced copies too, but never added basics.
     pub played: usize,
     pub built: usize,
-    /// Number of offers behind each group's score.
+    /// Number of offers behind each group's score (only completed drafts
+    /// in the combined order). `offered` always counts all four tiers.
     pub human: usize,
     pub llm: usize,
     pub local: usize,
-    /// At least one contributing group saw the card fewer than five times.
+    /// Fewer than five offers behind the primary score.
     pub provisional: bool,
 }
 
@@ -112,48 +114,46 @@ struct Votes {
     losses: f64,
 }
 
+impl Votes {
+    fn score(&self) -> Option<f64> {
+        (self.samples > 0).then(|| self.wins / (self.wins + self.losses))
+    }
+}
+
 #[derive(Default)]
 struct Tally {
     row: Row,
     evidence: ArenaCounts,
-    votes: [Votes; 3], // Human, LLM, local
-}
-
-/// What ranks a card, and how many offers stand behind its score.
-struct Standing {
-    score: f64,
-    samples: usize,
-    tiebreak: f64,
+    votes: [Votes; 3],      // Human, LLM, local
+    unfinished: [Votes; 2], // Human, LLM in the combined order only
 }
 
 impl Tally {
-    /// One group alone is ranked by its own score. With people and LLMs
-    /// together only people's picks score a card: the LLMs' only order
-    /// cards people leave level, and a card no person was offered is
-    /// [`NEUTRAL`], with no offers behind it.
-    fn standing(&self, combined: bool) -> Option<Standing> {
-        let own = |v: &Votes| v.wins / (v.wins + v.losses);
-        if !combined {
-            let v = self.votes.iter().find(|v| v.samples > 0)?;
-            return Some(Standing { score: own(v), samples: v.samples, tiebreak: NEUTRAL });
-        }
-        let [people, llm, _] = &self.votes;
-        let tiebreak = if llm.samples > 0 { own(llm) } else { NEUTRAL };
-        match (people.samples, llm.samples) {
-            (0, 0) => None,
-            (0, _) => Some(Standing { score: NEUTRAL, samples: 0, tiebreak }),
-            _ => Some(Standing { score: own(people), samples: people.samples, tiebreak }),
-        }
+    fn bucket(&mut self, group: usize, separate: bool) -> &mut Votes {
+        if separate { &mut self.unfinished[group] } else { &mut self.votes[group] }
+    }
+
+    fn single_group(&self) -> Option<&Votes> {
+        self.votes.iter().find(|v| v.samples > 0)
     }
 
     fn finish(self, combined: bool) -> Option<Row> {
-        let Standing { score, samples, tiebreak } = self.standing(combined)?;
+        if self.evidence.offered == 0 {
+            return None;
+        }
+        let primary = if combined { &self.votes[0] } else { self.single_group()? };
+        let score = primary.score().unwrap_or(NEUTRAL);
+        let provisional = primary.samples < 5;
         let mut row = self.row;
+        if combined {
+            row.unfinished_human = self.unfinished[0].score();
+            row.unfinished_llm = self.unfinished[1].score();
+        }
+        row.tiebreak = if combined { self.votes[1].score().unwrap_or(NEUTRAL) } else { NEUTRAL };
         [row.human, row.llm, row.local] = self.votes.map(|v| v.samples);
         row.score = score;
-        row.tiebreak = tiebreak;
-        row.provisional = samples < 5;
-        row.offered = row.human + row.llm + row.local;
+        row.provisional = provisional;
+        row.offered = self.evidence.offered;
         row.passed = row.offered - row.picked;
         if row.picked > 0 {
             row.average /= row.picked as f64;
@@ -186,11 +186,13 @@ fn level(score: f64) -> i64 {
     (score / LEVEL).round() as i64
 }
 
-/// Best first: by score, then by the tie-break, then by name.
+/// Compare each tier independently: no number of lower-priority picks
+/// can overturn a difference higher up. Break a four-way tie by name.
 fn order(a: &Row, b: &Row) -> std::cmp::Ordering {
-    (level(b.score).cmp(&level(a.score)))
-        .then_with(|| level(b.tiebreak).cmp(&level(a.tiebreak)))
-        .then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
+    let scores = |r: &Row| {
+        [r.score, r.unfinished_human.unwrap_or(NEUTRAL), r.tiebreak, r.unfinished_llm.unwrap_or(NEUTRAL)].map(level)
+    };
+    scores(b).cmp(&scores(a)).then_with(|| (&a.name, &a.stem, &a.revision).cmp(&(&b.name, &b.stem, &b.revision)))
 }
 
 /// Only Arena sampling mixes Sealed builds into each group's pick evidence.
@@ -201,24 +203,28 @@ pub(super) fn arena_scores(drafts: &[Draft], filter: Filter) -> Vec<ArenaScore> 
     tallies(drafts, filter, None, true)
         .into_iter()
         .filter_map(|t| {
-            let Standing { score, samples, .. } = t.standing(false)?;
+            let votes = t.single_group()?;
+            let (score, samples) = (votes.score()?, votes.samples);
             let counts = ArenaCounts { picked: t.row.picked, played: t.row.played, built: t.row.built, ..t.evidence };
             Some(ArenaScore { stem: t.row.stem, revision: t.row.revision, score, samples, counts })
         })
         .collect()
 }
 
-fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, include_sealed: bool) -> Vec<Tally> {
+fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, arena: bool) -> Vec<Tally> {
     let mut seen = HashSet::new();
     let mut index = BTreeMap::new();
     let mut tallies = Vec::<Tally>::new();
     for (draft_index, d) in drafts.iter().enumerate() {
-        if !include_sealed && d.deal.format == Format::Sealed {
+        // Arena's sampling weights are not a pick order: they still use
+        // completed, unaided events and can include Sealed builds.
+        if arena && (!d.complete() || !d.guide.is_empty()) || !arena && d.deal.format == Format::Sealed {
             continue;
         }
-        if !d.complete() || d.excluded || !d.guide.is_empty() || !seen.insert(&d.id) {
+        if d.closed || d.excluded || !seen.insert(&d.id) {
             continue;
         }
+        let separate = filter == Filter::Both && !d.complete();
         // Resolve physical IDs to the same tally for every copy of a
         // revision. Compute revisions once per card, not once per offer.
         let mut cards = BTreeMap::new();
@@ -268,16 +274,18 @@ fn tallies(drafts: &[Draft], filter: Filter, model: Option<&str>, include_sealed
             winner.row.first += usize::from(held == 0);
             winner.evidence.offered += 1;
             winner.row.average += p.number as f64 + 1.0;
-            winner.votes[group].samples += 1;
-            winner.votes[group].wins += vote;
+            let votes = winner.bucket(group, separate);
+            votes.samples += 1;
+            votes.wins += vote;
             let weight = vote / others.len() as f64;
             for i in others {
                 if tallies[i].evidence.offered == 0 {
                     tallies[i].row.draft_index = draft_index;
                 }
                 tallies[i].evidence.offered += 1;
-                tallies[i].votes[group].samples += 1;
-                tallies[i].votes[group].losses += weight;
+                let votes = tallies[i].bucket(group, separate);
+                votes.samples += 1;
+                votes.losses += weight;
             }
         }
     }

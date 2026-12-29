@@ -130,6 +130,8 @@ fn new_event_lists_only_the_formats_and_each_opens_its_own_setup(cx: &mut TestAp
         assert!(shown(cx, ("limited-set", 0usize)) && shown(cx, "start"));
         // Opponents only where there are some: the Booster draft's bots.
         assert_eq!(shown(cx, "non-llm-bots"), format == Format::Booster, "{format:?}");
+        assert_eq!(shown(cx, "guide"), format == Format::Booster);
+        assert_eq!(shown(cx, "blind"), format == Format::Booster);
         // A pack size for a pile, but Arena's offers are always three.
         assert_eq!(shown(cx, ("size", 12usize)), format != Format::Arena, "{format:?}");
         assert_eq!(shown(cx, ("sampling", 0usize)), format == Format::Arena, "{format:?}");
@@ -141,6 +143,49 @@ fn new_event_lists_only_the_formats_and_each_opens_its_own_setup(cx: &mut TestAp
         };
         assert_eq!(title.as_deref(), Some(want));
     }
+}
+
+#[gpui_kit::test]
+fn booster_defaults_to_combined_even_after_blind_and_a_different_review_filter(cx: &mut TestAppContext) {
+    let (window, mut cx, _dirs) = play_mode(cx);
+    let cx = &mut cx;
+    click(cx, "mode-limited");
+    click(cx, ("format", 0usize));
+    assert!(read(window, cx, |v| v.guided && v.filter == Filter::Both));
+    assert!(read(window, cx, |v| v.new_draft().unwrap().guide.is_empty()));
+    click(cx, "blind");
+    click(cx, "start");
+    let stem = window
+        .update(cx, |v, _, cx| {
+            let d = v.current.as_ref().unwrap();
+            let id = d.turn(0).unwrap().offered[0];
+            let stem = d.deal.copies[id].clone();
+            v.choose(id, true, cx).unwrap();
+            stem
+        })
+        .unwrap();
+    click(cx, ("tab", 0usize));
+    window
+        .update(cx, |v, _, _| {
+            assert!(!v.history[0].complete());
+            v.filter = Filter::Llm;
+        })
+        .unwrap();
+    click(cx, ("tab", 1usize));
+    click(cx, ("format", 0usize));
+    // Reuse the same cards to check the guide independent of collation.
+    window
+        .update(cx, |v, _, _| {
+            v.preview = Some(v.history[0].deal.clone());
+            assert!(v.guided);
+            assert_eq!(v.new_draft().unwrap().guide[0], stem);
+        })
+        .unwrap();
+    click(cx, "blind");
+    assert!(read(window, cx, |v| v.new_draft().unwrap().guide.is_empty()));
+    click(cx, "guide");
+    click(cx, "start");
+    assert_eq!(read(window, cx, |v| v.current.as_ref().unwrap().guide[0].clone()), stem);
 }
 
 /// What each setup page sets reaches the deal it starts.

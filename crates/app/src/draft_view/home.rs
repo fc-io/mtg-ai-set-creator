@@ -163,45 +163,47 @@ impl DraftView {
                 actions = actions.child(button(cx, ("close", i), "Close", false, move |v, cx| v.close_draft(&id, cx)));
             }
             if d.complete() {
-                let (same, exclude) = (d.id.clone(), d.id.clone());
-                actions = actions
-                    .child(button(
-                        cx,
-                        ("redraft", i),
-                        if d.deal.format == Format::Arena { "Same offers" } else { "Same packs" },
-                        false,
-                        move |v, _| {
-                            let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
-                            let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
-                            v.format = deal.format;
-                            v.navigate(Page::Setup);
-                            v.selected = None;
-                            // An old Sealed or Arena event of eight seats
-                            // replays with your seat's packs alone.
-                            v.preview = Some(deal.only_your_seat());
-                            v.error = None;
-                            Ok(())
-                        },
-                    ))
-                    .child(button(
-                        cx,
-                        ("exclude", i),
-                        match (d.deal.format, d.excluded) {
-                            (Format::Sealed, true) => "Include in analytics & Arena offers",
-                            (Format::Sealed, false) => "Exclude from analytics & Arena offers",
-                            (_, true) => "Include in rankings",
-                            (_, false) => "Exclude from rankings",
-                        },
-                        false,
-                        move |v, cx| {
-                            let mut record = store::read(&v.root, &exclude)?;
-                            record.excluded = !record.excluded;
-                            store::save(&v.root, &record)?;
-                            cx.emit(DraftEvent::Changed(format!("drafts/{}.json", record.id)));
-                            v.refresh();
-                            Ok(())
-                        },
-                    ));
+                let same = d.id.clone();
+                actions = actions.child(button(
+                    cx,
+                    ("redraft", i),
+                    if d.deal.format == Format::Arena { "Same offers" } else { "Same packs" },
+                    false,
+                    move |v, _| {
+                        let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
+                        let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
+                        v.format = deal.format;
+                        v.navigate(Page::Setup);
+                        v.selected = None;
+                        // An old Sealed or Arena event of eight seats
+                        // replays with your seat's packs alone.
+                        v.preview = Some(deal.only_your_seat());
+                        v.error = None;
+                        Ok(())
+                    },
+                ));
+            }
+            if d.complete() || !d.picks.is_empty() {
+                let exclude = d.id.clone();
+                actions = actions.child(button(
+                    cx,
+                    ("exclude", i),
+                    match (d.deal.format, d.excluded) {
+                        (Format::Sealed, true) => "Include in analytics & Arena offers",
+                        (Format::Sealed, false) => "Exclude from analytics & Arena offers",
+                        (_, true) => "Include in rankings",
+                        (_, false) => "Exclude from rankings",
+                    },
+                    false,
+                    move |v, cx| {
+                        let mut record = store::read(&v.root, &exclude)?;
+                        record.excluded = !record.excluded;
+                        store::save(&v.root, &record)?;
+                        cx.emit(DraftEvent::Changed(format!("drafts/{}.json", record.id)));
+                        v.refresh();
+                        Ok(())
+                    },
+                ));
             }
             let card = self.signature(d, i, drawn[i], window, cx);
             let details = stack()

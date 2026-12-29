@@ -255,35 +255,31 @@ impl DraftView {
                 cx,
             ));
         }
-        if self.format == Format::Booster && !self.history.is_empty() {
-            let mut guide = row().child(button(cx, "blind", "Blind draft", !self.guided, |v, _| {
-                v.guided = false;
-                Ok(())
-            }));
-            for (i, (f, label)) in [
-                (Filter::Human, "Human guide"),
-                (Filter::Llm, "LLM guide"),
-                (Filter::Both, "Human guide · LLM breaks ties"),
-            ]
-            .into_iter()
-            .enumerate()
+        if bots {
+            let mut guide = row().child(div().w(pt(96.)).child("Pick order"));
+            for (id, label, enabled) in
+                [("guide", "Human guide · LLM breaks ties", true), ("blind", "Blind draft", false)]
             {
-                guide = guide.child(button(cx, ("guide", i), label, self.guided && self.filter == f, move |v, _| {
-                    v.guided = true;
-                    v.filter = f;
-                    Ok(())
-                }));
+                guide = guide.child(
+                    button(cx, id, label, self.guided == enabled, move |v, _| {
+                        v.guided = enabled;
+                        Ok(())
+                    })
+                    .test_support(),
+                );
             }
             page = page.child(guide);
-            if self.guided {
-                page = page.child(note(
-                    format!(
-                        "{} matching cards ranked from completed drafts. Guided drafts don’t train the next ranking.",
-                        self.guide(&deal).len()
+            let hint = if !self.guided {
+                "You and the bots draft without ranks. Your picks still count toward future guides.".into()
+            } else {
+                match self.guide(&deal).len() {
+                    0 => "No matching picks yet. This draft will help rank cards for the next one.".into(),
+                    n => format!(
+                        "{n} cards ranked. Use the guide on your first pick or when choosing colors. Once settled, favor deck fit."
                     ),
-                    cx,
-                ));
-            }
+                }
+            };
+            page = page.child(note(hint, cx));
         }
         let start = self.start_label();
         page.child(note(

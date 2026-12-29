@@ -238,8 +238,8 @@ impl DraftView {
             preview: None,
             blocked: Default::default(),
             size: 15,
-            filter: Filter::Human,
-            guided: false,
+            filter: Filter::Both,
+            guided: true,
             local: true,
             bots: None,
             bot_effort: String::new(),
@@ -408,7 +408,7 @@ impl DraftView {
         }
         if page == Page::Setup {
             self.set_bots(bots::configured());
-            self.guided = false;
+            self.guided = true;
             self.selected = self.sources.first().cloned();
             self.preview = None;
             if self.limited().is_some() {

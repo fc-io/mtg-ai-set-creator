@@ -61,6 +61,7 @@ rules_text = "secret_back_translation"
     assert_eq!(view["offered"][0]["faces"][1]["power"], "4");
     assert_eq!(view["offered"][0]["faces"][0]["mana_cost"], "{W}");
     assert_eq!(view["guide"], json!([3, 2]));
+    assert_eq!(view["guide_context"], "first pick");
     assert_eq!(view["keywords"]["Forage"], "Make a Food.");
     assert_eq!(view["keywords"]["Pack"], "Pack {N}: make wolves.");
     assert!(!s.contains("secret_") && !s.contains("Card #0."));
@@ -77,8 +78,29 @@ rules_text = "secret_back_translation"
     assert_eq!(forced.to_string(), "A forced pick sends no request.");
     assert_eq!(view["pick"], 2);
     assert!(view.get("guide").is_none());
+    assert!(view.get("guide_context").is_none());
     assert!(!s.contains("Plan #0.") && !s.contains("Card #0.") && !s.contains("Card #3."));
     assert_ne!(view["style"], STYLES[1]);
+}
+
+#[test]
+fn guide_context_follows_only_this_seats_color_commitment() {
+    let mut d = table();
+    for (i, cost) in [(2, "{W}"), (1, "{U}"), (18, "{W}"), (21, "{U}")] {
+        d.deal.cards.get_mut(&d.deal.copies[i]).unwrap().mana_cost = Some(cost.into());
+    }
+    let context = |d: &mut Draft| {
+        let offered = d.turn(1).unwrap().offered;
+        d.guide = vec![d.deal.copies[offered[0]].clone()];
+        let view: Value = serde_json::from_str(&prompt(d, 1, Some(&offered)).unwrap()).unwrap();
+        view["guide_context"].clone()
+    };
+    step(&mut d);
+    step(&mut d);
+    assert_eq!(context(&mut d), "choosing or changing colors");
+    step(&mut d);
+    step(&mut d);
+    assert_eq!(context(&mut d), "colors look settled");
 }
 
 #[test]

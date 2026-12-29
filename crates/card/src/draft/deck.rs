@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt::Write;
 
 mod local;
-pub use local::{Cut, cuts, local_build, local_pick};
+pub use local::{Cut, GuideUse, cuts, guide_use, local_build, local_pick};
 
 #[cfg(test)]
 mod tests;

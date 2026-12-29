@@ -199,6 +199,19 @@ impl DraftView {
         let arena = d.deal.format == Format::Arena;
         let width = self.pack_width(window, cx, ids.len(), arena);
         let mut grid = row().gap_1().items_start().when(arena, |g| g.justify_center());
+        // Keep ranks available as a reference but only draw attention to
+        // a strong offer while choosing colors. Never preselect a card.
+        let nudge = if self.page == Page::Table && ids.len() > 1 && !d.guide.is_empty() {
+            let pool = if d.working.main.is_empty() { d.pool(0) } else { d.working.main.clone() };
+            let usage = deck::guide_use(d, &pool);
+            d.guide
+                .iter()
+                .take(d.guide.len().div_ceil(2))
+                .position(|stem| ids.iter().any(|&id| d.deal.copies[id] == *stem))
+                .map(|rank| (rank, usage))
+        } else {
+            None
+        };
         for (index, &id) in ids.iter().enumerate() {
             let card = self.shown(d, id);
             let selected = self.focus == Some(id) || highlight == Some(id);
@@ -247,7 +260,14 @@ impl DraftView {
             } else if d.watched.contains(&id) {
                 tile = tile.child(note("★ Watching", cx));
             } else if let Some(rank) = d.guide.iter().position(|k| *k == d.deal.copies[id]) {
-                tile = tile.child(note(format!("Guide #{}", rank + 1), cx));
+                let label = note(format!("Guide #{}", rank + 1), cx);
+                tile = tile.child(match nudge {
+                    Some((best, deck::GuideUse::FirstPick)) if best == rank => {
+                        label.text_color(c.text_accent).font_weight(FontWeight::SEMIBOLD)
+                    }
+                    Some((best, deck::GuideUse::Open)) if best == rank => label.text_color(c.text_accent),
+                    _ => label,
+                });
             }
             grid = grid.child(self.with_menu(tile, menu::Target::Card(id), cx));
         }

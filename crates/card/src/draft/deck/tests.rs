@@ -133,7 +133,7 @@ fn local_pick_uses_the_seats_curve_not_other_pools_or_designer_tags() {
 }
 
 #[test]
-fn preferences_can_change_a_pick_and_a_guide_only_breaks_ties() {
+fn preferences_can_outweigh_an_opening_guide_nudge() {
     let mut d = Draft::default();
     let bear = add(&mut d, spell("Bear", "{1}{G}"));
     let second = add(&mut d, spell("Second", "{1}{G}"));
@@ -144,6 +144,38 @@ fn preferences_can_change_a_pick_and_a_guide_only_breaks_ties() {
     d.guide = vec!["Bear".into()];
     assert_eq!(local_pick(&d, 1, &[bear, second, answer]).0, bear);
     assert_eq!(local_pick(&d, 4, &[bear, second, answer]).0, answer);
+}
+
+#[test]
+fn guide_can_tip_a_close_opener_then_fades_and_returns_on_a_pivot() {
+    let mut d = Draft::default();
+    let first = add(&mut d, spell("First", "{2}{W}"));
+    let mut other = spell("Other", "{2}{W}");
+    other.rarity = Some("uncommon".into());
+    let second = add(&mut d, other);
+    let offer = [first, second];
+    let pick = |d: &Draft| local_pick(d, 1, &offer).0;
+    assert_eq!(pick(&d), second, "blind: the uncommon has a two-point edge");
+    d.guide = vec!["First".into(), "Other".into()];
+    assert_eq!(guide_use(&d, &d.pool(1)), GuideUse::FirstPick);
+    assert_eq!(pick(&d), first, "pack one, pick one can overcome that small edge");
+    take(&mut d, 1, spell("White", "{W}"));
+    assert_eq!(guide_use(&d, &d.pool(1)), GuideUse::Open);
+    assert_eq!(pick(&d), second, "choosing a second color gets a smaller nudge");
+    for _ in 0..4 {
+        take(&mut d, 1, spell("White", "{W}"));
+        take(&mut d, 1, spell("Blue", "{U}"));
+    }
+    // Equal cards: even a perfect rank doesn't decide a settled seat's choice.
+    d.deal.cards.get_mut("Other").unwrap().rarity = None;
+    assert_eq!(guide_use(&d, &d.pool(1)), GuideUse::Settled);
+    assert_eq!(pick(&d), second);
+    take(&mut d, 1, spell("Red", "{R}"));
+    assert_eq!(guide_use(&d, &d.pool(1)), GuideUse::Settled);
+    take(&mut d, 1, spell("Red", "{R}"));
+    assert_eq!(guide_use(&d, &d.pool(1)), GuideUse::Open);
+    assert_eq!(pick(&d), first, "the guide helps again while pivoting");
+    assert_eq!(guide_use(&d, &d.pool(2)), GuideUse::FirstPick, "other seats are private");
 }
 
 #[test]
