@@ -25,6 +25,7 @@ pub mod photo;
 pub mod placeholder;
 pub(crate) mod process;
 pub mod prompt;
+pub mod role;
 pub mod timing;
 
 use std::sync::Arc;
@@ -48,9 +49,10 @@ pub struct ArtRequest {
     /// The style's reference images (`art styles/references/…`), for
     /// backends that take images ([`ArtBackend::takes_references`]).
     pub references: Vec<std::path::PathBuf>,
-    /// The photo of Generate with Reference: the person who is the main
-    /// character, for the same backends. In memory only ([`photo`]).
-    pub photo: Option<Arc<photo::Photo>>,
+    /// Generate with Reference's images, each with what it is for, for the
+    /// same backends (the app asks for one so far). In memory only
+    /// ([`photo`]).
+    pub images: Vec<role::RoleImage>,
 }
 
 impl ArtRequest {
@@ -153,7 +155,7 @@ pub trait ArtBackend: Send + Sync + 'static {
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>>;
 
     /// Whether it shows the model a style's reference images and Generate
-    /// with Reference's photo; the others draw from the prompt alone.
+    /// with Reference's image; the others draw from the prompt alone.
     fn takes_references(&self) -> bool {
         false
     }
@@ -301,7 +303,7 @@ mod tests {
             seed: "X".into(),
             frame: Frame::Red,
             references: Vec::new(),
-            photo: None,
+            images: Vec::new(),
         };
         assert_eq!(request.prompt(3), "a");
         let parts = request.by_prompt();

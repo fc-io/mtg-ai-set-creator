@@ -109,10 +109,12 @@ fn the_texts_are_the_ones_the_app_sends() {
     let doc = |id: &str| docs.iter().find(|doc| doc.id == id).unwrap();
     assert_eq!((doc("agent-system").fixed)(), crate::agent::guide::whole());
     let codex_art = (doc("codex-art").fixed)();
-    assert!(codex_art.contains(art::codex::INSTRUCTIONS) && codex_art.contains(art::codex::PHOTO_INSTRUCTIONS.trim()));
+    assert!(codex_art.contains(art::codex::INSTRUCTIONS) && codex_art.contains(art::codex::IMAGE_INSTRUCTIONS.trim()));
     let art_prompt = (doc("art-prompt").fixed)();
-    assert!(art_prompt.contains(art::prompt::PHOTO_NOTE));
-    assert!(art_prompt.contains(art::prompt::REFERENCES_AFTER_PHOTO_NOTE));
+    for role in art::role::Role::ALL {
+        assert!(art_prompt.contains(&role.note(1)), "{role:?}");
+    }
+    assert!(art_prompt.contains(art::prompt::REFERENCES_AFTER_IMAGES_NOTE));
     assert!((doc("art-prompt").fixed)().contains(&art::prompt::default_style()));
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");

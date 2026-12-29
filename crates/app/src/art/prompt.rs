@@ -17,6 +17,7 @@ use card::art_styles::{self, Resolved};
 use card::print_run::sheets::Rng;
 use card::{Card, SetMeta};
 
+use super::role::RoleImage;
 use super::{ArtRequest, framing};
 
 /// The default style's prompt (`classic-painterly`, built in), for sets
@@ -183,9 +184,21 @@ fn has_composition(resolved: &Resolved) -> bool {
 /// `art_prompt`) and the style has no composition notes; otherwise the
 /// same prompt for every image.
 pub fn prompts_in(card: &Card, resolved: &Resolved, n: usize, rng: &mut Rng) -> Vec<String> {
+    prompts_laid_out(card, resolved, n, rng, false)
+}
+
+/// [`prompts_in`], for a request with an image that says how the art is
+/// laid out when `by_image` ([`Role::sets_layout`]): then with no framing
+/// and without the style's composition notes, which would contradict it.
+fn prompts_laid_out(card: &Card, resolved: &Resolved, n: usize, rng: &mut Rng, by_image: bool) -> Vec<String> {
+    let mut resolved = resolved.clone();
+    if by_image && let Resolved::Style(entry) = &mut resolved {
+        entry.style.composition.clear();
+    }
+    let resolved = &resolved;
     let shape = if aspect(card) >= 1.1 { "Wide landscape" } else { "Tall vertical" };
     let (scene, parts) = (scene(card), style_parts(resolved));
-    if written(card).is_some() || has_composition(resolved) {
+    if by_image || written(card).is_some() || has_composition(resolved) {
         return vec![assemble(&scene, None, &parts, shape); n.max(1)];
     }
     framing::pick(card, &scene, &parts.style, n.max(1), rng)
@@ -241,6 +254,19 @@ pub fn request(card: &Card, set: &SetMeta, root: &Path, n: u32) -> ArtRequest {
 
 /// [`request`] in the style `one_off` (an id or text) when given.
 pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>, n: u32) -> ArtRequest {
+    request_with(card, set, root, one_off, n, Vec::new())
+}
+
+/// [`request_in`] with Generate with Reference's `images`.
+pub fn request_with(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    one_off: Option<&str>,
+    n: u32,
+    images: Vec<RoleImage>,
+) -> ArtRequest {
+    let by_image = images.iter().any(|image| image.role.sets_layout());
     let resolved = resolve(root, card, set, one_off);
     let references = match &resolved {
         Resolved::Style(entry) => entry.reference_paths(root),
@@ -249,13 +275,13 @@ pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
     let mut rng = Rng::new(name_seed(&card.name) ^ now.as_nanos() as u64);
     ArtRequest {
-        prompts: prompts_in(card, &resolved, n as usize, &mut rng),
+        prompts: prompts_laid_out(card, &resolved, n as usize, &mut rng, by_image),
         aspect: aspect(card),
         n,
         seed: card.name.clone(),
         frame: card.frame(),
         references,
-        photo: None,
+        images,
     }
 }
 
@@ -264,8 +290,8 @@ pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>
 pub const REFERENCES_NOTE: &str = "The attached image(s) are style references only: match their medium, \
      technique, palette and lighting, not their subject or composition.";
 
-/// The same for a photo (Generate with Reference), which is always the
-/// first image attached. It settles beforehand what [`ONLY_NAMED`] would
+/// The same for a person's photo ([`Role::Character`](super::role::Role)),
+/// always the first image attached. It settles beforehand what [`ONLY_NAMED`] would
 /// otherwise say of a person the scene doesn't name.
 pub const PHOTO_NOTE: &str = "The first attached image is a photo of a person: they are the main character of this \
      illustration. Keep their likeness, so that they are recognizable: face, hair, build, skin tone and apparent \
@@ -273,19 +299,19 @@ pub const PHOTO_NOTE: &str = "The first attached image is a photo of a person: t
      person alone as its main figure. Take nothing else from the photo: the scene decides their clothes, pose and \
      surroundings, and the art style how all of it, the face too, is drawn.";
 
-/// [`REFERENCES_NOTE`] for a style's images attached after a photo.
-pub const REFERENCES_AFTER_PHOTO_NOTE: &str = "The other attached image(s) are style references only: match their \
+/// [`REFERENCES_NOTE`] for a style's images attached after Generate with
+/// Reference's.
+pub const REFERENCES_AFTER_IMAGES_NOTE: &str = "The other attached image(s) are style references only: match their \
      medium, technique, palette and lighting, not their subject, people or composition.";
 
 /// What is said of the images attached to `request`, before its prompt;
 /// `None` without any.
 pub fn attachments_note(request: &ArtRequest) -> Option<String> {
-    match (&request.photo, request.references.is_empty()) {
-        (None, true) => None,
-        (None, false) => Some(REFERENCES_NOTE.into()),
-        (Some(_), true) => Some(PHOTO_NOTE.into()),
-        (Some(_), false) => Some(format!("{PHOTO_NOTE} {REFERENCES_AFTER_PHOTO_NOTE}")),
+    let mut notes: Vec<String> = request.images.iter().zip(1..).map(|(image, n)| image.note(n)).collect();
+    if !request.references.is_empty() {
+        notes.push(if notes.is_empty() { REFERENCES_NOTE } else { REFERENCES_AFTER_IMAGES_NOTE }.into());
     }
+    (!notes.is_empty()).then(|| notes.join(" "))
 }
 
 #[cfg(test)]

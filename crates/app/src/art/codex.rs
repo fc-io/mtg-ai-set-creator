@@ -63,12 +63,12 @@ pub const INSTRUCTIONS: &str = "You generate card art for a card-design app. Cal
      with the user's message as the image prompt, at the shape it asks for. Don't run commands, read or write files, \
      or use skills. Don't ask questions. When the image is done, answer with only: done";
 
-/// Added to [`INSTRUCTIONS`] for a request with a photo.
-pub const PHOTO_INSTRUCTIONS: &str = " Give the tool the attached images as its reference images, in their order.";
+/// Added to [`INSTRUCTIONS`] for Generate with Reference.
+pub const IMAGE_INSTRUCTIONS: &str = " Give the tool the attached images as its reference images, in their order.";
 
 /// A run's developer instructions.
 fn instructions(request: &ArtRequest) -> String {
-    format!("{INSTRUCTIONS}{}", if request.photo.is_some() { PHOTO_INSTRUCTIONS } else { "" })
+    format!("{INSTRUCTIONS}{}", if request.images.is_empty() { "" } else { IMAGE_INSTRUCTIONS })
 }
 
 /// Turned off for art runs, besides what the agent's runs turn off: Codex
@@ -278,17 +278,17 @@ async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyh
     let known = known_features(bin);
     let isolation = isolation_args(&configured_mcp_servers(), &known);
     let mut all = args(model, &dir.0, isolation, &known, &instructions(request));
-    // A photo is a file only while this run reads it, and comes first
-    // (`PHOTO_NOTE`).
-    let photo = request.photo.as_deref().map(PhotoFile::new).transpose()?;
-    let photo_path = photo.as_ref().map(|file| file.path().to_path_buf());
-    let images: Vec<PathBuf> = photo_path.into_iter().chain(request.references.iter().cloned()).collect();
+    // Generate with Reference's images are files only while this run reads
+    // them, and come first, in the order their notes number them.
+    let files = PhotoFile::all(&request.images)?;
+    let paths = files.iter().map(|file| file.path().to_path_buf());
+    let images: Vec<PathBuf> = paths.chain(request.references.iter().cloned()).collect();
     all.splice(1..1, image_args(&images));
     let mut command = crate::find_bin::command(bin);
     command.args(all).current_dir(&dir.0);
     let input = message(request);
     let ran = process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await;
-    drop(photo);
+    drop(files);
     let out = match ran {
         Ok(out) => out,
         Err(err) => {
@@ -396,6 +396,7 @@ impl ArtBackend for CodexArtBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::role::{Role, RoleImage};
 
     #[test]
     fn asks_for_the_shape_of_the_aspect() {
@@ -475,7 +476,7 @@ mod tests {
             seed: "Myr".into(),
             frame: card::Frame::Artifact,
             references,
-            photo: None,
+            images: Vec::new(),
         };
         assert!(message(&request).starts_with("Landscape 3:2 image. The attached image(s) are style references"));
     }
@@ -497,7 +498,7 @@ mod tests {
             seed: "Knight".into(),
             frame: card::Frame::White,
             references: vec![PathBuf::from("/set/style.jpg")],
-            photo: Some(Arc::new(photo)),
+            images: vec![RoleImage::new(Arc::new(photo), Role::Character, "")],
         };
         (crate::cli_process::tests::fake_cli(dir, "codex", &body), request)
     }
@@ -520,14 +521,14 @@ mod tests {
         let (bin, request) = photo_run(dir.path(), failed);
         let err = futures::executor::block_on(run_once(&bin, None, &request)).unwrap_err();
         assert!(err.to_string().contains("usage limit"), "{err}");
-        assert_eq!(std::fs::read(dir.path().join("seen")).unwrap(), request.photo.as_ref().unwrap().jpeg());
+        assert_eq!(std::fs::read(dir.path().join("seen")).unwrap(), request.images[0].image.jpeg());
         let file = photo_arg(dir.path());
         assert!(!file.exists() && !file.parent().unwrap().exists(), "deleted after the run");
         let input = std::fs::read_to_string(dir.path().join("input")).unwrap();
         assert!(input.contains(super::super::prompt::PHOTO_NOTE) && input.ends_with("A knight."), "{input}");
-        assert!(input.contains(super::super::prompt::REFERENCES_AFTER_PHOTO_NOTE));
+        assert!(input.contains(super::super::prompt::REFERENCES_AFTER_IMAGES_NOTE));
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
-        assert!(args.contains(PHOTO_INSTRUCTIONS.trim()));
+        assert!(args.contains(IMAGE_INSTRUCTIONS.trim()));
     }
 
     #[test]
@@ -536,7 +537,7 @@ mod tests {
         let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let dir = tempfile::tempdir().unwrap();
         let (bin, request) = photo_run(dir.path(), "echo > \"$(dirname \"$0\")/waiting\"; exec sleep 20");
-        let held = Arc::downgrade(request.photo.as_ref().unwrap());
+        let held = Arc::downgrade(&request.images[0].image);
         let gate = Arc::new(ArtGate::default());
         let mut answer = Box::pin(generate_one(bin, None, request, gate));
         assert!(futures::FutureExt::now_or_never(&mut answer).is_none(), "still running");

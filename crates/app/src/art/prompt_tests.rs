@@ -342,3 +342,37 @@ fn the_agent_is_told_the_style_each_face_is_drawn_in() {
     let inline = SetMeta { art_style: "Charcoal on gray paper".into(), ..Default::default() };
     assert!(style_context(&styles, &inline, &plain, None).contains("text, not a style id — Charcoal on gray paper"));
 }
+
+/// Generate with Reference: a composition or a sketch lays the art out, so
+/// neither a random framing nor the style's composition notes do; the
+/// other roles change nothing in the prompt itself.
+#[test]
+fn an_image_that_sets_the_layout_is_the_only_one_to() {
+    use crate::art::photo::{Photo, tests::png};
+    use crate::art::role::{Role, RoleImage};
+    let dir = tempfile::tempdir().unwrap();
+    let styles = card::folders::art_styles_dir(dir.path());
+    std::fs::create_dir_all(&styles).unwrap();
+    std::fs::write(styles.join("free.toml"), "name = \"Free\"\nprompt = \"ink\"\n").unwrap();
+    std::fs::write(styles.join("high.toml"), "name = \"High\"\nprompt = \"ink\"\ncomposition = \"from far above\"\n")
+        .unwrap();
+    let card = Card::from_toml("name = \"Knight\"\ntype_line = \"Creature\"\n").unwrap();
+    let set = SetMeta::default();
+    let photo = std::sync::Arc::new(Photo::decode(&png(62, 8, 8)).unwrap());
+    let ask = |style: &str, role: Option<Role>| {
+        let images = role.map(|role| RoleImage::new(photo.clone(), role, "")).into_iter().collect();
+        request_with(&card, &set, dir.path(), Some(style), 1, images)
+    };
+    for role in Role::ALL {
+        let (free, set) = (ask("free", Some(role)), ask("high", Some(role)));
+        assert_eq!(free.prompt(0).contains("Framing:"), !role.sets_layout(), "{role:?}: {}", free.prompt(0));
+        assert_eq!(set.prompt(0).contains("from far above"), !role.sets_layout(), "{role:?}: {}", set.prompt(0));
+        assert_eq!(attachments_note(&free).unwrap(), role.note(1));
+        if !role.sets_layout() {
+            assert_eq!(set.prompts, ask("high", None).prompts, "{role:?}");
+        }
+    }
+    assert_eq!(attachments_note(&ask("free", None)), None);
+    let styled = ArtRequest { references: vec!["/set/style.jpg".into()], ..ask("free", Some(Role::Setting)) };
+    assert_eq!(attachments_note(&styled).unwrap(), format!("{} {REFERENCES_AFTER_IMAGES_NOTE}", Role::Setting.note(1)));
+}

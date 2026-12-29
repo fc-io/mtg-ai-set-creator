@@ -91,31 +91,49 @@ the first. The art lints check every prompt
 
 ### Generate with Reference
 
-**Generate with Reference**, under Generate art, draws one new version with
-a real person as its main character. It asks for a photo (JPEG, PNG, WebP
-or an iPhone's HEIC), then says who the
-photo is sent to and has you tick "This is me, or I have the person's
-permission, and they're an adult." Both are asked every time: no answer
-and no photo is kept, and next time you pick it again.
+**Generate with Reference**, under Generate art, draws one new version
+that takes something from an image you pick (JPEG, PNG, WebP or an
+iPhone's HEIC). **Use it for** says what:
 
-The card's art prompt still decides the scene and its art style the look;
-the photo gives only the person's likeness (`art::prompt::PHOTO_NOTE`).
+| Use it for | The art gets |
+| --- | --- |
+| Main character | the person, with their likeness |
+| Creature or object | your pet, a sword, a vehicle: its shape, markings, colors |
+| Composition | the camera angle, framing and pose, not the subjects |
+| Setting | the place, without the people in it |
+| Colors & mood | the palette, light and atmosphere |
+| Sketch | a finished version of a drawing, with its layout and poses |
+
+**What to take from it** is optional: "only the sword", "the fog, not the
+houses" (up to 200 characters). The card's art prompt still decides the
+rest of the scene and its art style how it is painted; a composition or a
+sketch also replaces the [framing](#framing) and the style's composition
+notes. To copy a painting style, add the image to an
+[art style](art-styles.md) instead. The instructions are in
+`art/role.rs`, and on the AI Prompts page.
+
+The dialog always says who the image is sent to. For Main character you
+also tick "This is me, or I have the person's permission, and they're an
+adult." Everything is asked every time: no answer and no image is kept,
+and next time you pick it again. Use other people's art only as you have
+the right to.
+
 The finished art is saved in the set like any other, and nothing in its
-name or the set's history says a photo was used.
+name or the set's history says an image was used.
 
 It works with Codex and OpenAI. With fal.ai or mflux, which draw from the
 prompt alone, the row is grayed out and its tooltip says so.
 
-Where the photo goes (`art/photo.rs`, `workspace/photo_art.rs`):
+Where the image goes (`art/photo.rs`, `workspace/photo_art.rs`):
 
-- In memory it is turned upright, scaled down to at most 1536 px and
-  encoded again, which leaves out the camera's data (place, time,
+- In memory it is turned upright, put on white where it is see-through,
+  scaled down to at most 1536 px and encoded again, which leaves out the camera's data (place, time,
   device). The dialog holds it, then the request; it is dropped when the
   dialog closes, or the request ends, fails or is canceled.
 - The app never writes it to the set, the settings, a cache, a log or the
   agent's chat, and errors don't name its file.
 - `codex` and `curl` read images from files, so while one of them runs
-  the photo is also a file in a private temporary folder (`mtg-photo-…`),
+  the image is also a file in a private temporary folder (`mtg-photo-…`),
   deleted when the run ends, is canceled or the app quits. If the app
   crashes, the next launch deletes it.
 - What OpenAI keeps is up to its own terms and your settings there.

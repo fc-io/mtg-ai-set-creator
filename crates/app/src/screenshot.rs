@@ -54,7 +54,8 @@
 //!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
 //! - `photo:<file>` shows Generate with Reference's question for that photo
-//!   and the card open (no file dialog),
+//!   and the card open (no file dialog), `photo-role:<n>` picks the nth of
+//!   its roles (from 0),
 //! - `mse-import:<file.mse-set>` shows File ▸ Import ▸ Magic Set Editor
 //!   Set's choices for that file (no file dialog),
 //! - `mse-import-to:<dir>` imports the file shown into the set at `dir`
@@ -384,6 +385,10 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         })
                     })
                     .ok();
+                }
+                ("photo-role", _) => {
+                    let n = arg.parse().unwrap_or_default();
+                    cx.update(|cx| workspace.update(cx, |workspace, cx| workspace.screenshot_role(n, cx)));
                 }
                 ("photo", _) => {
                     let file = std::path::PathBuf::from(arg);

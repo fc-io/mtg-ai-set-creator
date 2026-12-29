@@ -15,6 +15,7 @@ use super::Workspace;
 use super::no_ai_tests::{click, show_sidebar, shown};
 use super::tests::{card, workspace};
 use crate::art::photo::{Photo, tests as photos};
+use crate::art::role::{Role, RoleImage};
 use crate::art::{ArtBackend, ArtRequest, Generated, GeneratedImage};
 use crate::card_tab::ArtBackendName;
 
@@ -27,6 +28,8 @@ const FILE: &str = "anna-on-holiday.png";
 struct Sent {
     photo: Weak<Photo>,
     jpeg: Vec<u8>,
+    /// What the model is told of it.
+    note: String,
     request: ArtRequest,
     answer: Option<oneshot::Sender<anyhow::Result<Generated>>>,
 }
@@ -50,11 +53,12 @@ impl ArtBackend for Recorder {
 
     fn generate(&self, request: ArtRequest) -> futures::future::BoxFuture<'static, anyhow::Result<Generated>> {
         let (answer, answered) = oneshot::channel();
-        let photo = request.photo.clone();
+        let photo = request.images.first().map(|image| image.image.clone());
         self.sent.lock().unwrap().push(Sent {
             photo: photo.as_ref().map(Arc::downgrade).unwrap_or_default(),
             jpeg: photo.map(|photo| photo.jpeg().to_vec()).unwrap_or_default(),
-            request: ArtRequest { photo: None, ..request.clone() },
+            note: request.images.first().map(|image| image.note(1)).unwrap_or_default(),
+            request: ArtRequest { images: Vec::new(), ..request.clone() },
             answer: Some(answer),
         });
         Box::pin(async move {
@@ -124,6 +128,27 @@ impl Stage<'_> {
 
     fn asking(&mut self) -> bool {
         self.workspace.read_with(self.cx, |this, _| this.photo_art.is_some())
+    }
+
+    /// Picks `role` in the menu, with the mouse.
+    fn choose(&mut self, role: Role) {
+        self.click("reference-role");
+        self.cx.run_until_parked();
+        self.cx.update(|window, cx| window.render_frame(cx));
+        let selector: &'static str = Box::leak(crate::photo_dialog::role_selector(role).into_boxed_str());
+        let at = self.cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't in the menu")).center();
+        self.cx.simulate_click(at, gpui_kit::Modifiers::default());
+        self.cx.run_until_parked();
+        self.cx.update(|window, cx| window.render_frame(cx));
+        assert_eq!(self.role(), role);
+    }
+
+    fn role(&mut self) -> Role {
+        self.workspace.read_with(self.cx, |this, cx| this.photo_art.as_ref().unwrap().dialog.read(cx).role())
+    }
+
+    fn there(&mut self, id: &'static str) -> bool {
+        self.cx.update(|window, _| window.try_find(id).is_some())
     }
 
     /// The photo the dialog holds.
@@ -310,14 +335,17 @@ fn a_backend_that_takes_no_images_has_it_disabled(cx: &mut TestAppContext) {
     assert!(!stage.cx.did_prompt_for_paths(), "a click does nothing");
     assert!(!stage.asking());
     let why = crate::photo_dialog::refusal("mflux schnell (local)");
-    assert!(why.contains("mflux schnell (local) can't use a photo") && why.contains("Codex or OpenAI"), "{why}");
+    assert!(
+        why.contains("mflux schnell (local) can't use a reference image") && why.contains("Codex or OpenAI"),
+        "{why}"
+    );
     // Generate art still works.
     click("generate-art-1", stage.cx);
     assert_eq!(stage.sent(), 1);
     // And no other way in sends one.
     let path = card(&stage.workspace, "alpha", stage.cx);
-    let photo = Arc::new(Photo::decode(&photos::png(51, 8, 8)).unwrap());
-    let options = super::art_jobs::ArtOptions { photo: Some(photo), ..Default::default() };
+    let photo = RoleImage::new(Arc::new(Photo::decode(&photos::png(51, 8, 8)).unwrap()), Role::Setting, "");
+    let options = super::art_jobs::ArtOptions { image: Some(photo), ..Default::default() };
     let err = stage
         .workspace
         .update_in(stage.cx, |this, window, cx| this.generate_face_art_with(&path, 0, 1, options, window, cx))
@@ -335,5 +363,103 @@ fn a_file_that_isnt_a_photo_says_so_without_naming_it(cx: &mut TestAppContext) {
     stage.cx.simulate_path_prompt_response(|_| Some(vec![file]));
     stage.cx.run_until_parked();
     assert!(!stage.asking());
-    assert_eq!(stage.notice(), "Pick a JPEG, PNG, WebP or HEIC photo");
+    assert_eq!(stage.notice(), "Pick a JPEG, PNG, WebP or HEIC image");
+}
+
+#[gpui_kit::test]
+fn each_role_is_sent_with_its_words_and_only_a_person_needs_the_tick(cx: &mut TestAppContext) {
+    let mut stage = stage("Codex (ChatGPT)", true, cx);
+    for (ix, role) in Role::ALL.into_iter().enumerate() {
+        stage.pick(70 + ix as u8);
+        assert_eq!(stage.role(), Role::Character, "every time from the start");
+        assert!(stage.there("photo-consent"));
+        if role != Role::Character {
+            stage.choose(role);
+        }
+        assert_eq!(stage.there("photo-consent"), role.needs_consent(), "{role:?}");
+        if role.needs_consent() {
+            stage.click("photo-generate");
+            assert_eq!(stage.sent(), ix, "not without the tick");
+            stage.click("photo-consent");
+        }
+        stage.click("photo-generate");
+        assert!(!stage.asking(), "{role:?}");
+        assert_eq!(stage.sent(), ix + 1);
+        assert_eq!(stage.sent.lock().unwrap()[ix].note, role.note(1), "{role:?}");
+        stage.answer(ix, Err(anyhow::anyhow!("refused")));
+        assert!(!stage.alive(ix));
+        // Its tile and message go, so the row stays where it is.
+        stage.workspace.update_in(stage.cx, |this, window, cx| {
+            let job = this.art_jobs[0].id;
+            this.drop_art_job(job, window, cx)
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn a_tick_is_only_for_the_role_it_was_given_for(cx: &mut TestAppContext) {
+    let mut stage = stage("Codex (ChatGPT)", true, cx);
+    stage.pick(81);
+    stage.click("photo-consent");
+    stage.choose(Role::Setting);
+    stage.choose(Role::Character);
+    stage.click("photo-generate");
+    stage.cx.simulate_keystrokes("enter");
+    assert!(stage.asking());
+    assert_eq!(stage.sent(), 0);
+    // Another provider is told of before anything goes, without a tick too.
+    stage.choose(Role::Sketch);
+    stage.draw_with("OpenAI test", true);
+    stage.click("photo-generate");
+    assert!(stage.asking());
+    assert_eq!(stage.sent(), 0);
+    stage.click("photo-generate");
+    assert_eq!(stage.sent(), 1);
+}
+
+/// The keys of an open menu are the menu's: they neither send nor close.
+#[gpui_kit::test]
+fn the_menus_keys_dont_send_or_close_the_dialog(cx: &mut TestAppContext) {
+    let mut stage = stage("Codex (ChatGPT)", true, cx);
+    stage.pick(82);
+    // A role that could be sent.
+    stage.choose(Role::Subject);
+    stage.click("reference-role");
+    stage.cx.simulate_keystrokes("down enter");
+    stage.cx.run_until_parked();
+    assert!(stage.asking());
+    assert_eq!(stage.sent(), 0, "Enter picked from the menu");
+    stage.cx.update(|window, cx| window.render_frame(cx));
+    stage.click("reference-role");
+    stage.cx.simulate_keystrokes("escape");
+    stage.cx.run_until_parked();
+    assert!(stage.asking(), "Escape closed the menu only");
+    stage.cx.simulate_keystrokes("escape");
+    stage.cx.run_until_parked();
+    assert!(!stage.asking());
+}
+
+/// What to take from the image goes to the model and nowhere else.
+#[gpui_kit::test]
+fn what_to_take_from_it_is_sent_and_kept_nowhere(cx: &mut TestAppContext) {
+    let mut stage = stage("Codex (ChatGPT)", true, cx);
+    stage.pick(83);
+    stage.choose(Role::Subject);
+    let input =
+        stage.workspace.read_with(stage.cx, |this, cx| this.photo_art.as_ref().unwrap().dialog.read(cx).take_input());
+    stage.cx.update(|window, cx| input.update(cx, |input, cx| input.focus(window, cx)));
+    stage.cx.simulate_input("only the zebrasword");
+    stage.cx.simulate_keystrokes("enter");
+    stage.cx.run_until_parked();
+    assert_eq!(stage.sent(), 1, "Enter in the field generates");
+    let note = stage.sent.lock().unwrap()[0].note.clone();
+    assert_eq!(note, format!("{} About image 1, the user says: \"only the zebrasword\".", Role::Subject.note(1)));
+    stage.answer(0, Ok(vec![GeneratedImage { bytes: photos::png(84, 90, 60) }].into()));
+    for (path, bytes) in files(stage.set.path()) {
+        assert!(!holds(&bytes, b"zebrasword"), "{} has it", path.display());
+    }
+    let history = stage.set.path().join(".mtg/history.git");
+    let log = std::process::Command::new("git").arg("--git-dir").arg(&history).args(["log", "-p"]).output().unwrap();
+    assert!(!holds(&log.stdout, b"zebrasword"));
+    assert!(!stage.notice().contains("zebrasword"));
 }

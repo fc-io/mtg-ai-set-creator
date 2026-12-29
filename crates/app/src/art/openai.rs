@@ -7,7 +7,7 @@
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
 //! A style with reference images goes to `POST /v1/images/edits` instead,
 //! the images attached as `image[]` with a note that they show the style;
-//! so does a photo (Generate with Reference), first and with its own note.
+//! so does Generate with Reference's image, first and with its role's note.
 //! Those requests are forms, not JSON, on purpose: OpenAI may keep a first
 //! edit sent to Sunburst as JSON for 30 days ("stored edits", on by
 //! default), and a person's photo shouldn't be.
@@ -62,7 +62,7 @@ fn body(model: &str, quality: &str, request: &ArtRequest) -> Value {
     })
 }
 
-/// The form fields of an edits request (with a photo or reference images).
+/// The form fields of an edits request (with images).
 fn form(model: &str, quality: &str, request: &ArtRequest) -> Vec<(&'static str, String)> {
     let note = super::prompt::attachments_note(request).map(|note| note + " ").unwrap_or_default();
     vec![
@@ -75,14 +75,13 @@ fn form(model: &str, quality: &str, request: &ArtRequest) -> Vec<(&'static str, 
     ]
 }
 
-/// Posts an edits request to `url`: the photo first (`PHOTO_NOTE`), a file
-/// only until `curl` is done with it, then the style's images.
+/// Posts an edits request to `url`: Generate with Reference's images first,
+/// files only until `curl` is done with them, then the style's images.
 async fn edit(url: &str, headers: &[String], form: &[(&str, String)], request: &ArtRequest) -> anyhow::Result<Vec<u8>> {
-    let photo = request.photo.as_deref().map(PhotoFile::new).transpose()?;
-    let photo = photo.as_ref().map(PhotoFile::path);
-    let paths = photo.into_iter().chain(request.references.iter().map(std::path::PathBuf::as_path));
-    let files: Vec<(&str, &std::path::Path)> = paths.map(|path| ("image[]", path)).collect();
-    process::post_form(url, headers, form, &files).await
+    let files = PhotoFile::all(&request.images)?;
+    let paths = files.iter().map(PhotoFile::path).chain(request.references.iter().map(std::path::PathBuf::as_path));
+    let parts: Vec<(&str, &std::path::Path)> = paths.map(|path| ("image[]", path)).collect();
+    process::post_form(url, headers, form, &parts).await
 }
 
 /// The images in a response, or its error message.
@@ -121,7 +120,7 @@ impl ArtBackend for OpenAiBackend {
             async move {
                 let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
                 let headers = [format!("Authorization: Bearer {key}")];
-                let response = if part.references.is_empty() && part.photo.is_none() {
+                let response = if part.references.is_empty() && part.images.is_empty() {
                     process::post_json(URL, &headers, &body).await
                 } else {
                     edit(EDITS_URL, &headers, &form, &part).await
@@ -137,6 +136,7 @@ impl ArtBackend for OpenAiBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::art::role::{Role, RoleImage};
 
     fn request() -> ArtRequest {
         ArtRequest {
@@ -146,7 +146,7 @@ mod tests {
             seed: "Dragon".into(),
             frame: card::Frame::Red,
             references: Vec::new(),
-            photo: None,
+            images: Vec::new(),
         }
     }
 
@@ -181,7 +181,10 @@ mod tests {
         use std::io::{Read as _, Write as _};
         let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
         let photo = super::super::photo::Photo::decode(&super::super::photo::tests::png(4, 24, 24)).unwrap();
-        let request = ArtRequest { photo: Some(std::sync::Arc::new(photo)), ..request() };
+        let request = ArtRequest {
+            images: vec![RoleImage::new(std::sync::Arc::new(photo), Role::Sketch, "the pose")],
+            ..request()
+        };
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1/images/edits", server.local_addr().unwrap());
         let serving = std::thread::spawn(move || {
@@ -207,9 +210,9 @@ mod tests {
         assert_eq!(futures::executor::block_on(edit(&url, &[], &fields, &request)).unwrap(), b"{}");
         let got = serving.join().unwrap();
         let has = |bytes: &[u8]| got.windows(bytes.len()).any(|window| window == bytes);
-        let jpeg = request.photo.as_ref().unwrap().jpeg();
+        let jpeg = request.images[0].image.jpeg();
         assert!(has(jpeg) && has(b"name=\"image[]\"; filename=\"photo.jpg\""));
-        assert!(has(crate::art::prompt::PHOTO_NOTE.as_bytes()));
+        assert!(has(Role::Sketch.note(1).as_bytes()) && has(b"the user says: \"the pose\"."));
         // Not kept by OpenAI's stored edits, which are JSON's.
         assert!(has(b"multipart/form-data") && !has(b"application/json"));
         // What the 2.6 models take; `input_fidelity` is for older ones.

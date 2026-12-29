@@ -10,7 +10,7 @@
 //! "Generate art" asks the art backend (named under it) for a new version,
 //! which shows as a pulsing tile until it is written; a click on it
 //! cancels it, and a failure shows its message in its place.
-//! "Generate with Reference" asks for a photo of the main character first;
+//! "Generate with Reference" asks for an image and what to use it for;
 //! it is grayed out for a backend that takes no images.
 //! Under them, the style menus (`art_style_menu.rs`).
 

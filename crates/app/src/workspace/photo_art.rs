@@ -1,6 +1,6 @@
-//! Generate with Reference (`docs/art.md`): picks one photo, asks
+//! Generate with Reference (`docs/art.md`): picks one image, asks
 //! ([`crate::photo_dialog`]) and sends it with one art request for the
-//! card. The photo ([`crate::art::photo`]) is never kept here: the dialog
+//! card. The image ([`crate::art::photo`]) is never kept here: the dialog
 //! holds it, then the request, and it goes with them.
 
 use std::path::{Path, PathBuf};
@@ -41,7 +41,7 @@ impl Workspace {
             files: true,
             directories: false,
             multiple: false,
-            prompt: Some("Use Photo".into()),
+            prompt: Some("Use Image".into()),
         });
         cx.spawn_in(window, async move |this, cx| {
             let Some(file) =
@@ -99,7 +99,7 @@ impl Workspace {
         let backend = self.art_backend.name().to_string();
         self.switcher = None;
         self.palette = None;
-        let dialog = cx.new(|cx| PhotoDialog::new(photo, file.into(), card.into(), backend, cx));
+        let dialog = cx.new(|cx| PhotoDialog::new(photo, file.into(), card.into(), backend, window, cx));
         let events = cx.subscribe_in(&dialog, window, |this, _, event: &PhotoEvent, window, cx| match event {
             PhotoEvent::Cancel => this.close_photo_dialog(window, cx),
             PhotoEvent::Generate => this.send_photo(window, cx),
@@ -116,12 +116,12 @@ impl Workspace {
         cx.notify();
     }
 
-    /// Generate: one image with the photo, if the box is ticked for the
+    /// Generate: one version with the image, if the dialog agrees for the
     /// backend that draws now.
     fn send_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = &self.photo_art else { return };
         let backend = self.art_backend.name().to_string();
-        let Some(photo) = asked.dialog.update(cx, |dialog, cx| dialog.agreed(&backend, cx)) else { return };
+        let Some(image) = asked.dialog.update(cx, |dialog, cx| dialog.agreed(&backend, cx)) else { return };
         let (card, face, prompt) = (asked.card.clone(), asked.face, asked.prompt);
         self.close_photo_dialog(window, cx);
         // Another set was opened meanwhile: the card isn't this one's.
@@ -129,14 +129,22 @@ impl Workspace {
             return;
         }
         let options =
-            ArtOptions { prompt, adopt: crate::art::batch::Adopt::Always, photo: Some(photo), ..Default::default() };
+            ArtOptions { prompt, adopt: crate::art::batch::Adopt::Always, image: Some(image), ..Default::default() };
         if let Err(err) = self.generate_face_art_with(&card, face, 1, options, window, cx) {
             self.notice = Some(format!("{err:#}").into());
         }
         cx.notify();
     }
 
-    /// The question for the photo `file` and the card open
+    /// Picks the `n`th role in the question ([`crate::screenshot`]).
+    #[cfg(feature = "screenshot")]
+    pub fn screenshot_role(&mut self, n: usize, cx: &mut Context<Self>) {
+        if let (Some(asked), Some(role)) = (&self.photo_art, crate::art::role::Role::ALL.get(n)) {
+            asked.dialog.update(cx, |dialog, cx| dialog.set_role(*role, cx));
+        }
+    }
+
+    /// The question for the image `file` and the card open
     /// ([`crate::screenshot`]).
     #[cfg(feature = "screenshot")]
     pub fn screenshot_photo(&mut self, file: PathBuf, window: &mut Window, cx: &mut Context<Self>) {

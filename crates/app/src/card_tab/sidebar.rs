@@ -80,8 +80,8 @@ pub enum CardCommand {
     AddArtVersion,
     /// Generates this many new versions of the card's art.
     GenerateArt,
-    /// One new version with the person in a photo as its main character;
-    /// asks for the photo.
+    /// One new version that takes something from an image; asks for the
+    /// image and what to use it for.
     GenerateWithReference,
     /// Sets the sidebar face's `art_style` (`None`: the set's default).
     SetArtStyle(Option<String>),

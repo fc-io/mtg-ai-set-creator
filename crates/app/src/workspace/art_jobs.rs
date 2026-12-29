@@ -28,9 +28,9 @@ pub struct ArtOptions {
     pub style: Option<String>,
     pub prompt: usize,
     pub adopt: crate::art::batch::Adopt,
-    /// Generate with Reference's photo, handed on to the request: the job
+    /// Generate with Reference's image, handed on to the request: the job
     /// keeps nothing of it.
-    pub photo: Option<std::sync::Arc<crate::art::photo::Photo>>,
+    pub image: Option<crate::art::role::RoleImage>,
 }
 
 /// How often a stalled run's wait moves.
@@ -113,7 +113,7 @@ impl Workspace {
         if let Some(link) = card::links::taking_through(path) {
             anyhow::bail!("{}", link.refusal());
         }
-        if options.photo.is_some() && !self.art_backend.takes_references() {
+        if options.image.is_some() && !self.art_backend.takes_references() {
             anyhow::bail!("{}", crate::photo_dialog::refusal(self.art_backend.name()));
         }
         let tab = self.card_tab_for(path, cx);
@@ -154,8 +154,8 @@ impl Workspace {
         let adopt = options.adopt.adopts_face(&root, &card);
 
         let set = self.project.read(cx).set.clone();
-        let mut request = crate::art::prompt::request_in(&card, &set, &root, options.style.as_deref(), n);
-        request.photo = options.photo;
+        let images = options.image.into_iter().collect();
+        let request = crate::art::prompt::request_with(&card, &set, &root, options.style.as_deref(), n, images);
         let generate = cx.background_spawn(self.art_backend.generate(request));
         self.next_art_job += 1;
         let id = self.next_art_job;

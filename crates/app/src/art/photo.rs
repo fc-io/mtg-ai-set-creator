@@ -1,5 +1,5 @@
-//! The photo of Generate with Reference (`docs/art.md`): the person in it
-//! becomes the main character of one image. It lives in memory only, from
+//! The image of Generate with Reference (`docs/art.md`), often a photo: one
+//! part of a new version of the art comes from it ([`super::role`]). It lives in memory only, from
 //! the file picker until its request has ended, was canceled or its dialog
 //! closed, whichever drops the last [`Arc`](std::sync::Arc) of it. Nothing
 //! writes it to the set, the settings, a cache or a log ([`Photo`]'s
@@ -46,11 +46,11 @@ impl Photo {
     /// The photo in the file at `path`. Errors don't name the file: they
     /// are shown in the status bar.
     pub fn read(path: &Path) -> anyhow::Result<Self> {
-        let size = std::fs::metadata(path).context("The photo can't be read")?.len();
+        let size = std::fs::metadata(path).context("The image can't be read")?.len();
         if size > MAX_BYTES {
-            bail!("The photo is larger than 50 MB");
+            bail!("The image is larger than 50 MB");
         }
-        Self::decode(&std::fs::read(path).context("The photo can't be read")?)
+        Self::decode(&std::fs::read(path).context("The image can't be read")?)
     }
 
     /// The photo in `bytes`, a JPEG, PNG, WebP or HEIC file.
@@ -59,7 +59,7 @@ impl Photo {
         if image.width().max(image.height()) > LONG_SIDE {
             image = image.resize(LONG_SIDE, LONG_SIDE, image::imageops::FilterType::CatmullRom);
         }
-        let image = image.to_rgb8();
+        let image = on_white(image);
         let mut jpeg = Vec::new();
         image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, JPEG_QUALITY).encode_image(&image)?;
         Ok(Self { jpeg, width: image.width(), height: image.height() })
@@ -71,15 +71,28 @@ impl Photo {
     }
 }
 
+/// `image` without transparency, on white: a see-through PNG of a sketch
+/// would come out black on black.
+fn on_white(image: DynamicImage) -> image::RgbImage {
+    if !image.color().has_alpha() {
+        return image.to_rgb8();
+    }
+    let image = image.to_rgba8();
+    image::RgbImage::from_fn(image.width(), image.height(), |x, y| {
+        let [r, g, b, alpha] = image.get_pixel(x, y).0.map(u32::from);
+        image::Rgb([r, g, b].map(|channel| ((channel * alpha + 255 * (255 - alpha)) / 255) as u8))
+    })
+}
+
 /// A JPEG, PNG or WebP, upright.
 fn decode_other(bytes: &[u8]) -> anyhow::Result<DynamicImage> {
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
     if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
-        bail!("Pick a JPEG, PNG, WebP or HEIC photo");
+        bail!("Pick a JPEG, PNG, WebP or HEIC image");
     }
-    let mut decoder = reader.into_decoder().context("The photo can't be read")?;
-    let orientation = decoder.orientation().context("The photo can't be read")?;
-    let mut image = DynamicImage::from_decoder(decoder).context("The photo can't be read")?;
+    let mut decoder = reader.into_decoder().context("The image can't be read")?;
+    let orientation = decoder.orientation().context("The image can't be read")?;
+    let mut image = DynamicImage::from_decoder(decoder).context("The image can't be read")?;
     image.apply_orientation(orientation);
     Ok(image)
 }
@@ -90,9 +103,9 @@ fn decode_other(bytes: &[u8]) -> anyhow::Result<DynamicImage> {
 fn decode_heic(bytes: &[u8]) -> anyhow::Result<DynamicImage> {
     let options = heifer::Options::new().with_max_pixels(MAX_PIXELS).with_fallback_to_coded_color(true);
     let image =
-        heifer::decode_srgb_rgba8(bytes, &options).context("This HEIC photo can't be read. Save it as a JPEG first")?;
+        heifer::decode_srgb_rgba8(bytes, &options).context("This HEIC image can't be read. Save it as a JPEG first")?;
     let (width, height) = (image.width, image.height);
-    let pixels = image::RgbaImage::from_raw(width, height, image.data).context("The photo can't be read")?;
+    let pixels = image::RgbaImage::from_raw(width, height, image.data).context("The image can't be read")?;
     Ok(DynamicImage::ImageRgba8(pixels))
 }
 
@@ -140,6 +153,11 @@ impl PhotoFile {
         drop(listed);
         written.context("couldn't write a temporary file")?;
         Ok(file)
+    }
+
+    /// A file for each of `images`, in order.
+    pub fn all(images: &[super::role::RoleImage]) -> anyhow::Result<Vec<Self>> {
+        images.iter().map(|image| Self::new(&image.image)).collect()
     }
 
     pub fn path(&self) -> &Path {
@@ -285,6 +303,16 @@ pub(crate) mod tests {
         let tiled = Photo::decode(include_bytes!("../../tests/fixtures/tiled.heic")).unwrap();
         assert_eq!((tiled.width, tiled.height), (1536, 1152));
         assert_eq!(quarters(&tiled), ["red", "green", "blue", "white"]);
+    }
+
+    #[test]
+    fn a_see_through_drawing_is_on_white() {
+        // A black line on nothing, the nothing black too.
+        let drawing = image::RgbaImage::from_fn(40, 40, |x, _| image::Rgba([0, 0, 0, if x < 20 { 255 } else { 0 }]));
+        let mut png = Vec::new();
+        drawing.write_to(&mut Cursor::new(&mut png), ImageFormat::Png).unwrap();
+        let shown = image::load_from_memory(Photo::decode(&png).unwrap().jpeg()).unwrap().to_rgb8();
+        assert!(shown.get_pixel(5, 20).0[0] < 20 && shown.get_pixel(35, 20).0[0] > 235);
     }
 
     #[test]
