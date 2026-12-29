@@ -301,14 +301,16 @@ In the search field at the top of a deck’s section.
 
 ### Moving around in a deck’s section
 
-The pointer over it.
+Keys act on the highlighted area; gestures act under the pointer.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
 | Move its cards along | `Space-drag`, `Middle-button drag` | `Space+drag`, `Middle-button drag` |
 | Move the expanded section’s cards along (With Shift, sideways) | `Scroll`, `⇧-scroll` | `Scroll`, `Shift+scroll` |
 | Zoom | `⌘-scroll`, `Pinch` | `Ctrl+scroll`, `Pinch` |
-| Expand Deck Area (The section last clicked in fills the window; again to go back) | `⇧Esc` | `Shift+Esc` |
+| Zoom Out (active area) | `⌘1` | `Ctrl+1` |
+| Zoom In (active area) | `⌘2` | `Ctrl+2` |
+| Expand Deck Area (The section last clicked in fills the window; again to go back) | `⌘⇧↵`, `⇧Esc` | `Ctrl+Shift+Enter`, `Shift+Esc` |
 | Back from the expanded section | `Esc` | `Esc` |
 
 ### Collection’s Cards overview
@@ -355,13 +357,15 @@ The pointer over it.
 
 ### Moving around in a section
 
-The pointer over it.
+Keys act on the highlighted area; gestures act under the pointer.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
 | Move its cards along | `Space-drag`, `Middle-button drag` | `Space+drag`, `Middle-button drag` |
 | Zoom | `⌘-scroll`, `Pinch` | `Ctrl+scroll`, `Pinch` |
-| Expand Deck Area (The section last clicked in fills the window; again to go back) | `⇧Esc` | `Shift+Esc` |
+| Zoom Out (active area) | `⌘1` | `Ctrl+1` |
+| Zoom In (active area) | `⌘2` | `Ctrl+2` |
+| Expand Deck Area (The section last clicked in fills the window; again to go back) | `⌘⇧↵`, `⇧Esc` | `Ctrl+Shift+Enter`, `Shift+Esc` |
 | Back from the expanded section | `Esc` | `Esc` |
 
 ## Gameplay

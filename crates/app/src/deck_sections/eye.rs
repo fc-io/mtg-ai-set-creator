@@ -12,7 +12,7 @@
 //! at 100% of its own zoom, whatever it is zoomed to.
 use super::expand::{self, Expanded};
 use super::grid::Grid;
-use super::{Drag, Sections, tip_now};
+use super::{Drag, Sections};
 use crate::{theme, zoom::pt};
 use card::deck_columns::{Sort, Spread};
 use gpui_kit::assets::IconName;
@@ -88,6 +88,10 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
+    pub(super) fn step(&self, eye: Eye, closer: bool) -> Eye {
+        self.zoomed(eye, stepped(eye.zoom, closer), (self.size.0 / 2., self.size.1 / 2.))
+    }
+
     /// How much of a side the eye sees, in points.
     fn sees(&self, zoom: f32) -> (f32, f32) {
         (self.size.0 / zoom, self.size.1 / zoom)
@@ -199,6 +203,8 @@ struct CardWidth {
 /// to them.
 pub(crate) struct Eyes<P> {
     of: RefCell<HashMap<P, Eye>>,
+    /// The frame to zoom about when using the keys, in either layout.
+    pub(super) frames: RefCell<HashMap<P, Frame>>,
     /// Each section's columns and rows as last drawn, and how many were put
     /// before them since.
     grids: RefCell<HashMap<P, (Rc<Grid>, Frame)>>,
@@ -235,6 +241,7 @@ impl<P> Default for Eyes<P> {
     fn default() -> Self {
         Self {
             of: Default::default(),
+            frames: Default::default(),
             grids: Default::default(),
             before: Default::default(),
             landed: HashSet::new(),
@@ -322,6 +329,7 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
     pub fn reset(&mut self) {
         self.collapse();
         self.of.borrow_mut().clear();
+        self.frames.borrow_mut().clear();
         self.sorts.clear();
         self.grids.borrow_mut().clear();
         self.before.borrow_mut().clear();
@@ -607,13 +615,6 @@ impl Element for Over {
     }
 }
 
-/// Sets the eye of `part`, from what `change` makes of it as drawn.
-fn look<V: Sections>(v: &mut V, part: V::Part, seen: &Seen, change: impl FnOnce(Eye) -> Eye, cx: &mut Context<V>) {
-    let eye = change(seen.eye);
-    v.eyes_mut().set(part, eye);
-    cx.notify();
-}
-
 /// What takes the presses that move the view, before the cards do: painted
 /// with the frame.
 fn watch<V: Sections>(this: WeakEntity<V>, part: V::Part, seen: &Seen, hitbox: Hitbox, window: &mut Window, cx: &App) {
@@ -820,7 +821,8 @@ fn zoom_at<V: Sections>(v: &mut V, part: V::Part, seen: &Seen, factor: f32, at: 
     let zoom = (eye.zoom * factor).clamp(LEAST.min(eye.zoom), MOST);
     let (at, z) = (at - seen.bounds.get().origin, crate::zoom::get(cx));
     let next = seen.frame.zoomed(eye, zoom, (f32::from(at.x) / z, f32::from(at.y) / z));
-    look(v, part, seen, |_| next, cx);
+    v.eyes_mut().set(part, next);
+    cx.notify();
 }
 
 /// Show all, − and +, and the one that fills the window, in the frame's lower right corner: clear with the
@@ -837,25 +839,21 @@ fn buttons<V: Sections>(v: &V, part: V::Part, group: SharedString, seen: &Seen, 
     };
     // All shown already: back to 100%.
     let to = if same(seen.eye, all) { Eye::default() } else { all };
-    let button = |name: &'static str, icon: IconName, text: &'static str, change: Rc<dyn Fn(Eye) -> Eye>| {
+    v.eyes().frames.borrow_mut().insert(part, seen.frame);
+    let button = |name: &'static str, icon: IconName, text: String, target: Eye| {
         let id = SharedString::from(format!("{pid}-{name}"));
-        let (path, seen) = (icon.path(), seen.clone());
         let color = if name == "find" && hides { c.text_accent } else { c.text };
-        let icon = svg().path(path).flex_none().size(pt(14.)).text_color(color);
-        let press = cx.listener(move |v, _, _, cx| look(v, part, &seen, |eye| change(eye), cx));
-        let button = Button::new(id.clone()).ghost().xsmall().child(icon).on_click(press);
-        let this = cx.weak_entity();
-        let tip = tip_now(move |cx| {
-            let zoom = this.upgrade().map_or(1., |v| v.read(cx).eyes().of(part).zoom);
-            format!("{text} (now {}%)", (zoom * 100.).round().max(1.)).into()
+        let icon = svg().path(icon.path()).flex_none().size(pt(14.)).text_color(color);
+        let press = cx.listener(move |v, _, _, cx| {
+            v.eyes_mut().set(part, target);
+            cx.notify();
         });
+        let button = Button::new(id.clone()).ghost().xsmall().child(icon).on_click(press);
+        let tip = super::tip::zoom(cx.weak_entity(), part, text);
         div().id((id, 0usize)).child(button).tooltip(tip).test_support()
     };
-    let middle = (seen.frame.size.0 / 2., seen.frame.size.1 / 2.);
-    let step = |closer: bool| {
-        let frame = seen.frame;
-        Rc::new(move |eye: Eye| frame.zoomed(eye, stepped(eye.zoom, closer), middle)) as Rc<dyn Fn(Eye) -> Eye>
-    };
+    let step = |closer| seen.frame.step(seen.eye, closer);
+    let key = crate::keys::label;
     div()
         .id(SharedString::from(format!("{pid}-view")))
         .absolute()
@@ -872,9 +870,9 @@ fn buttons<V: Sections>(v: &V, part: V::Part, group: SharedString, seen: &Seen, 
         .group_hover(group, |el| el.opacity(1.))
         // Not a box's start, nor a card's.
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .child(button("find", IconName::LocateFixed, "Show all cards, or go back to 100%", Rc::new(move |_| to)))
-        .child(button("out", IconName::Minus, "Zoom out", step(false)))
-        .child(button("in", IconName::Plus, "Zoom in", step(true)))
+        .child(button("find", IconName::LocateFixed, "Show all cards, or go back to 100%".into(), to))
+        .child(button("out", IconName::Minus, format!("Zoom out ({})", key("secondary-1")), step(false)))
+        .child(button("in", IconName::Plus, format!("Zoom in ({})", key("secondary-2")), step(true)))
         .child(expand::button(v, part, cx))
         .test_support()
         .into_any_element()

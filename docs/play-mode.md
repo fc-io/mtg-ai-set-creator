@@ -1083,6 +1083,10 @@ place of the dropdowns and the title too.
 Each section can be panned and zoomed by itself, here and in Limited's
 deck builder, as in a drawing program:
 
+- the active section has a blue border and title. It starts on the main
+  deck. Click anywhere in a section to make it active, even on its title
+  or an empty spot. **⌘1** zooms that section out and **⌘2** zooms it in
+  (Ctrl on Windows and Linux), just like its **−** and **+** buttons;
 - hold **Space** and drag, or drag with the middle mouse button, to move its
   cards along, a little past the outermost ones;
 - the buttons in its lower right corner, clear while the pointer is in the
@@ -1107,9 +1111,9 @@ sorted section Custom leaves the view as it is.
 
 The button with the arrows outward, beside **find**, **−** and **+**, makes a
 section fill the whole window under its title bar, over the sidebar, the tabs,
-the agent panel and, in a split, the other pane. `⇧Esc` (View ▸ **Expand Deck
-Area**, also in the command palette) does it for the section last clicked in,
-the main deck before any was. It works for every section here and for both of
+the agent panel and, in a split, the other pane. **⌘⇧Enter** (Ctrl+Shift+Enter
+on Windows and Linux) or `⇧Esc` does it for the active section (View ▸
+**Expand Deck Area**, also in the command palette). It works for every section here and for both of
 Limited's deck builder.
 
 - The deck's name and collection stand on a line over the section, and there
@@ -1122,7 +1126,7 @@ Limited's deck builder.
 - Everything works as in the page. While a card is dragged, the other sections
   are drop spots along the lower edge, with how many cards they have: a card
   let go there lands where that section puts it.
-- The button (its arrows now inward), `⇧Esc` or Escape goes back. Escape first
+- The button (its arrows now inward), the same shortcut or Escape goes back. Escape first
   closes a menu or ends a drag, then selects none, then goes back.
 
 The page is then panned, zoomed and scrolled as it was before. None of this is

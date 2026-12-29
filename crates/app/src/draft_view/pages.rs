@@ -40,6 +40,10 @@ pub(super) fn stamp(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 impl DraftView {
+    fn area_keys(&self, window: &Window) -> bool {
+        self.current.as_ref().is_some_and(|d| d.complete() || !self.collapsed) && expand::free_to(window)
+    }
+
     fn shortcut(&mut self, e: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &e.keystroke;
         let m = keys.modifiers;
@@ -214,9 +218,18 @@ impl Render for DraftView {
                     .on_action(cx.listener(|v, _: &SelectAll, _, cx| select::select_all(v, cx)))
                     .on_action(cx.listener(|v, _: &Copy, _, cx| v.copy_group(cx)))
                     .on_action(cx.listener(|v, _: &expand::ExpandDeckArea, window, cx| {
-                        let shows = v.current.as_ref().is_some_and(|d| d.complete() || !v.collapsed);
-                        if shows && expand::free_to(window) {
+                        if v.area_keys(window) {
                             expand::toggle_focused(v, window, cx);
+                        }
+                    }))
+                    .on_action(cx.listener(|v, _: &expand::ZoomDeckAreaOut, window, cx| {
+                        if v.area_keys(window) {
+                            expand::zoom_focused(v, false, cx);
+                        }
+                    }))
+                    .on_action(cx.listener(|v, _: &expand::ZoomDeckAreaIn, window, cx| {
+                        if v.area_keys(window) {
+                            expand::zoom_focused(v, true, cx);
                         }
                     }))
             })

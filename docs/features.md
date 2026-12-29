@@ -1214,6 +1214,11 @@ the Statistics of a set's games. Limited games are saved in the set's
 Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 [Games](play-mode.md#games).
 
+In both deck builders, the active area has a blue border and title.
+**⌘1** and **⌘2** zoom it out and in; **⌘⇧Enter** toggles
+[filling the window](play-mode.md#a-section-that-fills-the-window)
+(Ctrl instead of ⌘ on Windows and Linux).
+
 Its **Constructed** view is the set editor's window on your **deck collections**
 (combinations of sets you pick, named after them and renamable) and decks:
 the same sidebar and search, tabs and split panes, Preview, TOML and

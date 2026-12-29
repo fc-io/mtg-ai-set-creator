@@ -98,6 +98,8 @@ impl Workspace {
             }
             cx.notify();
         }))
+        .on_action(cx.listener(|this, _: &expand::ZoomDeckAreaOut, window, cx| this.zoom_deck_area(false, window, cx)))
+        .on_action(cx.listener(|this, _: &expand::ZoomDeckAreaIn, window, cx| this.zoom_deck_area(true, window, cx)))
         // Quick add's key: into the field of the section last used.
         .on_action(cx.listener(|this, _: &QuickAdd, window, cx| {
             match this.previewed_deck(cx) {
@@ -106,6 +108,16 @@ impl Workspace {
             }
             cx.notify();
         }))
+    }
+
+    fn zoom_deck_area(&self, closer: bool, window: &Window, cx: &mut Context<Self>) {
+        if expand::free_to(window)
+            && let Some(deck) = self.previewed_deck(cx)
+        {
+            deck.update(cx, |v, cx| expand::zoom_focused(v, closer, cx));
+        } else {
+            cx.propagate();
+        }
     }
 
     /// While a section fills the window: a command on what is out of sight

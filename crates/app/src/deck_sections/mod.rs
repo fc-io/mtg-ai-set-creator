@@ -50,7 +50,7 @@ pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
 use select::Drawn;
 pub(crate) use select::Selecting;
-pub(crate) use tip::{menu_open, no_edit, tip, tip_now};
+pub(crate) use tip::{menu_open, no_edit, tip};
 pub(crate) use under::{Pointed, Under};
 
 /// The key contexts of a constructed deck's preview, of Limited's deck
@@ -63,11 +63,14 @@ pub(crate) const OVERVIEW_CONTEXT: &str = "CollectionCards";
 /// is, a field's in the field.
 pub(crate) fn bind_keys(cx: &mut App) {
     use gpui_kit::component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-    // Zed's key for a pane that fills the window.
-    cx.bind_keys([
-        KeyBinding::new("shift-escape", expand::ExpandDeckArea, Some("Constructed")),
-        KeyBinding::new("shift-escape", expand::ExpandDeckArea, Some(DRAFT_CONTEXT)),
-    ]);
+    for context in ["Constructed", DRAFT_CONTEXT] {
+        cx.bind_keys([
+            KeyBinding::new("secondary-shift-enter", expand::ExpandDeckArea, Some(context)),
+            KeyBinding::new("shift-escape", expand::ExpandDeckArea, Some(context)),
+            KeyBinding::new("secondary-1", expand::ZoomDeckAreaOut, Some(context)),
+            KeyBinding::new("secondary-2", expand::ZoomDeckAreaIn, Some(context)),
+        ]);
+    }
     for context in [DECK_CONTEXT, DRAFT_CONTEXT, OVERVIEW_CONTEXT] {
         cx.bind_keys([
             KeyBinding::new("secondary-a", SelectAll, Some(context)),
@@ -169,6 +172,10 @@ pub(crate) trait Sections: Render + Sized {
     /// The cards selected.
     fn selecting(&self) -> &Selecting<Self::Part, Self::Slot>;
     fn selecting_mut(&mut self) -> &mut Selecting<Self::Part, Self::Slot>;
+    /// What the section keys act on, even when no individual card is selected.
+    fn active_area(&self) -> Self::Part {
+        self.eyes().expanded().or(self.selecting().focus).unwrap_or(Self::PARTS[0])
+    }
     /// What scrolls the sections.
     fn scrolled(&self) -> &ScrollHandle;
     /// What scrolls where the cards are drawn now: nothing while a section
@@ -483,10 +490,16 @@ pub(crate) fn section<V: Sections>(
     let pid = V::part_id(part);
     let whole = v.eyes().filling(part).is_some();
     let body = if whole { expand::body(v, part, body, cx) } else { body };
+    let active = v.active_area() == part;
     let panel = select::note_section(v, crate::ui::panel(cx), part)
+        .when(active, |el| el.border_color(theme::colors(cx).border_focused))
         .when(whole, |el| el.flex_1().min_h_0())
         // Whatever is pressed in it, it is the section in focus.
-        .capture_any_mouse_down(cx.listener(move |v, _, _, _| v.selecting_mut().focus = Some(part)))
+        .capture_any_mouse_down(cx.listener(move |v, _, _, cx| {
+            if v.selecting_mut().focus.replace(part) != Some(part) {
+                cx.notify();
+            }
+        }))
         .id(SharedString::from(format!("{pid}-area")))
         .debug_selector(move || format!("deck-area {pid}"))
         .child(header)

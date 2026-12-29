@@ -26,7 +26,7 @@ use std::cell::Cell;
 use std::hash::Hash;
 use std::rc::Rc;
 
-actions!(deck_sections, [ExpandDeckArea]);
+actions!(deck_sections, [ExpandDeckArea, ZoomDeckAreaOut, ZoomDeckAreaIn]);
 
 /// The strip of drop spots, with the gap over it, in points at 100%.
 const SPOTS: f32 = 40.;
@@ -140,8 +140,18 @@ pub(crate) fn toggle<V: Sections>(v: &mut V, part: V::Part, window: &mut Window,
 /// The key: the section last clicked in, the main deck before any is; or
 /// back.
 pub(crate) fn toggle_focused<V: Sections>(v: &mut V, window: &mut Window, cx: &mut Context<V>) {
-    let part = v.eyes().expanded().or(v.selecting().focus).unwrap_or(V::PARTS[0]);
-    toggle(v, part, window, cx);
+    toggle(v, v.active_area(), window, cx);
+}
+
+/// Use the same centered steps as the buttons of the area on screen.
+pub(crate) fn zoom_focused<V: Sections>(v: &mut V, closer: bool, cx: &mut Context<V>) {
+    let part = v.active_area();
+    let frame = v.eyes().frames.borrow().get(&part).copied();
+    if let Some(frame) = frame {
+        let eye = frame.step(v.eyes().of(part), closer);
+        v.eyes_mut().set(part, eye);
+        cx.notify();
+    }
 }
 
 /// Escape while a section fills the window (an open menu took it before):
@@ -171,9 +181,10 @@ pub(crate) fn escape<V: Sections>(v: &mut V, window: &mut Window, cx: &mut Conte
 /// The button beside the zoom's.
 pub(super) fn button<V: Sections>(v: &V, part: V::Part, cx: &mut Context<V>) -> impl IntoElement + use<V> {
     let id = SharedString::from(format!("{}-expand", V::part_id(part)));
+    let key = crate::keys::label("secondary-shift-enter");
     let (icon, text) = match v.eyes().expanded() == Some(part) {
-        true => (IconName::Minimize2, "Back to normal (Esc)"),
-        false => (IconName::Maximize2, "Fill the window"),
+        true => (IconName::Minimize2, format!("Back to normal ({key} or Esc)")),
+        false => (IconName::Maximize2, format!("Fill the window ({key})")),
     };
     let icon = svg().path(icon.path()).flex_none().size(pt(14.)).text_color(theme::colors(cx).text);
     let press = cx.listener(move |v, _, window, cx| toggle(v, part, window, cx));

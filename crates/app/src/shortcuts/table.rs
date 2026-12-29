@@ -514,7 +514,7 @@ const CONSTRUCTED: &[Group] = &[
     ),
     group(
         "Moving around in a deck’s section",
-        "The pointer over it.",
+        "Keys act on the highlighted area; gestures act under the pointer.",
         &[
             row("Move its cards along", &[mouse("space", Drag, SECTION), mouse("", MiddleDrag, SECTION)]),
             row(
@@ -523,8 +523,16 @@ const CONSTRUCTED: &[Group] = &[
             )
             .note("With Shift, sideways"),
             row("Zoom", &[mouse("secondary", Scroll, SECTION), mouse("", Pinch, SECTION)]),
-            row("Expand Deck Area", &[within("Constructed", "shift-escape", "ExpandDeckArea")])
-                .note("The section last clicked in fills the window; again to go back"),
+            row("Zoom Out (active area)", &[within("Constructed", "secondary-1", "ZoomDeckAreaOut")]),
+            row("Zoom In (active area)", &[within("Constructed", "secondary-2", "ZoomDeckAreaIn")]),
+            row(
+                "Expand Deck Area",
+                &[
+                    within("Constructed", "secondary-shift-enter", "ExpandDeckArea"),
+                    within("Constructed", "shift-escape", "ExpandDeckArea"),
+                ],
+            )
+            .note("The section last clicked in fills the window; again to go back"),
             row("Back from the expanded section", &[key("escape", &["workspace/constructed/expand.rs"])]),
         ],
     ),
@@ -598,12 +606,20 @@ const LIMITED: &[Group] = &[
     ),
     group(
         "Moving around in a section",
-        "The pointer over it.",
+        "Keys act on the highlighted area; gestures act under the pointer.",
         &[
             row("Move its cards along", &[mouse("space", Drag, SECTION), mouse("", MiddleDrag, SECTION)]),
             row("Zoom", &[mouse("secondary", Scroll, SECTION), mouse("", Pinch, SECTION)]),
-            row("Expand Deck Area", &[within(DRAFT, "shift-escape", "ExpandDeckArea")])
-                .note("The section last clicked in fills the window; again to go back"),
+            row("Zoom Out (active area)", &[within(DRAFT, "secondary-1", "ZoomDeckAreaOut")]),
+            row("Zoom In (active area)", &[within(DRAFT, "secondary-2", "ZoomDeckAreaIn")]),
+            row(
+                "Expand Deck Area",
+                &[
+                    within(DRAFT, "secondary-shift-enter", "ExpandDeckArea"),
+                    within(DRAFT, "shift-escape", "ExpandDeckArea"),
+                ],
+            )
+            .note("The section last clicked in fills the window; again to go back"),
             row("Back from the expanded section", &[key("escape", DRAFT_VIEW)]),
         ],
     ),

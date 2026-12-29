@@ -452,6 +452,10 @@ pub(crate) fn header<V: Sections>(
         .child(
             title
                 .id(SharedString::from(format!("{pid}-title")))
+                .when(v.active_area() == part, |el| {
+                    el.text_color(theme::colors(cx).text_accent)
+                        .debug_selector(move || format!("active-deck-area-{pid}"))
+                })
                 .when(covers >= Covers::Title, |el| el.invisible())
                 .test_support(),
         )

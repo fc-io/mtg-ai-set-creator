@@ -55,6 +55,44 @@ fn click(cx: &mut VisualTestContext, id: &'static str) {
 }
 
 #[gpui_kit::test]
+fn highlighted_area_gets_the_zoom_and_fill_keys(cx: &mut TestAppContext) {
+    let (_dir, library) = decks();
+    let (view, cx) = window(cx, &library);
+    cx.simulate_resize(gpui_kit::size(px(1500.), px(3000.)));
+    open(&view, BURN, cx);
+    let deck = view.read_with(cx, |this, cx| this.previewed_deck(cx).unwrap());
+    let zoom = |part, cx: &mut VisualTestContext| deck.read_with(cx, |v, _| v.eyes().of(part).zoom);
+    let active = |cx: &mut VisualTestContext| {
+        draw(cx);
+        ["active-deck-area-main", "active-deck-area-side", "active-deck-area-interest"]
+            .map(|id| cx.debug_bounds(id).is_some())
+    };
+    assert_eq!(active(cx), [true, false, false]);
+    press(cx, "secondary-1");
+    assert_eq!(zoom(Part::Main, cx), 0.9);
+    click(cx, "side-title");
+    assert_eq!(active(cx), [false, true, false]);
+    press(cx, "secondary-2");
+    assert_eq!(zoom(Part::Sideboard, cx), 1.1);
+    assert_eq!(zoom(Part::Main, cx), 0.9);
+    click(cx, "interest-title");
+    assert_eq!(active(cx), [false, false, true]);
+    press(cx, "secondary-1");
+    assert_eq!(zoom(Part::Interest, cx), 0.9);
+    press(cx, "secondary-shift-enter");
+    assert_eq!(filling(&view, cx), Some(Part::Interest));
+    let fit = zoom(Part::Interest, cx);
+    press(cx, "secondary-2");
+    assert!(zoom(Part::Interest, cx) > fit);
+    press(cx, "secondary-shift-enter");
+    assert_eq!(filling(&view, cx), None);
+    assert_eq!(active(cx), [false, false, true]);
+    assert_eq!(zoom(Part::Interest, cx), 0.9);
+    assert_eq!(zoom(Part::Sideboard, cx), 1.1);
+    assert_eq!(zoom(Part::Main, cx), 0.9);
+}
+
+#[gpui_kit::test]
 fn it_is_over_all_but_the_title_bar_and_in_a_split_over_both_panes(cx: &mut TestAppContext) {
     let (_dir, library) = decks();
     let (view, cx) = window(cx, &library);

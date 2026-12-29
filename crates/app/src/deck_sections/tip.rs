@@ -42,6 +42,18 @@ pub(crate) fn tip_now(text: impl Fn(&App) -> SharedString) -> impl Fn(&mut Windo
     }
 }
 
+/// Show the current zoom even if it changed while the pointer rested on a button.
+pub(super) fn zoom<V: super::Sections>(
+    this: WeakEntity<V>,
+    part: V::Part,
+    text: String,
+) -> impl Fn(&mut Window, &mut App) -> AnyView {
+    tip_now(move |cx| {
+        let zoom = this.upgrade().map_or(1., |v| v.read(cx).eyes().of(part).zoom);
+        format!("{text} (now {}%)", (zoom * 100.).round().max(1.)).into()
+    })
+}
+
 /// Edit Card in the menu of a land added with the icons: grayed out, as it
 /// is no card of a set.
 pub(crate) fn no_edit() -> PopupMenuItem {

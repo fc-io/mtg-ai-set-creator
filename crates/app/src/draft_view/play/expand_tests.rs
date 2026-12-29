@@ -24,6 +24,32 @@ fn press(cx: &mut VisualTestContext, keys: &str) {
 }
 
 #[gpui_kit::test]
+fn limited_area_keys_follow_the_highlight(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    cx.simulate_resize(size(px(1500.), px(4000.)));
+    window.update(cx, |v, window, cx| v.focus_handle(cx).focus(window, cx)).unwrap();
+    draw(cx);
+    assert!(cx.debug_bounds("active-deck-area-main").is_some());
+    click(cx, SharedString::from("side-title"));
+    draw(cx);
+    assert!(cx.debug_bounds("active-deck-area-main").is_none());
+    assert!(cx.debug_bounds("active-deck-area-side").is_some());
+    let zooms = |cx: &mut VisualTestContext| {
+        window.update(cx, |v, _, _| [true, false].map(|part| v.eyes.of(part).zoom)).unwrap()
+    };
+    press(cx, "secondary-1");
+    assert_eq!(zooms(cx), [1., 0.9]);
+    press(cx, "secondary-2");
+    assert_eq!(zooms(cx), [1., 1.]);
+    press(cx, "secondary-shift-enter");
+    assert_eq!(filling(window, cx), Some(false));
+    press(cx, "secondary-shift-enter");
+    assert_eq!(filling(window, cx), None);
+}
+
+#[gpui_kit::test]
 fn the_main_deck_and_the_sideboard_fill_the_window(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (window, mut cx) = builder(cx, folder.path());
