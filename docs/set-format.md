@@ -342,7 +342,8 @@ edit to that face. Commands shows the AI fallback instead, dimmed when
 AI is off. A card with `auto_reminder = false` opts out.
 
 By default, check commons, skipping familiar evergreen abilities and
-ordinary instructions like “Draw a card” or “Destroy target creature.”
+ordinary instructions like “Draw a card,” “Destroy target creature” or
+“Transform this creature.”
 To change that, add this optional table to `set.toml`:
 
 ```toml

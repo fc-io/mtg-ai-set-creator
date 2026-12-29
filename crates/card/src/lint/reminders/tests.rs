@@ -205,3 +205,25 @@ fn no_edits_inside_malformed_tokens_or_ability_word_italics_on_ward() {
     assert!(!issues.iter().any(|issue| issue.id == "ability-word"));
     assert!(fixed(&card, &set).contains("pays 2 life."));
 }
+
+/// Double-faced cards say "transform" (or "convert") without a reminder, as
+/// Delver of Secrets does at common. A set can still ask for one.
+#[test]
+fn turning_a_double_faced_card_over_needs_no_reminder_unless_asked_for() {
+    let delver = "At the beginning of your upkeep, look at the top card of your library. You may reveal that card. If an instant or sorcery card is revealed this way, transform Delver of Secrets.";
+    let asked = SetMeta::from_toml("[reminder_lints]\ninclude=['transform','convert']").unwrap();
+    for text in [delver, "{2}{U}: Transform this creature.", "Whenever this creature attacks, convert it."] {
+        let card = example("Creature", text);
+        assert!(finding(&card, &SetMeta::default()).is_none(), "{text}");
+        assert!(finding(&card, &asked).is_some(), "{text}");
+    }
+    let source = "name = 'Mossling'\ntype_line = 'Creature'\n[lang.sv]\nrules_text = '{2}: Förvandla denna varelse.'\n";
+    let swedish = Card::from_toml(source).unwrap();
+    assert!(finding(&swedish, &SetMeta::default()).is_none());
+    assert!(finding(&swedish, &asked).is_some());
+    // The other keyword actions on the same card are still checked.
+    let both = example("Creature", "When this creature enters, investigate.\n{2}: Transform this creature.");
+    let result = fixed(&both, &SetMeta::default());
+    assert!(result.contains("investigate. (Create a Clue"));
+    assert!(result.ends_with("Transform this creature."));
+}

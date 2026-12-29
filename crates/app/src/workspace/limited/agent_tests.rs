@@ -281,7 +281,7 @@ fn each_change_to_the_deck_has_both_undos(cx: &mut TestAppContext) {
         assert_eq!(table.draft(), after, "{action} redone");
         // The deck's own undo takes the whole answer back, as one step.
         table.keys("secondary-z");
-        assert_eq!(table.draft(), start, "{action}, ⌘Z");
+        assert_eq!(table.draft(), start, "{action} undone");
         table.keys("secondary-shift-z");
         assert_eq!(table.draft(), after);
         table.keys("secondary-z");

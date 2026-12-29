@@ -109,8 +109,11 @@ impl Entry {
     pub fn normally_checked(&self) -> bool {
         if self.action {
             // Everyday instructions such as "Destroy target creature"
-            // shouldn't produce prompts unless explicitly requested.
-            self.section >= 27 || matches!(self.name, "investigate" | "scry" | "surveil")
+            // shouldn't produce prompts unless explicitly requested. Nor
+            // should "transform Delver of Secrets": Magic prints no
+            // reminder for turning a double-faced card over.
+            (self.section >= 27 && !matches!(self.name, "transform" | "convert"))
+                || matches!(self.name, "investigate" | "scry" | "surveil")
         } else {
             !matches!(self.name, "enchant" | "equip" | "flash" | "menace")
                 && !crate::lint::KEYWORD_ORDER.contains(&self.name)
