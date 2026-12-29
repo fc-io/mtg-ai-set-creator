@@ -11,7 +11,7 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod tabs;
-pub(crate) use tabs::ResumeGame;
+pub(crate) use tabs::{RenameGame, ResumeGame};
 mod ai_bar;
 #[cfg(test)]
 pub(crate) use ai_bar::{editor_window, open_set_up_ai};
@@ -526,8 +526,16 @@ impl GameView {
         let drafts = self.root.join("drafts");
         let touches = |dir: &PathBuf| paths.iter().any(|p| p.starts_with(dir) || dir.starts_with(p));
         if let Some(g) = &self.game {
-            if touches(&games) && !matches!(store::read(&self.root, &g.id), Ok(ref disk) if *disk == *self.for_file(g))
-            {
+            if touches(&games) {
+                // A title change alone is safe even while a bot is thinking.
+                // All other changes retain the existing stale-table protection.
+                if let Ok(mut disk) = store::read(&self.root, &g.id) {
+                    let title = std::mem::replace(&mut disk.custom_name, g.custom_name.clone());
+                    if disk == *self.for_file(g) {
+                        self.game.as_mut().unwrap().custom_name = title;
+                        return cx.notify();
+                    }
+                }
                 // Only a file not there is a deletion; another error of
                 // looking at it is a change like any other.
                 let gone = self.root.join(file(&g.id)).symlink_metadata();

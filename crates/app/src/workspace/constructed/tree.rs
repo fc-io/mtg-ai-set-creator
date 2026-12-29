@@ -139,11 +139,18 @@ impl Workspace {
                         .child(icon),
                 )
             };
-            return self
-                .tree_row_base(frame, ix, entry, false, window, cx)
-                .child(glyph)
-                .child(self.tree_row_label(name, frame.query.as_ref(), cx))
-                .into_any_element();
+            let row = self.tree_row_base(frame, ix, entry, false, window, cx).child(glyph).child(self.tree_row_label(
+                name,
+                frame.query.as_ref(),
+                cx,
+            ));
+            if let Some(id) = super::games::resume_id(&path).map(str::to_owned) {
+                let this = cx.entity().downgrade();
+                return row
+                    .context_menu(move |menu, _, _| menu.item(item(&this, "Rename…", &id, Workspace::ask_rename_game)))
+                    .into_any_element();
+            }
+            return row.into_any_element();
         }
         let deck = self.deck_key_of(&path);
         let folder = self.collection_of(&path).unwrap_or_default();

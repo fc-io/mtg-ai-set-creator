@@ -635,6 +635,12 @@ games remain available in **Games** for replay and statistics. The folder
 holds local resume entries rebuilt from the saved games, not extra copies
 of the decks or log.
 
+To name a match, right-click its entry in **Active Games** and choose
+**Rename…**, or use **Rename…** under **Saved games** in Game Lobby (including
+closed games). Enter saves the name, Escape cancels, and clearing the name
+restores the automatic matchup. Names are searchable in the project tree for
+active games. Renaming doesn't change the file name, players, decks or log.
+
 What only a set has is left out: the Card, Set and Print menus and the
 card filters in the sidebar. A **Decks** menu takes their place, and the
 command palette lists what applies. The **GitHub** menu and the status

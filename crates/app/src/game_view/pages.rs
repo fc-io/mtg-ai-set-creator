@@ -86,7 +86,11 @@ pub(super) fn summary(game: &Game, me: Option<&str>) -> String {
 
 /// [`summary`] of `game` at `state`, its table (`None`: it doesn't replay).
 pub(super) fn summary_of(game: &Game, state: Option<&State>, me: Option<&str>) -> String {
-    let names = shown_names(game, me);
+    let players = shown_names(game, me);
+    let names = match &game.custom_name {
+        Some(name) => format!("{name}   ·   {players}"),
+        None => players,
+    };
     let Some(state) = state else { return format!("{names}   ·   can't be replayed") };
     let status = match state.loser {
         Some(loser) => format!("{} won", old_names::shown_name(game, Game::opponent(loser), me)),
@@ -97,6 +101,14 @@ pub(super) fn summary_of(game: &Game, state: Option<&State>, me: Option<&str>) -
 }
 
 impl GameView {
+    fn rename_button(&self, cx: &Context<Self>, key: (&'static str, usize), id: String) -> Stateful<Div> {
+        button(cx, key, "Rename…", false, move |_, cx| {
+            cx.emit(RenameGame(id.clone()));
+            Ok(())
+        })
+        .debug_selector(move || format!("{}-game-{}", key.0, key.1))
+    }
+
     /// The Games page's subtitle: the set's name, or "Constructed" for the
     /// Play library's games.
     pub(crate) fn games_title(&self) -> String {
@@ -378,7 +390,14 @@ impl GameView {
                                 }))
                             })
                             .when(self.library.is_some(), |el| {
-                                el.child(self.delete_button(cx, ("delete", i), delete_id))
+                                el.when(self.tab.is_some(), |el| {
+                                    el.child(self.rename_button(cx, ("rename", i), delete_id.clone()))
+                                })
+                                .child(self.delete_button(
+                                    cx,
+                                    ("delete", i),
+                                    delete_id,
+                                ))
                             })
                             .when(!reviews.is_empty(), |el| {
                                 let open = self.expanded.as_ref() == Some(&game.id);
@@ -442,7 +461,14 @@ impl GameView {
                                 Ok(())
                             }))
                             .when(self.library.is_some(), |el| {
-                                el.child(self.delete_button(cx, ("closed-delete", i), delete_id))
+                                el.when(self.tab.is_some(), |el| {
+                                    el.child(self.rename_button(cx, ("closed-rename", i), delete_id.clone()))
+                                })
+                                .child(self.delete_button(
+                                    cx,
+                                    ("closed-delete", i),
+                                    delete_id,
+                                ))
                             }),
                     ),
             );

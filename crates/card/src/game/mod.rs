@@ -378,6 +378,9 @@ pub struct Origin {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Game {
     pub id: String,
+    /// Optional display name. Never part of the game's identity or action log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub custom_name: Option<String>,
     pub seed: u64,
     /// The seat that takes the first turn.
     pub first: usize,
@@ -417,6 +420,17 @@ pub struct Game {
 }
 
 impl Game {
+    /// Label for the table or a link to it. Unnamed games show their matchup.
+    pub fn display_name(&self) -> String {
+        self.custom_name.clone().unwrap_or_else(|| {
+            self.players
+                .iter()
+                .map(|p| p.saved_deck.as_ref().map_or(p.name.as_str(), |d| d.name.as_str()))
+                .collect::<Vec<_>>()
+                .join(" vs ")
+        })
+    }
+
     /// A new table: both libraries shuffled and seven cards each.
     pub fn start(mut game: Game, at: i64) -> Result<Game> {
         ensure!(game.log.is_empty(), "This game has already started.");

@@ -100,7 +100,11 @@ impl GameView {
     /// as its row names it, with what tells two rematches apart ("Fredrik
     /// vs Non-LLM bot (Burn against Green, started Dec 26 09:32)").
     pub(super) fn deleted_name(&self, game: &Game) -> String {
-        let names = shown_names(game, self.setup.me.as_deref());
+        let players = shown_names(game, self.setup.me.as_deref());
+        let names = match &game.custom_name {
+            Some(name) => format!("{name} · {players}"),
+            None => players,
+        };
         let decks: Vec<&str> =
             game.players.iter().filter_map(|p| p.saved_deck.as_ref()).map(|deck| deck.name.as_str()).collect();
         let started = game

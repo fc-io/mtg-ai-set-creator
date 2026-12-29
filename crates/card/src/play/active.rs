@@ -19,8 +19,7 @@ fn active_label(game: &Game) -> Option<String> {
     if state.loser.is_some() {
         return None;
     }
-    let mut decks = game.players.iter().map(|p| p.saved_deck.as_ref().map_or(&p.name, |d| &d.name));
-    Some(format!("{} vs {} · Turn {}", decks.next()?, decks.next()?, state.turn))
+    Some(format!("{} · Turn {}", game.display_name(), state.turn))
 }
 
 impl Library {

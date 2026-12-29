@@ -206,19 +206,24 @@ impl std::error::Error for Gone {}
 /// file isn't there any more, so a move or a flag saved after the game
 /// was deleted never brings it back.
 pub fn save_existing(root: &Path, g: &Game) -> Result<()> {
-    save_with(root, g, true)
+    save_with(root, g, true, None)
 }
 
 /// The log on disk only ever grows: a save that would drop or rewrite an
-/// entry another window recorded is refused. Closing or reopening the
-/// game ([`Game::closed`]) is the one other change a save may make: it
-/// flips either way, as the players choose.
+/// entry another window recorded is refused. A normal save may close or
+/// reopen a game, but cannot undo a rename made in another window.
 pub fn save(root: &Path, g: &Game) -> Result<()> {
-    save_with(root, g, false)
+    save_with(root, g, false, None)
 }
 
-/// [`save`], or [`save_existing`] when `existing`.
-fn save_with(root: &Path, g: &Game, existing: bool) -> Result<()> {
+/// Rename just this version of a saved game, never an older snapshot of the table.
+pub(crate) fn rename(root: &Path, before: &Game, name: Option<String>) -> Result<()> {
+    let mut renamed = before.clone();
+    renamed.custom_name = name;
+    save_with(root, &renamed, true, Some(before))
+}
+
+fn save_with(root: &Path, g: &Game, existing: bool, rename_from: Option<&Game>) -> Result<()> {
     check_id(&g.id)?;
     let mut bytes = serde_json::to_vec_pretty(&Record { version: VERSION, game: g })?;
     bytes.push(b'\n');
@@ -243,7 +248,8 @@ fn save_with(root: &Path, g: &Game, existing: bool) -> Result<()> {
         return Err(Gone.into());
     }
     if let Some(old) = old {
-        let same = g.seed == old.seed
+        let same = rename_from.map_or_else(|| old.custom_name == g.custom_name, |before| *before == old)
+            && g.seed == old.seed
             && g.first == old.first
             && g.players == old.players
             && g.cards == old.cards

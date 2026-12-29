@@ -15,6 +15,9 @@ pub(super) struct Tab {
 pub(crate) struct ResumeGame(pub String);
 impl EventEmitter<ResumeGame> for GameView {}
 
+pub(crate) struct RenameGame(pub String);
+impl EventEmitter<RenameGame> for GameView {}
+
 impl GameView {
     pub(crate) fn as_tab(&mut self) {
         let home = self.root.join(".mtg/game-tabs").join(store::new_id());
@@ -36,15 +39,7 @@ impl GameView {
 
     pub(crate) fn tab_title(&self) -> String {
         match &self.game {
-            Some(g) => {
-                let names = g
-                    .players
-                    .iter()
-                    .map(|p| p.saved_deck.as_ref().map_or_else(|| p.name.clone(), |d| d.name.clone()))
-                    .collect::<Vec<_>>()
-                    .join(" vs ");
-                Self::timed_label(&g.id, &names)
-            }
+            Some(g) => Self::timed_label(&g.id, &g.display_name()),
             None => "Games".into(),
         }
     }

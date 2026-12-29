@@ -68,6 +68,8 @@ pub(super) enum PaletteKind {
     /// this deck (its key), asking for the name.
     NewDeck(String),
     DuplicateDeck(String),
+    /// A Constructed game, by its permanent ID.
+    RenameGame(String),
 }
 
 pub(super) struct OpenPalette {
@@ -129,6 +131,10 @@ impl Workspace {
                     let result = this.new_deck(folder, name, window, cx).map(drop);
                     this.say_error(result, cx);
                 }
+                (PaletteEvent::Text(name), PaletteKind::RenameGame(id)) => {
+                    let result = this.rename_game(id, name, cx);
+                    this.say_error(result, cx);
+                }
                 (PaletteEvent::Text(name), PaletteKind::DuplicateDeck(key)) => {
                     let result = this.duplicate_deck(key, name, window, cx).map(drop);
                     this.say_error(result, cx);
@@ -167,6 +173,7 @@ impl Workspace {
                     | PaletteKind::NewCreatureType
                     | PaletteKind::NewLoreName(..)
                     | PaletteKind::NewDeck(_)
+                    | PaletteKind::RenameGame(_)
                     | PaletteKind::DuplicateDeck(_) => {}
                 }
             }

@@ -184,6 +184,44 @@ fn a_deleted_game_goes_to_the_archive_and_comes_back_under_its_own_id() {
 }
 
 #[test]
+fn game_names_survive_reopening_and_restoring_without_changing_the_log() {
+    let (_dir, library) = library();
+    let original = forest_game(&library, 1);
+    let other = forest_game(&library, 2);
+    let id = &original.id;
+    let name = "Åska / Round 2";
+    library.rename_game(id, &format!("  {name}  ")).unwrap();
+    let reopened = Library::open(library.root()).unwrap();
+    let mut named = original.clone();
+    named.custom_name = Some(name.into());
+    assert_eq!(reopened.game(id).unwrap(), named);
+    assert_eq!(reopened.active_games()[id], format!("{name} · Turn 1"));
+    assert_eq!(reopened.game(&other.id).unwrap(), other);
+    // A name isn't a file or a key. Even two identical labels remain independent.
+    library.rename_game(&other.id, name).unwrap();
+    assert!(library.save_game(&original).is_err());
+    assert!(crate::game::store::rename(library.root(), &original, None).is_err());
+    assert_eq!(library.game(id).unwrap(), named);
+    let archived = library.delete_game(id).unwrap();
+    assert!(library.rename_game(id, "Missing").is_err());
+    assert_eq!(library.restore_game(&archived).unwrap(), *id);
+    assert_eq!(library.game(id).unwrap(), named);
+    library.rename_game(id, "  ").unwrap();
+    assert_eq!(library.game(id).unwrap(), original);
+    assert_eq!(library.game(&other.id).unwrap().display_name(), name);
+}
+
+#[test]
+fn invalid_game_names_do_not_change_a_save() {
+    let (_dir, library) = library();
+    let game = forest_game(&library, 5);
+    for title in ["a\nb", "two\tlines", &"å".repeat(81)] {
+        assert!(library.rename_game(&game.id, title).is_err());
+    }
+    assert_eq!(library.game(&game.id).unwrap(), game);
+}
+
+#[test]
 fn active_games_rebuild_from_logs_and_follow_close_reopen_delete_and_restore() {
     let (_dir, library) = library();
     let mut game = forest_game(&library, 1);

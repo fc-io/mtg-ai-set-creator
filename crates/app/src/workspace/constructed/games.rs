@@ -1,14 +1,14 @@
 //! Library-wide rows and tabs, after the collections. The project rows
 //! compose the file list with these live views for both mouse and keys.
 use super::*;
-use crate::game_view::{GameEvent, GameView, ResumeGame};
+use crate::game_view::{GameEvent, GameView, RenameGame, ResumeGame};
 use card::play::ACTIVE_GAMES;
 use std::borrow::Cow;
 
 pub(in crate::workspace) const GAMES: &str = ".mtg/Games";
 const LOBBY_LABEL: &str = "Game Lobby";
 
-fn resume_id(path: &Path) -> Option<&str> {
+pub(super) fn resume_id(path: &Path) -> Option<&str> {
     path.file_name()?.to_str()?.strip_suffix(".resume")
 }
 
@@ -165,6 +165,11 @@ impl Workspace {
             }
         })
         .detach();
+        cx.subscribe_in(view, window, |this, _, event: &RenameGame, window, cx| {
+            let result = this.ask_rename_game(&event.0, window, cx);
+            this.say_error(result, cx);
+        })
+        .detach();
         cx.subscribe_in(view, window, |this, from, event: &ResumeGame, window, cx| {
             let path = this.root(cx).join(ACTIVE_GAMES).join(format!("{}.resume", event.0));
             if !this.show_existing(|tab, cx| tab.path(cx) == path, window, cx)
@@ -295,6 +300,57 @@ mod tests {
                 assert_eq!(rows.last().unwrap().path, lobby);
             }
         });
+    }
+
+    #[gpui_kit::test]
+    fn rename_in_the_lobby_updates_an_open_game_without_interrupting_it(cx: &mut TestAppContext) {
+        let (_dir, library) = library();
+        two_decks(&library);
+        let (view, cx) = window(cx, &library);
+        let lobby = library.root().join(GAMES);
+        view.update_in(cx, |ws, window, cx| ws.open_path(lobby.clone(), window, cx));
+        draw(cx);
+        let table = active(&view, cx);
+        let before = table.update(cx, |v, cx| {
+            v.start(cx).unwrap();
+            v.current().unwrap().clone()
+        });
+        draw(cx);
+        let path = table.read_with(cx, |v, _| v.tab_path().to_owned());
+        view.update_in(cx, |ws, window, cx| ws.open_path(lobby, window, cx));
+        draw(cx);
+        super::super::tests::click(cx, "rename-game-0".into());
+        cx.simulate_input("Not this one");
+        cx.simulate_keystrokes("escape");
+        draw(cx);
+        assert!(view.read_with(cx, |ws, _| ws.palette.is_none()));
+        assert_eq!(library.game(&before.id).unwrap(), before);
+        super::super::tests::click(cx, "rename-game-0".into());
+        cx.simulate_input("Friday Finals");
+        cx.simulate_keystrokes("enter");
+        draw(cx);
+        let mut named = before.clone();
+        named.custom_name = Some("Friday Finals".into());
+        assert_eq!(library.game(&before.id).unwrap(), named);
+        assert_eq!(table.read_with(cx, |v, _| v.current().cloned()), Some(named));
+        assert!(table.read_with(cx, |v, _| v.tab_title().contains("Friday Finals")));
+        view.update_in(cx, |ws, window, cx| {
+            let query = crate::workspace::tree_filter::Query::parse("friday").unwrap();
+            assert!(ws.project_rows(Some(&query)).0.iter().any(|e| e.path == path));
+            assert!(ws.game_row(&path, false).unwrap().0.contains("Friday Finals"));
+            ws.open_path(path.clone(), window, cx);
+        });
+        draw(cx);
+        assert_eq!(active(&view, cx), table);
+        table.update(cx, |v, cx| v.act(card::game::Action::Life { seat: 0, delta: -1 }, cx).unwrap());
+        draw(cx);
+        let played = library.game(&before.id).unwrap();
+        assert_eq!(played.log.len(), before.log.len() + 1);
+        assert_eq!(played.custom_name.as_deref(), Some("Friday Finals"));
+        view.update(cx, |ws, cx| ws.rename_game(&before.id, "", cx).unwrap());
+        draw(cx);
+        assert_eq!(table.read_with(cx, |v, _| v.current().unwrap().custom_name.clone()), None);
+        assert_eq!(library.game(&before.id).unwrap().log, played.log);
     }
 
     #[gpui_kit::test]

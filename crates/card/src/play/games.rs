@@ -187,6 +187,20 @@ impl Library {
         store::save(&self.root, game)
     }
 
+    /// Set a display name without moving the game file. Blank restores the matchup.
+    pub fn rename_game(&self, id: &str, name: &str) -> Result<()> {
+        let name = name.trim();
+        ensure!(!name.chars().any(char::is_control), "Use a single line for the game name.");
+        ensure!(name.chars().count() <= 80, "Use at most 80 characters for the game name.");
+        let name = (!name.is_empty()).then(|| name.to_owned());
+        let game = self.game(id)?;
+        if game.custom_name != name {
+            store::rename(&self.root, &game, name)?;
+            self.record("Rename game", &[game_file(id)]);
+        }
+        Ok(())
+    }
+
     /// Moves the game's file into the library's archive, committed as
     /// "Delete game Burn against Green"; the archive entry's id, for
     /// [`Self::restore_game`]. A file that doesn't read
@@ -249,6 +263,9 @@ pub(super) fn is_game_id(id: &str) -> bool {
 /// What a game is called in messages: its decks ("Burn against Green"),
 /// else its players, else its ID.
 fn label(game: &Game) -> String {
+    if let Some(name) = &game.custom_name {
+        return name.clone();
+    }
     let decks: Vec<&str> =
         game.players.iter().filter_map(|p| p.saved_deck.as_ref()).map(|deck| deck.name.as_str()).collect();
     let players: Vec<&str> = game.players.iter().map(|p| p.name.trim()).filter(|name| !name.is_empty()).collect();

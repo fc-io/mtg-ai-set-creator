@@ -1223,6 +1223,7 @@ the Statistics of a set's games. Limited games are saved in the set's
 `games/<id>.json`, constructed ones in the Play library. Below the collections,
 **Active Games** lets you [resume an unfinished game](play-mode.md#constructed)
 after closing its tab or restarting. **Game Lobby** just below it opens a new tab.
+Right-click an active game or choose **Rename…** in the lobby to give it a name.
 Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 [Games](play-mode.md#games).
 
