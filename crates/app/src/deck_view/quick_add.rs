@@ -327,7 +327,8 @@ impl DeckView {
                 (lines(div()).text_color(c.text_muted).child(text), wide, below >= 60. * z || below >= above)
             }
         };
-        let left = f32::from(by.left()).min(f32::from(view.width) - MARGIN - wide).max(MARGIN);
+        // Ends where the field does, which grows to the left too.
+        let left = (f32::from(by.right()) - wide).min(f32::from(view.width) - MARGIN - wide).max(MARGIN);
         let (corner, top) =
             if under { (Anchor::TopLeft, by.bottom() + px(GAP)) } else { (Anchor::BottomLeft, by.top() - px(GAP)) };
         let shown = body

@@ -5,8 +5,8 @@
 //! the search field that adds cards ([`Quick`]). The deck's pane gets narrow (both
 //! side panels open, a split), so the row is measured and gives way one
 //! [`Level`] at a time; only a pane too narrow for the last gets a second
-//! line. The field typed in is wide enough to read, over the buttons before
-//! it if there is no room after it.
+//! line. The field typed in is wide enough to read: its right edge stays, and
+//! it grows to the left, where the row gives way as in a narrower pane.
 use super::{Sections, done, lands};
 use crate::{dropdown, theme, zoom::pt};
 use card::deck_columns::{Sort, Spread};
@@ -102,6 +102,8 @@ const LEVELS: [Level; 11] = [
 /// 100%.
 const FIELD_HEIGHT: f32 = 22.;
 const FIELD_TYPED: f32 = 200.;
+/// Narrower than this, typed in, it is over the dropdowns and the title too.
+const FIELD_LEAST: f32 = 100.;
 
 /// The search field's width at `level`, in points at 100%.
 fn field_width(level: Level) -> f32 {
@@ -162,8 +164,12 @@ fn suggest_button(level: Level, cx: &App) -> Button {
 }
 
 fn width_of(element: impl IntoElement, window: &mut Window, cx: &mut App) -> f32 {
+    exact_width(element, window, cx).ceil()
+}
+
+fn exact_width(element: impl IntoElement, window: &mut Window, cx: &mut App) -> f32 {
     let room = size(AvailableSpace::MaxContent, AvailableSpace::MaxContent);
-    f32::from(element.into_any_element().layout_as_root(room, window, cx).width.ceil())
+    f32::from(element.into_any_element().layout_as_root(room, window, cx).width)
 }
 
 fn title(text: String, size: f32) -> Div {
@@ -195,18 +201,23 @@ impl<P> Header<'_, P> {
         let text = if level < Level::ShortTitle { &self.title } else { &self.short_title };
         title(text.clone(), size)
     }
+
+    /// The levels its row can have on one line: without a Layout dropdown
+    /// there is none to give way.
+    fn levels(&self) -> impl Iterator<Item = Level> + use<P> {
+        let two = self.spread.is_some();
+        LEVELS.into_iter().filter(move |level| two || !matches!(level, Level::LayoutIcon | Level::Bare))
+    }
 }
 
-/// The first level whose row fits, and the room left after it.
-fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App) -> (Level, f32) {
+/// The first level whose row fits.
+fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App) -> Level {
     let (zoom, two) = (crate::zoom::get(cx), header.spread.is_some());
     // By the longest name a dropdown can show, so that picking another never
     // changes the rest of the row.
     let mut names: Vec<_> = header.choices.iter().map(|&sort| sort_name(sort, header.choices)).collect();
     names.push(sort_name(Sort::Custom, header.choices));
-    // Without a Layout dropdown there is none to give way.
-    let own = |level: &Level| two || !matches!(level, Level::LayoutIcon | Level::Bare);
-    for level in LEVELS.into_iter().filter(own) {
+    for level in header.levels() {
         let gap = gap_of(level) * zoom;
         let mut longest = |what: Picks, names: &[&'static str]| {
             let mut width = |name| width_of(picked_button("measure".into(), what, name, (level, two), cx), window, cx);
@@ -225,34 +236,97 @@ fn fit<V: Sections>(header: &Header<V::Part>, window: &mut Window, cx: &mut App)
             row += gap + field_width(level) * zoom;
         }
         if row <= header.room {
-            return (level, header.room - row);
+            return level;
         }
     }
-    // What is on the second line.
-    let (level, mut row) = (Level::TwoLines, 0.);
-    let gap = gap_of(level) * zoom;
-    if header.lands.is_some() {
-        row += lands::row_width(land_size(level), zoom) + gap + width_of(suggest_button(level, cx), window, cx);
-    }
-    if header.quick.is_some() {
-        row += gap + field_width(level) * zoom;
-    }
-    (level, (header.room - row).max(0.))
+    Level::TwoLines
 }
 
-/// The search field in its place in the row, which has `after` it left; or,
-/// typed in, as wide as reads well: over that room, or in the place of the
-/// land icons and Suggest Lands, `before` it, whole; whether it is there.
-fn quick_add(
-    quick: Quick,
-    id: &'static str,
+/// The land icons and Suggest Lands, with the gap after each, at `level`.
+fn lands_width(level: Level, window: &mut Window, cx: &mut App) -> f32 {
+    let zoom = crate::zoom::get(cx);
+    let gap = gap_of(level) * zoom;
+    lands::row_width(land_size(level), zoom) + gap + exact_width(suggest_button(level, cx), window, cx) + gap
+}
+
+/// What the field typed in is in the place of, whole, each with the ones
+/// before it.
+#[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
+enum Covers {
+    Nothing,
+    /// The land icons and Suggest Lands.
+    Lands,
+    /// Sort and Layout.
+    Dropdowns,
+    Title,
+}
+
+/// Where the search field's place begins at `level`, on one line: after all
+/// there is before it as it is drawn, but for what it `covers`.
+fn before_field<V: Sections>(
+    header: &Header<V::Part>,
     level: Level,
-    (before, after): (f32, f32),
-    room: f32,
-    cx: &App,
-) -> (Stateful<Div>, bool) {
+    covers: Covers,
+    window: &mut Window,
+    cx: &mut App,
+) -> f32 {
+    let (gap, two) = (gap_of(level) * crate::zoom::get(cx), header.spread.is_some());
+    let mut row = 0.;
+    if covers < Covers::Title {
+        row += exact_width(header.title(level, V::LOOK.title_size), window, cx) + gap;
+    }
+    if covers < Covers::Dropdowns {
+        let sort = (Picks::Sort, sort_name(header.sort, header.choices));
+        let layout = header.spread.map(|spread| (Picks::Layout, spread.label()));
+        for (what, name) in std::iter::once(sort).chain(layout) {
+            let button = picked_button("measure".into(), what, name, (level, two), cx);
+            row += exact_width(button, window, cx) + gap;
+        }
+    }
+    if covers < Covers::Lands && header.lands.is_some() {
+        row += lands_width(level, window, cx);
+    }
+    row
+}
+
+/// How the row is while its search field is typed in.
+struct Typed {
+    /// What is before the field gives way to it: the row's level, or a later.
+    level: Level,
+    covers: Covers,
+    wide: f32,
+}
+
+/// The field typed in ends at `end`, where it does when it isn't: it grows to
+/// the left only. As much before it gives way as makes it wide enough to
+/// read, then the lands do whole; if all that is too little it is as wide as
+/// it gets, over the rest only when it could hardly be typed in.
+fn typed<V: Sections>(header: &Header<V::Part>, level: Level, end: f32, window: &mut Window, cx: &mut App) -> Typed {
     let zoom = crate::zoom::get(cx);
     let slot = field_width(level) * zoom;
+    let need = (FIELD_TYPED * zoom).max(slot);
+    let mut widest = Typed { level, covers: Covers::Nothing, wide: slot };
+    for covers in [Covers::Nothing, Covers::Lands, Covers::Dropdowns, Covers::Title] {
+        if covers > Covers::Lands && widest.wide >= FIELD_LEAST * zoom {
+            break;
+        }
+        for level in header.levels().filter(|&other| other >= level) {
+            let wide = end - before_field::<V>(header, level, covers, window, cx);
+            if wide >= need {
+                return Typed { level, covers, wide: need };
+            }
+            if wide > widest.wide {
+                widest = Typed { level, covers, wide };
+            }
+        }
+    }
+    widest
+}
+
+/// The search field in its place in the row, `slot` wide; or, typed in,
+/// `wide` from the place's right edge to the left.
+fn quick_add(quick: Quick, id: &'static str, slot: f32, wide: f32, cx: &App) -> Stateful<Div> {
+    let zoom = crate::zoom::get(cx);
     let place = div()
         .id(SharedString::from(format!("quick-place-{id}")))
         .relative()
@@ -261,20 +335,11 @@ fn quick_add(
         .h(px(FIELD_HEIGHT * zoom));
     let Quick { focused, input, field } = quick;
     if focused {
-        let need = (FIELD_TYPED * zoom).max(slot).min(room);
-        let covers = need > slot + after && before > 0.;
-        let (wide, past) = if covers {
-            let past = (need - slot - before).clamp(0., after);
-            (slot + before + past, past)
-        } else {
-            (need, (need - slot).clamp(0., after))
-        };
-        let over = div().absolute().top_0().h_full().w(px(wide)).right(px(-past)).occlude().child(field);
-        let over = over.when(covers, |el| el.debug_selector(|| "quick-covers".into()));
-        return (place.child(over), covers);
+        let over = div().absolute().top_0().right_0().h_full().w(px(wide)).occlude().child(field);
+        return place.child(over);
     }
-    if level < Level::FieldIcon {
-        return (place.child(field), false);
+    if slot > field_width(Level::FieldIcon) * zoom {
+        return place.child(field);
     }
     let name = SharedString::from(format!("quick-icon-{id}"));
     let tip = format!("Quick Add ({})", crate::keys::label("secondary-f"));
@@ -282,7 +347,7 @@ fn quick_add(
     let press = move |_: &ClickEvent, window: &mut Window, cx: &mut App| {
         input.update(cx, |input, cx| input.focus(window, cx));
     };
-    (place.child(button.on_click(press)), false)
+    place.child(button.on_click(press))
 }
 
 /// `button` with a menu of `choices`, the one `now` checked, each doing what
@@ -311,6 +376,11 @@ fn picking<V: Sections, T: Copy + PartialEq + 'static>(
     })
 }
 
+/// Tells tests what the field typed in covers.
+fn covering(what: &'static str) -> Div {
+    div().absolute().size_0().debug_selector(move || what.into())
+}
+
 /// A section's top row.
 pub(crate) fn header<V: Sections>(
     v: &V,
@@ -318,21 +388,42 @@ pub(crate) fn header<V: Sections>(
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> AnyElement {
-    let (level, after) = fit::<V>(&header, window, cx);
-    let gap = gap_of(level) * crate::zoom::get(cx);
-    let (title, two) = (header.title(level, V::LOOK.title_size), header.spread.is_some());
-    let Header { part, sort, choices, spread, lands, quick, room, .. } = header;
-    let pid = V::part_id(part);
-    let before = match lands {
-        Some(_) => {
-            let icons = lands::row_width(land_size(level), crate::zoom::get(cx));
-            icons + gap + width_of(suggest_button(level, cx), window, cx) + gap
-        }
-        None => 0.,
+    let zoom = crate::zoom::get(cx);
+    let own = fit::<V>(&header, window, cx);
+    let (two_lines, slot) = (own == Level::TwoLines, field_width(own) * zoom);
+    let typing = header.quick.as_ref().is_some_and(|quick| quick.focused);
+    // Where the field begins when it isn't typed in; it ends there always.
+    let start = match header.quick {
+        Some(_) if !two_lines => before_field::<V>(&header, own, Covers::Nothing, window, cx),
+        _ => 0.,
     };
-    let quick = quick.map(|quick| quick_add(quick, pid, level, (before, after), room, cx));
-    let covered = quick.as_ref().is_some_and(|(_, covers)| *covers);
-    let quick = quick.map(|(field, _)| field.test_support());
+    // With the lands on the second line it is over them; else it has the
+    // line for itself, at its end.
+    let over_lands = two_lines && header.lands.is_some();
+    let Typed { level, covers, wide } = if !typing {
+        Typed { level: own, covers: Covers::Nothing, wide: slot }
+    } else if over_lands {
+        let most = slot + lands_width(own, window, cx);
+        Typed { level: own, covers: Covers::Lands, wide: (FIELD_TYPED * zoom).min(most) }
+    } else if two_lines {
+        Typed { level: own, covers: Covers::Nothing, wide: (FIELD_TYPED * zoom).min(header.room) }
+    } else {
+        typed::<V>(&header, own, start + slot, window, cx)
+    };
+    let gap = gap_of(level) * zoom;
+    let (title, two) = (header.title(level, V::LOOK.title_size), header.spread.is_some());
+    let Header { part, sort, choices, spread, lands, quick, .. } = header;
+    let pid = V::part_id(part);
+    let has_field = quick.is_some();
+    let high = lands.map_or(0., |_| lands::row_height(land_size(own), zoom)).max(FIELD_HEIGHT * zoom);
+    let quick = quick.map(|quick| quick_add(quick, pid, slot, wide, cx).test_support());
+    // On one line it is put where it is by measure, whatever has given way
+    // before it; on the second it follows the lands.
+    let (after_lands, quick) = if over_lands { (quick, None) } else { (None, quick) };
+    let quick = quick.map(|place| match two_lines {
+        true => div().w_full().flex().justify_end().child(place),
+        false => div().absolute().top_0().bottom_0().left(px(start)).flex().items_center().child(place),
+    });
     let id = SharedString::from(format!("sort-{pid}"));
     let sorts: Vec<_> = choices.iter().map(|&choice| (choice, choice.label())).collect();
     let button =
@@ -344,16 +435,29 @@ pub(crate) fn header<V: Sections>(
         let layouts = LAYOUTS.map(|choice| (choice, choice.label())).to_vec();
         let pick = move |v: &mut V, choice, cx: &mut Context<V>| v.spread_section(part, choice, cx);
         let id = SharedString::from(format!("layout-{pid}"));
-        div().id(id).flex_none().child(picking(button, layouts, spread, pick, cx)).test_support()
+        let button = picking(button, layouts, spread, pick, cx);
+        div().id(id).flex_none().when(covers >= Covers::Dropdowns, |el| el.invisible()).child(button).test_support()
     });
     let row = div()
         .id(SharedString::from(format!("{pid}-header")))
+        .relative()
         .flex()
         .items_center()
         .gap(px(gap))
-        .when(level == Level::TwoLines, |el| el.flex_wrap())
-        .child(title.id(SharedString::from(format!("{pid}-title"))).test_support())
-        .child(div().id(id).flex_none().child(sort).test_support())
+        .when(covers >= Covers::Dropdowns, |el| el.child(covering("quick-covers-dropdowns")))
+        .when(covers == Covers::Title, |el| el.child(covering("quick-covers-title")))
+        // As high as when nothing had given way to the field.
+        .when(!two_lines && has_field, |el| el.min_h(px(high)))
+        .when(two_lines, |el| el.flex_wrap())
+        .child(
+            title
+                .id(SharedString::from(format!("{pid}-title")))
+                .when(covers >= Covers::Title, |el| el.invisible())
+                .test_support(),
+        )
+        .child(
+            div().id(id).flex_none().when(covers >= Covers::Dropdowns, |el| el.invisible()).child(sort).test_support(),
+        )
         .children(spread);
     let Some(width) = lands else { return row.children(quick).test_support().into_any_element() };
     let suggest = suggest_button(level, cx).on_click(cx.listener(|v, _, _, cx| {
@@ -368,13 +472,20 @@ pub(crate) fn header<V: Sections>(
             .flex_none()
             .items_center()
             .gap(px(gap))
+            .when(covers >= Covers::Lands, |el| el.debug_selector(|| "quick-covers".into()))
             // Higher than the field over them: not drawn, their room kept.
-            .child(div().flex_none().when(covered, |el| el.invisible()).child(icons))
+            .child(div().flex_none().when(covers >= Covers::Lands, |el| el.invisible()).child(icons))
             .child(
-                div().id("suggest-lands").flex_none().when(covered, |el| el.invisible()).child(suggest).test_support(),
+                div()
+                    .id("suggest-lands")
+                    .flex_none()
+                    .when(covers >= Covers::Lands, |el| el.invisible())
+                    .child(suggest)
+                    .test_support(),
             )
-            .children(quick),
+            .children(after_lands),
     )
+    .children(quick)
     .test_support()
     .into_any_element()
 }

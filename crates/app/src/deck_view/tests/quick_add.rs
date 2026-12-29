@@ -301,7 +301,7 @@ fn the_field_gives_way_and_widens_when_typed_in(cx: &mut TestAppContext) {
             draw(cx);
             assert_eq!(typed_in(window, cx), Some(Part::Main), "{width}");
             let (area, wide) = (bounds(cx, "main-area"), bounds(cx, field("main")));
-            assert!(wide.size.width >= px(165. * z), "{width}: {wide:?}");
+            assert!(wide.size.width >= px(140. * z), "{width}: {wide:?}");
             // Each land icon whole, or not drawn: they are higher than it; never the title or the sort.
             for i in 0..5usize {
                 let icon = cx.update(|window, _| window.try_find(("land-icon", i)).map(|icon| icon.bounds()));
@@ -323,6 +323,116 @@ fn the_field_gives_way_and_widens_when_typed_in(cx: &mut TestAppContext) {
         }
     }
     assert_eq!(kinds, [true; 3], "whole, narrower, an icon");
+}
+
+/// Every section, wide and narrow, zoomed, in columns and free: the field
+/// typed in ends where the one not typed in, or its button, did.
+#[gpui_kit::test]
+fn the_field_typed_in_grows_to_the_left_only(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx) = deck_of(cx, &fixture);
+    let cx = &mut cx;
+    let near = |a: Pixels, b: Pixels| (a - b).abs() < px(0.51);
+    let (mut least, mut kinds) = (f32::MAX, [false; 2]);
+    for (app, free) in [(100, false), (100, true), (125, false)] {
+        cx.update(|_, cx| crate::zoom::set(app, cx));
+        let z = app as f32 / 100.;
+        if free {
+            cx.simulate_resize(size(px(1600.), px(3000.)));
+            for part in ["main", "side", "interest"] {
+                draw(cx);
+                crate::deck_sections::test_row::pick_layout(cx, part, 1);
+            }
+        }
+        for width in [1580, 1000, 800, 700, 560, 510, 430, 380, 250, 200] {
+            cx.simulate_resize(size(px(width as f32), px(8000.)));
+            draw(cx);
+            draw(cx);
+            // There the main deck's land icons alone are wider than the pane.
+            let parts = ["main", "side", "interest"].into_iter().skip(usize::from(width == 200));
+            for part in parts {
+                let at = format!("{part}, {width} at {app}%, free: {free}");
+                let id = |what: &str| SharedString::from(format!("{what}-{part}"));
+                let find = |cx: &mut VisualTestContext, id: SharedString| bounds(cx, id);
+                let row = |cx: &mut VisualTestContext| find(cx, format!("{part}-header").into());
+                let icon = there(cx, id("quick-icon"));
+                let shut = find(cx, if icon { id("quick-icon") } else { id("quick-add") });
+                let (place, high) = (find(cx, id("quick-place")), row(cx));
+                assert!(near(place.right(), shut.right()), "{at}: {place:?} {shut:?}");
+                click(cx, if icon { id("quick-icon") } else { id("quick-add") });
+                draw(cx);
+                assert!(typed_in(window, cx).is_some(), "{at}");
+                let wide = find(cx, id("quick-add"));
+                assert!(near(wide.right(), shut.right()), "{at}: {shut:?} grew to {wide:?}");
+                assert!(wide.left() < shut.left() && near(wide.top(), place.top()), "{at}: {shut:?} {wide:?}");
+                assert_eq!(row(cx), high, "{at}: the row stays");
+                // Too narrow for one line: under the title, over the lands.
+                let two_lines = high.size.height > px(40. * z);
+                kinds[usize::from(two_lines)] = true;
+                if !two_lines {
+                    least = least.min(f32::from(wide.size.width) / z);
+                }
+                // What is before it is whole, in the row, and not under it.
+                let mut last = high.left();
+                let shows = match (cx.debug_bounds("quick-covers-title"), cx.debug_bounds("quick-covers-dropdowns")) {
+                    _ if two_lines => 0,
+                    (Some(_), _) => 0,
+                    (_, Some(_)) => 1,
+                    _ => 3,
+                };
+                assert!(two_lines || shows == 3 || width < 480, "{at}: only in the narrowest");
+                let before = [format!("{part}-title"), format!("sort-{part}"), format!("layout-{part}")];
+                for before in before.into_iter().take(shows) {
+                    let it = find(cx, before.clone().into());
+                    assert!(it.left() >= last - px(0.5) && it.right() <= wide.left(), "{at}: {before} {it:?} {wide:?}");
+                    last = it.right();
+                }
+                if part == "main" && !two_lines && cx.debug_bounds("quick-covers").is_none() {
+                    let suggest = bounds(cx, "suggest-lands");
+                    assert!(suggest.left() >= last && suggest.right() <= wide.left(), "{at}: {suggest:?} {wide:?}");
+                }
+                // The card ends where the field does, if the window has the room.
+                write(cx, "gi");
+                let preview = bounds(cx, "quick-preview");
+                assert!(
+                    near(preview.right(), wide.right()) || near(preview.left(), px(8.)),
+                    "{at}: {preview:?} by {wide:?}"
+                );
+                press(cx, "escape");
+                press(cx, "escape");
+                draw(cx);
+                assert_eq!(find(cx, id("quick-place")), place, "{at}: back as it was");
+            }
+        }
+    }
+    assert_eq!(kinds, [true; 2], "on one line, on two");
+    assert!(least >= 99.5, "too narrow to type in: {least}");
+}
+
+/// What has given way to the field works while it is typed in.
+#[gpui_kit::test]
+fn a_dropdown_beside_the_field_typed_in_opens(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (_window, mut cx) = deck_of(cx, &fixture);
+    let cx = &mut cx;
+    for width in [1600., 700., 500.] {
+        cx.simulate_resize(size(px(width), px(3000.)));
+        for part in ["main", "side"] {
+            for what in ["sort", "layout"] {
+                draw(cx);
+                let icon = SharedString::from(format!("quick-icon-{part}"));
+                let shut = if there(cx, icon.clone()) { icon } else { field(part) };
+                click(cx, shut);
+                draw(cx);
+                click(cx, SharedString::from(format!("{what}-{part}")));
+                draw(cx);
+                assert!(there(cx, "popup-menu"), "{what}-{part} at {width}");
+                press(cx, "escape");
+                draw(cx);
+                press(cx, "escape");
+            }
+        }
+    }
 }
 
 #[gpui_kit::test]

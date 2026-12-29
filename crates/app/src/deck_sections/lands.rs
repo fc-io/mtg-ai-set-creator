@@ -21,7 +21,12 @@ const GAP: f32 = 2.;
 
 /// How wide the row of icons is, each `size` points at 100%.
 pub(super) fn row_width(size: f32, zoom: f32) -> f32 {
-    5. * (size * zoom + 2. * PADDING * zoom + 2.) + 4. * GAP * zoom
+    5. * row_height(size, zoom) + 4. * GAP * zoom
+}
+
+/// How high it is: an icon, as high as it is wide, with its button's edges.
+pub(super) fn row_height(size: f32, zoom: f32) -> f32 {
+    size * zoom + 2. * PADDING * zoom + 2.
 }
 
 /// The icons in WUBRG order, as [`BASICS`].

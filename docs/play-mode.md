@@ -1053,7 +1053,12 @@ adds it to that section, where a new card goes there.
   added since you last typed, then your typing, then the deck's earlier steps.
 
 In a narrow pane the field gets smaller, then an icon. It widens while you
-type in it, over the buttons beside it if it has to.
+type in it, to the left only: its right edge stays where it was, and the card
+found ends there too. Sort, Layout, the land icons and Suggest Lands get
+smaller to make room, as in a narrower pane; where that is not enough, the
+field is in the place of the land icons and Suggest Lands until you leave it,
+and in the narrowest panes it is only as wide as there is room for, or in the
+place of the dropdowns and the title too.
 
 #### Moving around in a section
 
