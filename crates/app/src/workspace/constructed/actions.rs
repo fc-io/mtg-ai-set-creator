@@ -170,7 +170,7 @@ impl Workspace {
     }
 
     /// Asks for a name with the editor's name prompt (New Creature Type…'s).
-    fn ask_name(
+    pub(in crate::workspace) fn ask_name(
         &mut self,
         question: String,
         text: &str,
@@ -181,33 +181,6 @@ impl Workspace {
     ) {
         let view = cx.new(|cx| Palette::prompt(question, text, hint, window, cx));
         self.show_palette(view, kind, window, cx);
-    }
-
-    pub(in crate::workspace) fn ask_rename_game(
-        &mut self,
-        id: &str,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Result<()> {
-        let game = self.library_or_err()?.game(id)?;
-        self.ask_name(
-            format!("Rename game: {}", game.display_name()),
-            game.custom_name.as_deref().unwrap_or_default(),
-            "Enter a game name, or leave it blank to use the matchup",
-            PaletteKind::RenameGame(id.to_owned()),
-            window,
-            cx,
-        );
-        Ok(())
-    }
-
-    pub(in crate::workspace) fn rename_game(&mut self, id: &str, name: &str, cx: &mut Context<Self>) -> Result<()> {
-        let library = self.library_or_err()?;
-        library.rename_game(id, name)?;
-        let paths = HashSet::from([library.root().join(crate::game_view::file(id))]);
-        self.games_changed(&paths, None, cx);
-        cx.emit(ConstructedEvent::Library);
-        Ok(())
     }
 
     /// New Deck… in the collection `folder`, or in a folder of its decks

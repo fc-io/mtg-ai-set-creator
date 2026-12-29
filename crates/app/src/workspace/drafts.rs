@@ -338,6 +338,8 @@ impl Simulator {
             DraftEvent::Limited(root) => self.watch_limited(root.clone(), cx),
             DraftEvent::Open(path) => self.open_card(path.clone(), cx),
             DraftEvent::Editor(root, task) => self.editor_task(root.clone(), task.clone(), cx),
+            // Only from a pane of the Limited workspace.
+            DraftEvent::Games(_) => {}
         }
     }
 }

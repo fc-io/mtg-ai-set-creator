@@ -7,6 +7,7 @@ use super::{Game, SYNTHETIC, validate as check};
 use crate::Card;
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::path::Path;
@@ -214,6 +215,47 @@ pub fn save_existing(root: &Path, g: &Game) -> Result<()> {
 /// reopen a game, but cannot undo a rename made in another window.
 pub fn save(root: &Path, g: &Game) -> Result<()> {
     save_with(root, g, false, None)
+}
+
+/// A game still being played, as Active Games lists it; none for one closed
+/// or decided.
+fn active_label(game: &Game) -> Option<String> {
+    if game.closed {
+        return None;
+    }
+    let state = game.state().ok()?;
+    if state.loser.is_some() {
+        return None;
+    }
+    Some(format!("{} · Turn {}", game.display_name(), state.turn))
+}
+
+/// The unfinished games of `root` (a set or the Play library), by ID with
+/// their name and turn. One that doesn't read is left out.
+pub fn active(root: &Path) -> BTreeMap<String, String> {
+    let games = report(root).games.into_iter();
+    games.filter_map(|game| active_label(&game).map(|name| (game.id, name))).collect()
+}
+
+/// [`active`]'s entry for the game `id` alone: none when it isn't there,
+/// doesn't read, or is over.
+pub fn active_name(root: &Path, id: &str) -> Option<String> {
+    read(root, id).ok().as_ref().and_then(active_label)
+}
+
+/// Sets the name a game is shown by, without moving its file or touching
+/// its log. Blank restores the matchup. Whether the file changed.
+pub fn set_name(root: &Path, id: &str, name: &str) -> Result<bool> {
+    let name = name.trim();
+    ensure!(!name.chars().any(char::is_control), "Use a single line for the game name.");
+    ensure!(name.chars().count() <= 80, "Use at most 80 characters for the game name.");
+    let name = (!name.is_empty()).then(|| name.to_owned());
+    let game = read(root, id)?;
+    if game.custom_name == name {
+        return Ok(false);
+    }
+    rename(root, &game, name)?;
+    Ok(true)
 }
 
 /// Rename just this version of a saved game, never an older snapshot of the table.

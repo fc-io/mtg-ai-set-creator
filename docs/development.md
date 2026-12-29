@@ -199,7 +199,8 @@ view of one part for a pane, sized by the pane (`DraftView::room`, never
 holds the draft, the undo steps and the bots' job: a pane changes the
 event with `on_desk` only, never its own copy, so two panes on one event
 can't fork it. Opening the event again finds the desk, and the last pane
-to go stops its bots. The panes are for Limited's workspace, which isn't
+to go stops its bots. The games are no pane's: `DraftEvent::Games` asks
+for the set's Game Lobby tab (`workspace/games.rs`). The panes are for Limited's workspace, which isn't
 there yet: only tests open them (`draft_view/pane_tests.rs`).
 
 The pick order (`draft_view/pick_order.rs`) fills its room with a gpui
@@ -241,6 +242,14 @@ holds what it adds. Where the two differ:
   `Virtual::Decks`); the latter (`constructed_view/decks_overview.rs`) counts
   with `DeckFacts`, as the agent does, and is read again whenever
   `take_library` has the library anew.
+- Game tabs, **Game Lobby** and **Active Games** are in
+  `workspace/games.rs`, for the library's games and for a set's: a
+  `GamePlace` each, one (the library) in Constructed, one per added set in
+  Limited (`show_games_of`, called before the session is restored). A set's
+  lobby offers quick decks and its own events' builds, and its games stay in
+  its `games/`; Active Games is read from them, with nothing new written to
+  the set. What such a tab asks of its window is a `LimitedEvent`, which
+  nothing listens to yet.
 - A deck and a `format.toml` are `CardTab`s with a `PlayTab`
   (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
   shared by its tabs) or a `FormatPage`. A deck's `DeckView` writes its
@@ -324,7 +333,8 @@ Copy, Undo Import and an answer's Undo are other things and touch none of
 them. The keys are the text fields' actions (`input::Undo`, `Copy`, …) bound
 in the builders' contexts, so the Edit menu and the focus decide.
 
-Tests: `workspace/constructed/tests.rs`
+Tests: `workspace/games_tests.rs` and `workspace/constructed/games_tests.rs`
+(game tabs), `workspace/constructed/tests.rs`
 (the shell, search, sub-tabs, menus, session, drags and renames),
 `card_steps_tests.rs` and `card_select_tests.rs` (undo and several cards
 beside tabs, the sidebar and moves),

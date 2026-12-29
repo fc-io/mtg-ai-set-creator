@@ -189,13 +189,7 @@ impl Library {
 
     /// Set a display name without moving the game file. Blank restores the matchup.
     pub fn rename_game(&self, id: &str, name: &str) -> Result<()> {
-        let name = name.trim();
-        ensure!(!name.chars().any(char::is_control), "Use a single line for the game name.");
-        ensure!(name.chars().count() <= 80, "Use at most 80 characters for the game name.");
-        let name = (!name.is_empty()).then(|| name.to_owned());
-        let game = self.game(id)?;
-        if game.custom_name != name {
-            store::rename(&self.root, &game, name)?;
+        if store::set_name(&self.root, id, name)? {
             self.record("Rename game", &[game_file(id)]);
         }
         Ok(())

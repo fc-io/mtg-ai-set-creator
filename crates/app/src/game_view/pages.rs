@@ -370,14 +370,17 @@ impl GameView {
                     ))
                     .child(
                         row()
-                            .child(button(cx, ("resume", i), "Resume", true, move |v, cx| {
-                                if v.tab.is_some() {
-                                    cx.emit(ResumeGame(id.clone()));
-                                    return Ok(());
-                                }
-                                let game = store::read(&v.root, &id)?;
-                                v.open(game, cx)
-                            }))
+                            .child(
+                                button(cx, ("resume", i), "Resume", true, move |v, cx| {
+                                    if v.tab.is_some() {
+                                        cx.emit(ResumeGame(id.clone()));
+                                        return Ok(());
+                                    }
+                                    let game = store::read(&v.root, &id)?;
+                                    v.open(game, cx)
+                                })
+                                .debug_selector(move || format!("resume-game-{i}")),
+                            )
                             .child(button(cx, ("replay", i), "Replay", false, move |v, cx| {
                                 let game = store::read(&v.root, &replay_id)?;
                                 v.open(game, cx)?;
@@ -389,15 +392,11 @@ impl GameView {
                                     v.close_game(&close_id, cx)
                                 }))
                             })
+                            .when(self.tab.is_some(), |el| {
+                                el.child(self.rename_button(cx, ("rename", i), delete_id.clone()))
+                            })
                             .when(self.library.is_some(), |el| {
-                                el.when(self.tab.is_some(), |el| {
-                                    el.child(self.rename_button(cx, ("rename", i), delete_id.clone()))
-                                })
-                                .child(self.delete_button(
-                                    cx,
-                                    ("delete", i),
-                                    delete_id,
-                                ))
+                                el.child(self.delete_button(cx, ("delete", i), delete_id))
                             })
                             .when(!reviews.is_empty(), |el| {
                                 let open = self.expanded.as_ref() == Some(&game.id);
@@ -460,15 +459,11 @@ impl GameView {
                                 v.show_replay(None);
                                 Ok(())
                             }))
+                            .when(self.tab.is_some(), |el| {
+                                el.child(self.rename_button(cx, ("closed-rename", i), delete_id.clone()))
+                            })
                             .when(self.library.is_some(), |el| {
-                                el.when(self.tab.is_some(), |el| {
-                                    el.child(self.rename_button(cx, ("closed-rename", i), delete_id.clone()))
-                                })
-                                .child(self.delete_button(
-                                    cx,
-                                    ("closed-delete", i),
-                                    delete_id,
-                                ))
+                                el.child(self.delete_button(cx, ("closed-delete", i), delete_id))
                             }),
                     ),
             );

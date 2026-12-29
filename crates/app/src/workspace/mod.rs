@@ -49,6 +49,7 @@ mod flag_notes;
 mod flags;
 mod folders;
 mod force_sync;
+mod games;
 mod git;
 mod github;
 mod goals;
@@ -341,6 +342,8 @@ pub struct Workspace {
     /// What Play Mode's Constructed adds, when this is it
     /// ([`constructed`]): its project is the Play library.
     constructed: Option<Box<constructed::Constructed>>,
+    /// Whose games have tabs here, and which are in sight ([`games`]).
+    game_tabs: games::GameTabs,
     /// The panes, each a row of tabs ([`pane`]), laid out by `center`
     /// ([`pane_group`]); one until a split.
     panes: Vec<pane::Pane<TabItem>>,
@@ -588,6 +591,7 @@ impl Workspace {
             project: cx.new(|_| Project::open(root.clone())),
             kind,
             constructed,
+            game_tabs: Default::default(),
             panes: vec![pane::Pane::new(pane::PaneId(0))],
             center: pane_group::PaneGroup::new(pane::PaneId(0)),
             active_pane: pane::PaneId(0),

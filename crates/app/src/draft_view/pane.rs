@@ -119,8 +119,11 @@ fn open_desk(root: &Path, id: &str, cx: &mut App) -> Result<Entity<DraftView>> {
 impl DraftView {
     /// `part` of the set at `root` for a pane; with `event`, of that saved
     /// event, which every pane on it shares. The table, the deck, the
-    /// results and the replay need one.
+    /// results and the replay need one. The set's games are no part here:
+    /// they have tabs of their own (`workspace/games.rs`), one table per
+    /// game; a pane leads there with [`DraftEvent::Games`].
     pub(crate) fn open_part(part: Part, root: &Path, event: Option<&str>, cx: &mut App) -> Result<Entity<Self>> {
+        ensure!(part != Part::Games, "A set's games have tabs of their own.");
         let root = card::platform::canonical_or_same(root);
         let of_event = matches!(part, Part::Table | Part::Deck | Part::Results | Part::Replay);
         ensure!(of_event == event.is_some(), "Only an event's own pages open with one.");
@@ -131,7 +134,6 @@ impl DraftView {
             v.pane = Some(Pane { part, id: cx.entity_id(), room: None, desk: None });
             v.navigate(part.page());
             if let Some(desk) = desk {
-                v.set_games(cx);
                 v.follow_desk(desk, cx);
             }
             v

@@ -241,6 +241,9 @@ impl Workspace {
         if let Some(v) = super::set_views::Virtual::of(root, &path) {
             return self.render_virtual_row(ix, v, entry, selected, key_selected, tree_focused, cx);
         }
+        if let Some(row) = self.render_game_row(frame, ix, entry, window, cx) {
+            return row;
+        }
         if self.is_constructed() {
             return self.render_library_row(frame, ix, entry, window, cx);
         }

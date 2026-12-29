@@ -128,7 +128,8 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
     bar, panel or tab of its own; a new command is a set's unless it says
     `.both()`, `.everywhere()` (Limited too) or `.constructed()`
     (`commands/mod.rs`). Where the workspaces differ, match on
-    `WorkspaceKind` (`workspace/kind.rs`).
+    `WorkspaceKind` (`workspace/kind.rs`). Game tabs, Game Lobby and Active
+    Games (`workspace/games.rs`) serve the library and Limited's sets alike.
   - Deck builders: Limited's (`draft_view/play/builder.rs`) and a
     constructed deck's (`deck_view/area.rs`) draw their sections with
     one component, `deck_sections/`, on one layout model,

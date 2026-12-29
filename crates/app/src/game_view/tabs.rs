@@ -1,8 +1,12 @@
-//! Constructed uses the same game view as Limited, inside a workspace pane.
+//! Games in a workspace's panes, the library's or a set's
+//! (`workspace/games.rs`): the same view as the old Limited window's page.
 //! Each setup gets a fresh identity. Once dealt, its saved game identifies
 //! the tab, so reopening a match can focus it rather than fork its log.
 use super::*;
 use std::path::Path;
+
+/// The folder that names tabs with no game yet, each its own.
+pub(crate) const TABS: &str = ".mtg/game-tabs";
 
 pub(super) struct Tab {
     home: PathBuf,
@@ -20,7 +24,7 @@ impl EventEmitter<RenameGame> for GameView {}
 
 impl GameView {
     pub(crate) fn as_tab(&mut self) {
-        let home = self.root.join(".mtg/game-tabs").join(store::new_id());
+        let home = self.root.join(TABS).join(store::new_id());
         self.tab = Some(Tab { path: home.clone(), home, shown: false, room: None, measured: Default::default() });
     }
 
@@ -37,9 +41,28 @@ impl GameView {
         &self.tab.as_ref().expect("a Games tab").path
     }
 
+    /// The folder of the set or library whose games these are.
+    pub(crate) fn games_root(&self) -> &Path {
+        &self.root
+    }
+
+    /// Whether these are a set's games, not the library's.
+    pub(crate) fn is_of_set(&self) -> bool {
+        self.library.is_none()
+    }
+
+    /// The events whose saved builds a new game offers, one per build.
+    #[cfg(test)]
+    pub(crate) fn offered_events(&self) -> Vec<&str> {
+        self.builds.iter().map(|build| build.draft.as_str()).collect()
+    }
+
     pub(crate) fn tab_title(&self) -> String {
         match &self.game {
             Some(g) => Self::timed_label(&g.id, &g.display_name()),
+            // Several sets' lobbies can be open side by side.
+            None if self.is_of_set() && !self.set.code.is_empty() => format!("{} · Game Lobby", self.set.code),
+            None if self.is_of_set() => "Game Lobby".into(),
             None => "Games".into(),
         }
     }

@@ -48,7 +48,8 @@ mod expand_tests;
 #[cfg(test)]
 mod folder_tests;
 mod folders;
-mod games;
+#[cfg(test)]
+mod games_tests;
 #[cfg(all(test, unix))]
 mod git_tests;
 mod import;
@@ -68,7 +69,7 @@ mod set_filter_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 mod transfer;
 #[cfg(test)]
 mod transfer_tests;
@@ -126,9 +127,6 @@ impl EventEmitter<ConstructedEvent> for Workspace {}
 /// What a workspace on the Play library keeps beside the editor's state.
 pub(super) struct Constructed {
     pub(super) library: Library,
-    active_games: std::collections::BTreeMap<String, String>,
-    shown_games: Vec<WeakEntity<crate::game_view::GameView>>,
-    games_suspended: bool,
     pub(super) sets: Sets,
     pub(super) collections: Vec<Collection>,
     /// Each collection's decks, by folder, summed up against its cards.
@@ -190,10 +188,8 @@ impl Workspace {
         let root = card::platform::canonical_or_same(library.root());
         let library = Library::open(&root).unwrap_or(library);
         let (sets, collections, decks, set_choices) = read_library(&library);
+        let games = super::games::GamePlace::library(library.clone());
         let constructed = Constructed {
-            active_games: library.active_games(),
-            shown_games: Vec::new(),
-            games_suspended: false,
             library,
             sets,
             collections,
@@ -215,6 +211,7 @@ impl Workspace {
         };
         let mut workspace =
             Self::build(root, backend, WorkspaceKind::Constructed, Some(Box::new(constructed)), window, cx);
+        workspace.game_tabs.places.push(games);
         workspace.open_library(window, cx);
         workspace
     }
@@ -295,6 +292,15 @@ impl Workspace {
             crate::ui::count(self.collections().len(), "collection", "collections"),
             crate::ui::count(decks, "deck", "decks")
         )
+    }
+
+    /// The decks, to make or change one: the first collection's, or a new
+    /// collection.
+    pub(super) fn open_some_decks(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        match self.collections().first().map(|c| c.folder.clone()) {
+            Some(folder) => self.open_decks_overview(&folder, window, cx),
+            None => self.ask_new_collection(window, cx),
+        }
     }
 
     // ---- Paths and keys ----

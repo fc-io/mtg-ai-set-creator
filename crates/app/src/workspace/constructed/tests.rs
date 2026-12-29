@@ -82,7 +82,7 @@ pub(super) fn open<'a>(
     (workspace.unwrap(), vcx)
 }
 
-pub(super) fn draw(cx: &mut VisualTestContext) {
+pub(in crate::workspace) fn draw(cx: &mut VisualTestContext) {
     cx.update(|window, _| window.refresh());
     cx.run_until_parked();
 }
@@ -116,7 +116,7 @@ pub(super) fn at(cx: &mut VisualTestContext, selector: String) -> Point<Pixels> 
     cx.debug_bounds(selector).unwrap_or_else(|| panic!("{selector} isn't drawn")).center()
 }
 
-pub(super) fn click(cx: &mut VisualTestContext, selector: String) {
+pub(in crate::workspace) fn click(cx: &mut VisualTestContext, selector: String) {
     let point = at(cx, selector);
     cx.simulate_click(point, Modifiers::default());
     draw(cx);

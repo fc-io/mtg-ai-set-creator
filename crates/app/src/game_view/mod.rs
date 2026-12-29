@@ -1,7 +1,8 @@
 //! A game table that plays like paper Magic: zones and cards, no rules.
 //! Every move, a person's or a bot's, is one entry in the game's log,
 //! recorded and saved through [`GameView::commit`]; the table drawn is
-//! that log replayed. Mounted as Play Mode's Games page.
+//! that log replayed. A tab of Constructed's and Limited's workspaces
+//! ([`tabs`]), and the old Limited window's Games page.
 use crate::{theme, zoom::pt};
 use anyhow::{Context as _, Result, anyhow, ensure};
 use card::draft::Source;
@@ -11,7 +12,7 @@ use gpui_kit::*;
 use std::path::PathBuf;
 
 mod tabs;
-pub(crate) use tabs::{RenameGame, ResumeGame};
+pub(crate) use tabs::{RenameGame, ResumeGame, TABS};
 mod ai_bar;
 #[cfg(test)]
 pub(crate) use ai_bar::{editor_window, open_set_up_ai};

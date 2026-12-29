@@ -264,8 +264,9 @@ impl Workspace {
             })
             .collect();
         let only_empty = panes.len() == 1 && panes[0].tabs.is_empty();
+        // A set's folder in Limited is outside this one: whole, as its tabs.
         let mut expanded: Vec<String> =
-            self.expanded.iter().filter_map(|path| path.strip_prefix(&root).ok()).map(card::paths::slashed).collect();
+            self.expanded.iter().map(|path| card::paths::slashed(path.strip_prefix(&root).unwrap_or(path))).collect();
         expanded.sort();
         // The filter, the skeleton's type, the batch's choice and Not Now are kept
         // as they change.

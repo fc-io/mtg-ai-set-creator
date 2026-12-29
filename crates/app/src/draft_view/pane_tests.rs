@@ -257,11 +257,10 @@ fn every_part_draws_alone_in_a_narrow_pane(cx: &mut TestAppContext) {
         assert!(el.right() <= px(420.), "{part:?}: {el:?}");
         assert!(shown.bounds(("tab", 0usize)).is_none(), "{part:?}: the window's buttons are not its own");
     }
-    let games = cx.update(|cx| DraftView::open_part(Part::Games, folder.path(), None, cx)).unwrap();
-    let games = Shown::new(games, 900., cx);
-    assert_eq!(games.view.read_with(&games.cx, |v, _| v.shown_part()), Some(Part::Games));
-    // Only an event's pages need an event.
-    for (part, event) in [(Part::Table, None), (Part::Events, Some(id.as_str())), (Part::Deck, Some("gone"))] {
+    // Only an event's pages need an event; games have tabs of their own.
+    for (part, event) in
+        [(Part::Games, None), (Part::Table, None), (Part::Events, Some(id.as_str())), (Part::Deck, Some("gone"))]
+    {
         assert!(cx.update(|cx| DraftView::open_part(part, folder.path(), event, cx)).is_err(), "{part:?}");
     }
 }
@@ -405,4 +404,43 @@ fn a_draft_changed_outside_stops_every_pane_until_it_is_opened_again(cx: &mut Te
             assert!(v.error.is_none() && v.current.as_ref().is_some_and(|now| now.excluded), "{:?}", v.error);
         });
     }
+}
+
+/// A pane has no game table of its own: it asks for the set's Game Lobby,
+/// with the event whose deck to play.
+#[gpui_kit::test]
+fn a_pane_leads_to_the_sets_game_lobby(cx: &mut TestAppContext) {
+    init(cx);
+    let folder = sample_copy(&["draft-night"]);
+    let mut d = saved(folder.path());
+    while !d.complete() {
+        for seat in 0..draft::SEATS {
+            let turn = d.turn(seat).unwrap();
+            let id = turn.offered[0];
+            let who = if seat == 0 { Source::Human } else { Source::Local };
+            let (why, plan) = if seat == 0 { ("", "") } else { ("Why.", "Plan.") };
+            d.lock(seat, turn, id, who, why.into(), plan.into()).unwrap();
+        }
+    }
+    let build = draft::deck::local_build(&d, 0);
+    d.builds.push(draft::Build { source: Source::Human, ..build });
+    store::save(folder.path(), &d).unwrap();
+    let deck = part(Part::Deck, folder.path(), &d.id, cx);
+    let lobby = cx.update(|cx| DraftView::open_part(Part::Lobby, folder.path(), None, cx)).unwrap();
+    let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let _asked = [&deck, &lobby].map(|view| {
+        let asked = asked.clone();
+        cx.update(|cx| {
+            cx.subscribe(view, move |_, event: &DraftEvent, _| {
+                if let DraftEvent::Games(event) = event {
+                    asked.borrow_mut().push(event.clone());
+                }
+            })
+        })
+    });
+    deck.update(cx, |v, cx| v.play_deck(cx).unwrap());
+    lobby.update(cx, |v, cx| v.open_games(cx));
+    assert_eq!(asked.borrow().as_slice(), [Some(d.id), None]);
+    assert_eq!(deck.read_with(cx, |v, _| v.shown_part()), Some(Part::Deck));
+    assert_eq!(lobby.read_with(cx, |v, _| v.shown_part()), Some(Part::Lobby));
 }

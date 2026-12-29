@@ -55,6 +55,11 @@ pub enum DraftEvent {
     Library,
     /// The limited set is now this one (`None`: none).
     Limited(Option<PathBuf>),
+    /// From a pane: show the set's Game Lobby, with your latest build of
+    /// this event in seat 1. Its games are tabs of the workspace's own, so
+    /// that a game has one table however many panes the set is in.
+    #[cfg_attr(not(test), expect(dead_code, reason = "the Limited workspace opens the lobby"))]
+    Games(Option<String>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -449,6 +454,9 @@ impl DraftView {
     }
     /// The limited set's Games page: its saved games and a new game.
     pub(crate) fn open_games(&mut self, cx: &mut Context<Self>) {
+        if self.in_pane() {
+            return cx.emit(DraftEvent::Games(None));
+        }
         let Some(game) = self.game.clone() else { return };
         self.show_games(sets::Games::Limited, cx);
         game.update(cx, |game, _| game.show_home());
@@ -479,6 +487,10 @@ impl DraftView {
     pub(crate) fn play_deck(&mut self, cx: &mut Context<Self>) -> Result<()> {
         let d = self.current.clone().ok_or_else(|| anyhow::anyhow!("Open a draft first."))?;
         ensure!(d.latest(0).is_some(), "Save a build first.");
+        if self.in_pane() {
+            cx.emit(DraftEvent::Games(Some(d.id)));
+            return Ok(());
+        }
         let game = self.game.clone().ok_or_else(|| anyhow::anyhow!("Pick a set first."))?;
         self.show_games(sets::Games::Limited, cx);
         game.update(cx, |game, _| game.setup_from_draft(&d));

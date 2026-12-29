@@ -3,7 +3,7 @@
 //! versioned game is always authoritative, including after an undo, an
 //! archive restore or a change outside the app.
 use super::Library;
-use crate::game::Game;
+use crate::game::store;
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::PathBuf;
@@ -11,27 +11,11 @@ use std::path::PathBuf;
 /// A local index, outside the library's and collections' histories.
 pub const ACTIVE_GAMES: &str = ".mtg/Active Games";
 
-fn active_label(game: &Game) -> Option<String> {
-    if game.closed {
-        return None;
-    }
-    let state = game.state().ok()?;
-    if state.loser.is_some() {
-        return None;
-    }
-    Some(format!("{} · Turn {}", game.display_name(), state.turn))
-}
-
 impl Library {
     /// Rebuild at startup, including saves made before the folder existed.
     /// A broken or read-only index never prevents resuming a good game.
     pub fn active_games(&self) -> BTreeMap<String, String> {
-        let active: BTreeMap<_, _> = self
-            .games_report()
-            .games
-            .into_iter()
-            .filter_map(|game| active_label(&game).map(|name| (game.id, name)))
-            .collect();
+        let active = store::active(self.root());
         if let Some(dir) = self.resume_folder() {
             if let Ok(files) = fs::read_dir(&dir) {
                 for file in files.flatten() {
@@ -56,7 +40,7 @@ impl Library {
         if !super::games::is_game_id(id) {
             return None;
         }
-        let label = self.game(id).ok().as_ref().and_then(active_label);
+        let label = store::active_name(self.root(), id);
         if let Some(dir) = self.resume_folder() {
             if let Some(name) = &label {
                 write_entry(&dir, id, name);
