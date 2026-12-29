@@ -128,8 +128,10 @@ impl CardTab {
         }
     }
 
-    /// A deck's sidebar, where a card has its commands: its flag as a
-    /// card's ([`CardTab::render_flag`]), the deck's commands, its facts, the card last hovered and its notes ([`DeckView::render_side`]).
+    /// A deck's sidebar, where a card has its commands: the card last
+    /// hovered ([`DeckView::render_side_card`]), the deck's flag as a
+    /// card's ([`CardTab::render_flag`]), then its checks, commands and
+    /// facts ([`DeckView::render_side`]).
     pub(super) fn render_deck_sidebar(
         &self,
         deck: &Entity<DeckView>,
@@ -137,8 +139,10 @@ impl CardTab {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let width = resize::sidebar_width(cx);
-        let content = deck.update(cx, |deck, cx| deck.render_side(f32::from(width), window, cx));
+        let (card, content) =
+            deck.update(cx, |deck, cx| (deck.render_side_card(f32::from(width), window, cx), deck.render_side(cx)));
         sidebar::frame("deck-sidebar", cx)
+            .children(card)
             .children(self.render_flag(cx))
             .child(content)
             .test_support()

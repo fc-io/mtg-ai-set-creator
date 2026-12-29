@@ -1,11 +1,11 @@
-//! What goes with the deck preview's sections: in the sidebar right of it
-//! ([`DeckView::render_side`], where a card's tab has its commands), the
-//! legality and the usual limits as quiet hints that never block anything,
-//! the deck's commands, its facts (counts, the mana curve, colors, lands)
-//! and the last card hovered, large, with its type line, rules text, set
-//! and how many the deck holds; above the sections, what became of the
-//! person's edits, and the sample hand. The deck's notes are only in its
-//! TOML.
+//! What goes with the deck preview's sections: in the sidebar right of it,
+//! where a card's tab has its commands, the last card hovered, large, with
+//! its type line, rules text, set and how many the deck holds
+//! ([`DeckView::render_side_card`]), and under it ([`DeckView::render_side`])
+//! the legality and the usual limits as quiet hints that never block
+//! anything, the deck's commands and its facts (counts, the mana curve,
+//! colors, lands); above the sections, what became of the person's edits,
+//! and the sample hand. The deck's notes are only in its TOML.
 use super::*;
 use crate::card_tab::sidebar;
 use crate::deck_sections::hover;
@@ -372,21 +372,34 @@ impl DeckView {
         side_section("Facts", list, cx)
     }
 
-    /// The sidebar right of the preview, `width` wide.
-    pub(crate) fn render_side(&mut self, width: f32, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
-        let Some(facts) = self.facts() else { return div().into_any_element() };
-        // The rows' own padding, on both sides.
+    /// The top of the sidebar, `width` wide: the card last hovered, or
+    /// where it will show. No heading: the card says what it is.
+    pub(crate) fn render_side_card(
+        &self,
+        width: f32,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        self.open.as_ref()?;
+        // The padding (`px_3`), on both sides.
         let inner = width - 2. * 12. * crate::zoom::get(cx) - 2.;
         let card = match self.last_hovered().and_then(|shown| self.card_preview(shown, inner, window, cx)) {
             Some(preview) => preview,
             None => div().child(note("Hover over a card to see it here.", cx)),
         };
+        let card = div().id("deck-side-card").flex_none().px_3().pt_3().pb_1().child(card);
+        Some(card.test_support().into_any_element())
+    }
+
+    /// The sidebar right of the preview, under the card
+    /// ([`Self::render_side_card`]).
+    pub(crate) fn render_side(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let Some(facts) = self.facts() else { return div().into_any_element() };
         stack()
             .gap_0()
             .children(self.side_lints(&facts, cx))
             .child(self.side_commands(cx))
             .child(self.side_facts(&facts, cx))
-            .child(side_section("Card", div().px_2().child(card), cx))
             .child(
                 sidebar::archive_button(cx)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::ArchiveDeck), cx))

@@ -7,7 +7,8 @@ use std::path::PathBuf;
 
 use card::play::{How, Library, deck_rel};
 use card::reviews::{self, Author, Kind};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+use gpui_kit::test::TestWindowExt as _;
+use gpui_kit::{Entity, Modifiers, ScrollDelta, ScrollWheelEvent, TestAppContext, VisualTestContext, point, px, size};
 
 use super::super::Workspace;
 use super::super::reviews_tests::{assert_flag_count_fits, press};
@@ -371,4 +372,63 @@ fn a_library_reached_through_a_link_has_the_windows_paths(cx: &mut TestAppContex
     view.update_in(cx, |this, window, cx| this.set_flags(&[path(&library, BURN)], Some("Lands?"), window, cx));
     settle(cx);
     assert_eq!(last_step(&library), "Flag deck Burn for review");
+}
+
+/// The card last hovered is the first thing in a deck's sidebar, over the
+/// flag, the checks, the commands and the facts; a double-faced one in a low
+/// window still leaves them a scroll away.
+#[gpui_kit::test]
+fn the_card_hovered_tops_a_decks_sidebar(cx: &mut TestAppContext) {
+    let (dir, library) = with_burn();
+    let delver = "name='Delver'\nmana_cost='{U}'\ntype_line='Creature — Human'\nlayout='transform'\ncollector_number='3'\n\
+                  [[faces]]\nname='Insect'\ntype_line='Creature — Insect'\n";
+    fs::write(dir.path().join("Alpha/card/delver.toml"), delver).unwrap();
+    let mut deck = library.deck(BURN).unwrap();
+    deck.main.push("1 ALP:delver".into());
+    library.save_deck(BURN, &deck).unwrap();
+    library.flag_deck(BURN, true).unwrap();
+    let (view, cx) = window(cx, &library);
+    open(&view, BURN, cx);
+    let bounds = |cx: &mut VisualTestContext, id: &'static str| {
+        draw(cx);
+        cx.update(|window, _| window.find(id).bounds())
+    };
+    let in_order = |cx: &mut VisualTestContext| {
+        let side = bounds(cx, "deck-sidebar");
+        let card = bounds(cx, "deck-side-card");
+        assert_eq!(card.top(), side.top(), "at the very top");
+        assert!(card.left() >= side.left() && card.right() <= side.right());
+        let below = ["sidebar-flag", "Draw Seven", "archive-card"].map(|id| bounds(cx, id));
+        let mut end = card.bottom();
+        for next in below {
+            assert!(next.top() >= end, "{next:?} under {end:?}");
+            end = next.bottom();
+        }
+        (side, card)
+    };
+    // Nothing hovered yet: the note is there.
+    let (_, empty) = in_order(cx);
+    let hover = |cx: &mut VisualTestContext, tile: &'static str| {
+        let at = bounds(cx, tile).origin + point(px(20.), px(3.));
+        cx.simulate_mouse_move(at, None, Modifiers::default());
+        draw(cx);
+        draw(cx);
+    };
+    hover(cx, "deck-tile-main-ALP:bolt");
+    let (_, bolt) = in_order(cx);
+    assert!(bolt.size.height > empty.size.height + px(200.), "the card, large: {bolt:?}");
+    hover(cx, "deck-tile-main-ALP:delver");
+    let (_, delver) = in_order(cx);
+    assert!(delver.size.height > bolt.size.height, "both sides, one over the other: {delver:?}");
+    // In a low window the end of the sidebar is under the edge until scrolled to.
+    cx.simulate_resize(size(px(1200.), px(500.)));
+    let (side, _) = in_order(cx);
+    assert!(bounds(cx, "archive-card").top() > side.bottom());
+    cx.simulate_event(ScrollWheelEvent {
+        position: side.center(),
+        delta: ScrollDelta::Pixels(point(px(0.), px(-5000.))),
+        ..Default::default()
+    });
+    let last = bounds(cx, "archive-card");
+    assert!(last.bottom() <= side.bottom() && last.top() > side.top(), "{last:?} in {side:?}");
 }

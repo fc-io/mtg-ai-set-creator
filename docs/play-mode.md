@@ -1129,8 +1129,10 @@ agent's that only sorts the deck or puts its cards in other columns is a
 step like your own. The TOML view
 has its own undo, of the text.
 
-The sidebar right of the preview (**◨ Commands**, as a card's) has:
+The sidebar right of the preview (**◨ Commands**, as a card's) has, from the top:
 
+- the card last hovered, large, with its text and how many the deck holds;
+- the deck's flag and its last comments, if it is flagged for review;
 - **Checks**: a card that isn't **legal** in the collection (in red: its set
   isn't one of its format's), more than four copies of a card, a main deck
   under 60 cards, a sideboard over 15, a card no known set has. They never
@@ -1143,9 +1145,7 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has:
   **Duplicate Deck…**, **Rename Deck…**, **Copy Deck List** and **Export to
   Cockatrice (.cod)…**;
 - **Facts**: the main deck's and the sideboard's counts, lands and
-  creatures, the mana curve and the spells by color;
-- **Card**: the card last hovered, large, with its text and how many the
-  deck holds.
+  creatures, the mana curve and the spells by color.
 
 With the sidebar closed, the card under the pointer shows beside it: the
 image alone, clearly larger than the card and turned to be read if it lies
