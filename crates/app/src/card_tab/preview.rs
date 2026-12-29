@@ -17,7 +17,7 @@ impl CardTab {
         }
         let fit = self.view == CardView::Preview && self.both_fit(cx);
         (self.sides_state.both, self.side) = sides::flip_step(fit, self.sides_state.both, self.side, self.sides());
-        self.view = CardView::Preview;
+        self.view = self.comparison_choice(CardView::Preview, cx);
         self.refresh_art_versions(cx);
         cx.notify();
     }
@@ -54,7 +54,7 @@ impl CardTab {
             return;
         }
         self.turns = if clockwise { rotation::clockwise(self.turns) } else { rotation::counterclockwise(self.turns) };
-        self.view = CardView::Preview;
+        self.view = self.comparison_choice(CardView::Preview, cx);
         cx.notify();
     }
 
@@ -141,6 +141,11 @@ impl CardTab {
                 ))
                 .into_any_element(),
         };
+        self.center_image(body, cx)
+    }
+
+    pub(super) fn center_image(&self, body: AnyElement, cx: &App) -> AnyElement {
+        let colors = theme::colors(cx);
         // The card at its size, centered in a box that is the pane's size or,
         // when the card is larger, the card's, so it scrolls rather than
         // being pushed off the top and left.

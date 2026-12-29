@@ -227,6 +227,9 @@ impl Workspace {
         let pane = &mut self.panes[pane_ix];
         pane.active = ix.min(pane.len().saturating_sub(1));
         pane.scroll.scroll_to_item(pane.active.saturating_sub(pane.pinned_count()));
+        if let Some(tab) = self.active_card_tab() {
+            tab.update(cx, |tab, cx| tab.follow_comparison(cx));
+        }
         self.focus_active_tab(window, cx);
         self.save_session(cx);
         cx.notify();

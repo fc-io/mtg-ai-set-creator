@@ -8,6 +8,8 @@ use card::SetMeta;
 pub struct Project {
     pub root: PathBuf,
     pub set: SetMeta,
+    /// Last comparison view selected in this project, never a card setting.
+    pub prefer_original: std::cell::Cell<bool>,
     /// Why `set.toml` doesn't parse; the set keeps its last good metadata.
     pub set_error: Option<String>,
     /// The files opened in this window since the set opened, newest first,
@@ -25,7 +27,14 @@ const RECENT_FILES: usize = 50;
 impl Project {
     pub fn open(root: PathBuf) -> Self {
         let art_styles = crate::card_tab::ArtStyleChoices::read(&root);
-        let mut project = Self { root, set: SetMeta::default(), set_error: None, recent_files: Vec::new(), art_styles };
+        let mut project = Self {
+            root,
+            set: SetMeta::default(),
+            set_error: None,
+            recent_files: Vec::new(),
+            art_styles,
+            prefer_original: std::cell::Cell::new(true),
+        };
         project.reload_set();
         project
     }

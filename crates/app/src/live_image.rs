@@ -156,6 +156,11 @@ pub fn file_img(path: PathBuf, cx: &App) -> Img {
     img(move |_: &mut Window, cx: &mut App| drawn(&path, cx))
 }
 
+/// Loading is distinct from failure so a good image never flashes an error.
+pub(crate) fn unavailable(path: &Path, cx: &App) -> bool {
+    cx.try_global::<Sources>().is_some_and(|s| matches!(s.0.borrow().0.get(path), Some(Drawn::Nothing)))
+}
+
 /// The drawing of `path` for GPUI: the image, an error (drawn blank) for
 /// nothing, and `None` (blank, still loading) while it is drawn off the UI
 /// thread, which starts here the first time.

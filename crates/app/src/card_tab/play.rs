@@ -152,6 +152,7 @@ impl CardTab {
     /// Whether the tab's Preview has a sidebar, when open: a card's, a
     /// lore page's, a deck's.
     pub(super) fn has_sidebar(&self, cx: &App) -> bool {
-        self.view == CardView::Preview && (self.is_card() || self.is_lore(cx) || self.deck().is_some())
+        matches!(self.view, CardView::Preview | CardView::Original)
+            && (self.is_card() || self.is_lore(cx) || self.deck().is_some())
     }
 }

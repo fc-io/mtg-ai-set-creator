@@ -546,6 +546,12 @@ note what's left of it.
 
 ## Later
 
+- **On hold — artwork extraction.** For cards with only a finished `card_image`,
+  start with standard frame proportions, refine the illustration bounds and
+  allow manual cropping. Save as a normal art version, never changing the
+  original or replacing existing art. Include bulk extraction and reporting;
+  handle unusual frames separately.
+
 - Shared formats ([Sharing a format](docs/play-mode.md#sharing-a-format)):
   tested through local repositories; try creating, inviting and opening one
   on GitHub live. A format could say where its sets are shared, for whoever

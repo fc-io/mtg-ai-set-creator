@@ -88,6 +88,15 @@ impl RenderOptions {
     }
 }
 
+/// The card editor's live Preview draws the editable fields, even when
+/// a finished image takes precedence for exports, decks and other views.
+/// Leave normal art resolution (including the other faces) to the renderer.
+pub fn native_preview(card: &Card) -> Card {
+    let mut preview = card.clone();
+    preview.card_image = None;
+    preview
+}
+
 /// `card` with `art` set to the art drawn: the options' `art_override`,
 /// else the card's `art`, else the image in `card art/` matching its name
 /// ([`card::art_versions::primary_art`]).
@@ -282,6 +291,30 @@ mod tests {
             let (w, h) = image.dimensions();
             assert_eq!(image.get_pixel(w / 2, h / 2)[3], 255);
         }
+    }
+
+    #[test]
+    fn native_preview_uses_the_illustration_and_live_fields_without_changing_the_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for (file, color) in
+            [("scan.png", [10, 200, 30, 255]), ("painting.png", [70, 50, 180, 255]), ("next.png", [180, 80, 40, 255])]
+        {
+            RgbaImage::from_pixel(64, 88, image::Rgba(color)).save(root.join(file)).unwrap();
+        }
+        let mut card = Card::named("Example");
+        card.card_image = Some("scan.png".into());
+        card.art = Some("painting.png".into());
+        let draw = |c: &Card| render(c, &SetMeta::default(), root, &RenderOptions::default()).unwrap();
+        let original = draw(&card);
+        let first = draw(&native_preview(&card));
+        assert_eq!(first.get_pixel(372, 260).0, [70, 50, 180, 255]);
+        card.name = "Revised".into();
+        assert!(first != draw(&native_preview(&card)));
+        card.art = Some("next.png".into());
+        assert_eq!(draw(&native_preview(&card)).get_pixel(372, 260).0, [180, 80, 40, 255]);
+        assert!(original == draw(&card));
+        assert_eq!(card.card_image.as_deref(), Some("scan.png"));
     }
 
     #[test]

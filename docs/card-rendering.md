@@ -50,6 +50,11 @@ MSE/Card Conjurer export), show it unchanged, just like Cockatrice's CUSTOM fold
 file. Use it when a card has a frame we don't draw (sagas, split, adventure, showcase, full-art lands) or the
 designer has a finished render already. `art` stays the art-window picture for the procedural renderer.
 
+In the editor, **Original** shows the supplied file without cropping. If it is missing or unreadable,
+the tab says so rather than silently substituting a drawing. **Preview** renders a temporary copy
+without `card_image`, so changes to text or art show immediately. Switching views does not edit the
+file or change the image used for overviews, deck building, games, printing or export.
+
 **Layout spec, M15 regular at 744 × 1039 (px, x,y,w,h).** These are measured from two independent
 template specs: Card Conjurer (fractions of 1500×2100) and MSE m15 (375×523 px), both converted.
 They agree to within about 4 px.

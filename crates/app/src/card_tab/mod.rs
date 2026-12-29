@@ -36,6 +36,7 @@ pub mod kind;
 mod lints;
 mod lore;
 mod markdown_view;
+mod original;
 pub mod overlay;
 mod play;
 mod preview;
@@ -79,6 +80,8 @@ pub const PREVIEW_DELAY: Duration = Duration::from_millis(150);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardView {
+    /// The finished image supplied alongside the editable card.
+    Original,
     /// A card's preview; the Print Run tab's List.
     Preview,
     /// The Print Run tab's Preview: the pages as they print.
@@ -376,7 +379,7 @@ impl CardTab {
         };
         tab.follow_play(window, cx);
         tab.parse(&text, cx);
-        tab.preview_card = tab.card.clone();
+        tab.follow_comparison(cx);
         tab.refresh_art_versions(cx);
         tab.refresh_lore(cx);
         tab.refresh_review(cx);
@@ -550,14 +553,17 @@ impl CardTab {
     pub fn toggle_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let view = match self.view {
             CardView::Preview if self.is_run() => CardView::Sheet,
-            CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
-            CardView::Toml | CardView::History | CardView::Review if self.kind().has_preview() => CardView::Preview,
+            CardView::Original | CardView::Preview | CardView::Sheet | CardView::Configure => CardView::Toml,
+            CardView::Toml | CardView::History | CardView::Review if self.kind().has_preview() => {
+                self.preferred_image(cx)
+            }
             CardView::Toml | CardView::History | CardView::Review => CardView::Toml,
         };
         self.set_view(view, window, cx);
     }
 
     pub fn set_view(&mut self, view: CardView, window: &mut Window, cx: &mut Context<Self>) {
+        let view = self.comparison_choice(view, cx);
         self.view = view;
         if view == CardView::History && self.history.selected.is_none() {
             self.select_default_version(cx);
@@ -617,11 +623,22 @@ impl CardTab {
         }
         match self.project.read(cx).set.parse_card(text) {
             Ok(card) => {
-                self.card = Some(card.clone());
+                let changed = self.card.take().is_some_and(|mut previous| {
+                    // Automatic numbering on disk is not an edit by the user.
+                    // Keep the new number for Preview without leaving Original.
+                    if text == self.disk_text {
+                        previous.collector_number.clone_from(&card.collector_number);
+                    }
+                    previous != card
+                });
+                self.card = Some(card);
+                if changed {
+                    self.follow_card_edit(cx);
+                }
                 self.parse_error = None;
                 self.lints_checked = Some(card::archive::now());
                 if self.preview_task.is_none() {
-                    self.preview_card = Some(card);
+                    self.update_native_preview();
                 }
             }
             Err(err) => self.parse_error = Some(describe_error(text, &err)),
@@ -646,7 +663,7 @@ impl CardTab {
                 cx.background_executor().timer(PREVIEW_DELAY).await;
                 this.update(cx, |this, cx| {
                     this.preview_task = None;
-                    this.preview_card = this.card.clone();
+                    this.update_native_preview();
                     this.refresh_lore(cx);
                     cx.notify();
                 })

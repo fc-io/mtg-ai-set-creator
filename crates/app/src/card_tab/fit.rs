@@ -109,7 +109,8 @@ impl CardTab {
 
     /// The card's width in the preview: the fit up to 360 pt, times the zoom.
     pub(super) fn preview_width(&self, cx: &App) -> Pixels {
-        let room = self.preview_room(cx).map(|room| zoom::fit_width(room, self.turns));
+        let turns = if self.view == super::CardView::Original { 0 } else { self.turns };
+        let room = self.preview_room(cx).map(|room| zoom::fit_width(room, turns));
         zoom::shown(zoom::BASE_WIDTH, crate::zoom::get(cx), room)
     }
 

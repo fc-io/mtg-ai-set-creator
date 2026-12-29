@@ -41,9 +41,9 @@ impl CardTab {
 
     pub(super) fn render_toolbar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
-        let fit = ToolbarFit::for_width(self.width(), self.is_run());
+        let fit = ToolbarFit::for_width(self.width(), self.is_run() || self.has_original());
         // Markdown: Edit, Preview, History ([`super::markdown_view`]).
-        let views = if self.is_markdown() {
+        let mut views = if self.is_markdown() {
             vec![
                 ("Edit", CardView::Toml, true),
                 // Left out like a card's print preview (the second slot).
@@ -65,6 +65,9 @@ impl CardTab {
                 ("Review", CardView::Review, self.has_review()),
             ]
         };
+        if self.has_original() {
+            views.insert(0, ("Original", CardView::Original, true));
+        }
         let view_menu = (fit == ToolbarFit::Tiny).then(|| self.render_view_menu(views.clone(), cx));
         // "History 12": the file's versions ([`super::history_view::summary`]).
         let (history_label, history_tip) = super::history_view::summary(&self.history);
@@ -137,7 +140,12 @@ impl CardTab {
                         .children(views.iter().enumerate().filter(|(_, (_, _, enabled))| *enabled).map(
                             |(ix, &(label, view, enabled))| {
                                 segment(
-                                    ["view-preview", "view-sheet", "view-toml", "view-history", "view-review"][ix],
+                                    if view == CardView::Original {
+                                        "view-original"
+                                    } else {
+                                        ["view-preview", "view-sheet", "view-toml", "view-history", "view-review"]
+                                            [ix - usize::from(self.has_original())]
+                                    },
                                     label,
                                     view,
                                     enabled,

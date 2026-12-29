@@ -47,6 +47,7 @@ impl Render for CardTab {
             self.sync_run_fields(window, cx);
         }
         let content = match self.view {
+            CardView::Original => self.render_original(cx),
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview if self.is_markdown() => self.render_markdown(cx),
             CardView::Preview if self.kind() == TabKind::ArtStyle => self.render_style_preview(cx),

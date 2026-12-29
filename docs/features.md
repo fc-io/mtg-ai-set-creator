@@ -299,6 +299,11 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   where both don't fit, one side shows and **⇋ Flip** turns to the other.
   Rotation and zoom apply to both. Split, adventure and flip cards are
   one image. Cards marks double-faced cards with "⇋".
+- Cards with a finished [`card_image`](card-rendering.md)
+  open on **Original**. Choose **Preview** beside it to see the editable
+  card drawn with the set's template and illustration. Both views zoom.
+  The editor remembers the choice between imported cards in this project.
+  Edits show Preview; typing in TOML keeps the cursor there.
 - A card tab shows that image (Preview: 360 pt wide at 100%, smaller in a
   narrow pane, where the sidebar hides itself) or the card's TOML
   (`⌘E`), with [autocomplete](writing-toml.md#editing-in-the-app) for

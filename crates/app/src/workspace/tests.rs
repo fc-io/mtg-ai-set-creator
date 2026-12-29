@@ -1,6 +1,8 @@
 //! The workspace in a headless window, on a set in a temporary folder:
 //! Open in New Tab opens its tab in the background.
 
+mod original;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
