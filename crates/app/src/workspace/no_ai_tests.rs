@@ -60,6 +60,101 @@ pub(super) fn shown(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestConte
     })
 }
 
+const PERSIST: &str = "name = 'Mossling'\ntype_line = 'Creature — Plant'\nmana_cost = '{G}'\npower = '1'\ntoughness = '1'\nart_prompt = 'A tiny plant'\nrules_text = 'Persist'\n";
+
+fn open_linted_card(workspace: &Entity<Workspace>, text: &str, cx: &mut VisualTestContext) -> std::path::PathBuf {
+    let path = card(workspace, "Mossling", cx);
+    std::fs::write(&path, text).unwrap();
+    workspace.update_in(cx, |this, window, cx| {
+        this.right_open = false;
+        this.open_path(path.clone(), window, cx);
+    });
+    cx.run_until_parked();
+    show_sidebar(workspace, cx);
+    path
+}
+
+// Art and other lints can precede this one, depending on the project.
+fn reminder_row(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> usize {
+    workspace.read_with(cx, |w, cx| {
+        let lints = w.active_card_tab().unwrap().read(cx).lints(cx);
+        lints.iter().position(|lint| lint.id == "reminder-text").expect("missing reminder")
+    })
+}
+
+#[gpui_kit::test]
+fn the_persist_fix_works_in_commands_without_ai(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Mossling"], cx);
+    let path = open_linted_card(&workspace, PERSIST, cx);
+    let ix = reminder_row(&workspace, cx);
+    assert!(shown(("lint-fix", ix), cx));
+    assert!(!shown(("lint-agent-fix", ix), cx));
+    click(("lint-fix", ix), cx);
+    workspace.update(cx, |w, cx| w.write_all(cx));
+    let after = std::fs::read_to_string(path).unwrap();
+    let card = card::Card::from_toml(&after).unwrap();
+    assert!(card.rules_text.as_deref().unwrap().starts_with("Persist (When this creature dies,"));
+    assert!(!shown(("lint-fix", ix), cx));
+    workspace.read_with(cx, |w, cx| {
+        let lints = w.active_card_tab().unwrap().read(cx).lints(cx);
+        assert!(lints.iter().any(|lint| lint.id == "no-art"));
+        assert!(!lints.iter().any(|lint| lint.id == "reminder-text"));
+    });
+    assert!(!setup_open(&workspace, cx));
+    assert!(!workspace.read_with(cx, |w, _| w.right_open));
+}
+
+#[gpui_kit::test]
+fn a_lint_needing_ai_opens_setup_instead_of_changing_the_card(cx: &mut TestAppContext) {
+    let (workspace, cx, _dir) = workspace(&["Mossling"], cx);
+    let path = open_linted_card(&workspace, &PERSIST.replace("Persist", "Kicker {2}"), cx);
+    let before = std::fs::read_to_string(&path).unwrap();
+    let ix = reminder_row(&workspace, cx);
+    assert!(shown(("lint-agent-fix", ix), cx));
+    assert!(!shown(("lint-fix", ix), cx));
+    click(("lint-agent-fix", ix), cx);
+    assert!(setup_open(&workspace, cx));
+    assert!(!workspace.read_with(cx, |w, _| w.right_open));
+    assert_eq!(std::fs::read_to_string(path).unwrap(), before);
+}
+
+#[derive(Default)]
+struct LintRecorder(std::sync::Mutex<Vec<String>>);
+
+impl crate::agent::AgentBackend for LintRecorder {
+    fn name(&self) -> &str {
+        "Claude CLI"
+    }
+
+    fn reply(
+        &self,
+        request: crate::agent::AgentRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::agent::AgentReply>> {
+        self.0.lock().unwrap().push(request.message);
+        Box::pin(async { anyhow::bail!("test backend, no changes") })
+    }
+}
+
+#[gpui_kit::test]
+fn commands_asks_for_only_the_clicked_lint_on_this_card(cx: &mut TestAppContext) {
+    let agent = std::sync::Arc::new(LintRecorder::default());
+    let (workspace, _, cx, _dir) = super::tests::workspace_and_agent(&["Mossling", "Other"], agent.clone(), cx);
+    open_linted_card(&workspace, &PERSIST.replace("Persist", "Kicker {2}"), cx);
+    let tab = workspace.read_with(cx, |w, _| w.active_card_tab().unwrap().clone());
+    tab.update_in(cx, |tab, window, cx| tab.set_text(&PERSIST.replace("Persist", "Kicker {3}"), window, cx));
+    cx.run_until_parked();
+    let ix = reminder_row(&workspace, cx);
+    click(("lint-agent-fix", ix), cx);
+    assert!(!setup_open(&workspace, cx));
+    assert!(workspace.read_with(cx, |w, _| w.right_open));
+    let requests = agent.0.lock().unwrap();
+    assert_eq!(requests.len(), 1);
+    let prompt = &requests[0];
+    assert!(prompt.contains("Lint reminder-text") && prompt.contains("Mossling.toml"), "{prompt}");
+    assert!(prompt.contains("Kicker {3}") && !prompt.contains("Kicker {2}"), "{prompt}");
+    assert!(!prompt.contains("Other.toml") && !prompt.contains("Lint no-art"));
+}
+
 #[gpui_kit::test]
 fn the_commands_sidebar_archives_the_open_card_without_ai(cx: &mut TestAppContext) {
     let (workspace, cx, dir) = workspace(&["alpha", "beta"], cx);

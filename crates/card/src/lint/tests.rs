@@ -136,6 +136,53 @@ fn reminder_text_at_common_only() {
 }
 
 #[test]
+fn reminder_fix_preserves_other_lines_and_the_file() {
+    let source = format!(
+        "{BEAR}rules_text = \"Flying\\nPersist  \\nProwess\\nUndying\\n\" # keep\n[lang.sv]\nrules_text = 'Envishet'\n"
+    );
+    let fix = find(&card(&source), "reminder-text").fix.unwrap();
+    let after = apply_fix(&source, &fix).unwrap();
+    let updated = card(&after);
+    let text = updated.rules_text.as_deref().unwrap();
+    assert!(text.starts_with("Flying\nPersist (When this creature dies, if it had no -1/-1 counters"));
+    assert!(text.contains("with a -1/-1 counter on it.)  \nProwess (Whenever"));
+    assert!(text.ends_with("with a +1/+1 counter on it.)\n"));
+    assert!(after.ends_with("# keep\n[lang.sv]\nrules_text = 'Envishet'\n"));
+    assert!(!ids(&updated).contains(&"reminder-text"));
+}
+
+#[test]
+fn reminder_fix_never_guesses_or_partly_fixes_a_face() {
+    let mut bear = card(BEAR);
+    for text in ["Persist, flying", "Persist — Something else", "Persist\nKicker {2}", "Scry 2"] {
+        bear.rules_text = Some(text.into());
+        assert!(find(&bear, "reminder-text").fix.is_none(), "{text}");
+    }
+    bear.type_line = Some("Enchantment".into());
+    bear.rules_text = Some("Persist".into());
+    assert!(find(&bear, "reminder-text").fix.is_none());
+}
+
+#[test]
+fn reminder_fix_targets_the_back_and_respects_set_keywords() {
+    let source = format!(
+        "{BEAR}layout = 'transform'\n[[faces]]\nname = 'Night'\ntype_line = 'Creature'\nrules_text = 'Persist'\n"
+    );
+    let card = card(&source);
+    let fix = find(&card, "reminder-text").fix.unwrap();
+    assert_eq!(fix.face, 1);
+    let updated = apply_fix(&source, &fix).unwrap();
+    assert_eq!(updated.split_once("[[faces]]").unwrap().0, source.split_once("[[faces]]").unwrap().0);
+    assert!(updated.contains("Persist (When this creature dies"));
+    let own = crate::keywords::Keyword {
+        name: "Persist".into(),
+        reminder: "Do something else.".into(),
+        ..Default::default()
+    };
+    assert!(lint_in_set(&card, &[own]).iter().all(|l| l.id != "reminder-text" || l.fix.is_none()));
+}
+
+#[test]
 fn ability_words_want_italics() {
     let mut bear = card(BEAR);
     bear.rules_text = Some("Landfall — Whenever a land you control enters, draw a card.\nII — Draw.".into());

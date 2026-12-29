@@ -424,7 +424,7 @@ stays a lint on the translation without a fix, to update by hand.
 | `rules-hyphen` | warn | ` - ` where an em dash goes (`Landfall — …`); any language | em dash |
 | `keywords-one-line` | info | Evergreen keywords on separate lines (`Flying` / `Vigilance`); any language | `Flying, vigilance` |
 | `keyword-order` | info | Keywords out of Oracle order (flying, menace, first strike, double strike, deathtouch, vigilance, lifelink, reach, trample, haste, hexproof, indestructible); any language | reorders |
-| `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | — |
+| `reminder-text` | info | A non-evergreen keyword (prowess, scry, kicker, …) at common without reminder text | Add reminders for standalone Persist, Undying and Prowess on creatures when all missing reminders are known |
 | `type-reminder` | warn | A Saga, a Class or a set-defined card type (a Rune, [card-types.md](card-types.md)) whose rules text has no reminder text in parentheses: the app draws reminders only for the set's keywords, so these cards carry their own (`card::lint::type_reminder`); not with `auto_reminder = false`; any language | A Saga's lore counter reminder (up to its last chapter) or a Class's level reminder, put first; none for a set card type |
 | `ability-word` | info | A line starting with an ability word without italics (`Landfall — …`); any language | `<i>Landfall</i> — …` ([card-format.md](card-format.md#italics)) |
 | `keyword-parameters` | warn | A set keyword written without the parameters its `pattern` wants (`Pack` for `Pack {N}`, `Stonecast.` for the action `Stonecast {N}.`), or with some when it has none ([keywords.md](keywords.md)) | — |

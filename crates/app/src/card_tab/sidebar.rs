@@ -67,6 +67,11 @@ pub enum CardCommand {
     PickCard(super::CardPick),
     /// Sends a prompt about the card to the agent.
     Ask(&'static str),
+    /// Fix only this finding on this card, not all lints of its kind.
+    FixLint {
+        id: &'static str,
+        message: String,
+    },
     /// Compares the card (the sidebar's face) with similar real cards from
     /// Scryfall and asks the agent for a verdict
     /// ([`crate::agent::scryfall`]).

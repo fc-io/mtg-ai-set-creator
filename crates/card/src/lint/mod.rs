@@ -148,10 +148,16 @@ const FACE_FIELDS: &[&str] = &[
 /// `[[faces]]` table; a fix that would touch a field the face takes from
 /// the front is left out.
 pub fn lint(card: &Card) -> Vec<Lint> {
+    lint_in_set(card, &[])
+}
+
+/// [`lint`] with the set's own keywords: check their parameters and don't
+/// suggest a built-in reminder where the set defines its own mechanic.
+pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
     let mut lints = faces::run(card);
     lints.extend(unknown_field::run(card));
     for (ix, face) in card.face_cards().into_iter().enumerate() {
-        let found = rules::run(&face);
+        let found = rules::run(&face, keywords);
         if ix == 0 {
             lints.extend(found);
             continue;
@@ -169,18 +175,10 @@ pub fn lint(card: &Card) -> Vec<Lint> {
             }
         }));
     }
-    lints.sort_by_key(|lint| lint.severity);
-    lints
-}
-
-/// [`lint`] with the lints of the set's own keywords
-/// ([`crate::keywords::lint`]: one written without its parameters).
-pub fn lint_in_set(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
-    let mut lints = lint(card);
     if !keywords.is_empty() {
         lints.extend(crate::keywords::lint(card, keywords));
-        lints.sort_by_key(|lint| lint.severity);
     }
+    lints.sort_by_key(|lint| lint.severity);
     lints
 }
 

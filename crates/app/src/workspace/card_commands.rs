@@ -123,6 +123,31 @@ impl Workspace {
                 cx.notify();
             }
             CardCommand::ToggleAlwaysForAgent => tab.update(cx, |tab, cx| tab.toggle_always_for_agent(window, cx)),
+            CardCommand::FixLint { id, message } => {
+                if crate::ai_gate::hint(crate::ai_gate::Need::Text, cx).is_some() {
+                    return;
+                }
+                let Some(text) = self.tab_file_text(&tab, cx) else { return };
+                let card = tab.read(cx);
+                let Some(current) = card.card() else { return };
+                if card.is_deleted()
+                    || card.parse_error().is_some()
+                    || !card
+                        .lints(cx)
+                        .iter()
+                        .any(|lint| lint.id == *id && lint.message == *message && lint.fix.is_none())
+                {
+                    return;
+                }
+                // AI prompt: fix-lints. The finding names its own face, which
+                // need not be the one currently shown in the preview.
+                let shown = format!("Fix {id} on {}", current.name);
+                let item = (path, current.name.clone(), message.clone());
+                let prompt = crate::agent::lint_texts::fix_lints_request_with(id, &[item], |_| Some(text.clone()));
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.ask_shown(&prompt, shown, window, cx));
+                cx.notify();
+            }
             CardCommand::Ask(prompt) => {
                 self.right_open = true;
                 // AI prompt: card-quick-actions. On a back face, the quick

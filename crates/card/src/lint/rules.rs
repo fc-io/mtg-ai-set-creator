@@ -158,9 +158,9 @@ impl Words<'_> {
     }
 }
 
-pub(super) fn run(card: &Card) -> Vec<Lint> {
+pub(super) fn run(card: &Card, keywords: &[crate::keywords::Keyword]) -> Vec<Lint> {
     let mut lints = Vec::new();
-    let checks: [fn(&Card, &mut Vec<Lint>); 18] = [
+    let checks: [fn(&Card, &mut Vec<Lint>); 17] = [
         mana_cost_syntax,
         rules_symbols,
         type_line_dash,
@@ -172,7 +172,6 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
         etb_wording,
         hyphens_in_rules,
         keyword_lines,
-        reminder_text,
         super::type_reminder::check,
         ability_words,
         empty_rules,
@@ -183,6 +182,7 @@ pub(super) fn run(card: &Card) -> Vec<Lint> {
     for check in checks {
         check(card, &mut lints);
     }
+    reminder_text(card, keywords, &mut lints);
     lints
 }
 
@@ -632,12 +632,32 @@ pub(super) fn keyword_lines_in(card: &Card, words: Words, lints: &mut Vec<Lint>)
     lints.push(lint(id, Severity::Info, message, Some(Fix::set(format!("Write \"{joined}\""), "rules_text", fixed))));
 }
 
-fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
+/// Only complete keyword lines with a known meaning. Never append a
+/// reminder to a sentence, a list, or an ability with extra parameters.
+fn creature_reminder(keyword: &str) -> Option<&'static str> {
+    match keyword {
+        "persist" => Some(
+            "When this creature dies, if it had no -1/-1 counters on it, return it to the battlefield under its owner's control with a -1/-1 counter on it.",
+        ),
+        "undying" => Some(
+            "When this creature dies, if it had no +1/+1 counters on it, return it to the battlefield under its owner's control with a +1/+1 counter on it.",
+        ),
+        "prowess" => Some("Whenever you cast a noncreature spell, this creature gets +1/+1 until end of turn."),
+        _ => None,
+    }
+}
+
+fn reminder_text(card: &Card, keywords: &[crate::keywords::Keyword], lints: &mut Vec<Lint>) {
     if card.rarity() != Rarity::Common {
         return;
     }
     let mut missing: Vec<&str> = Vec::new();
-    for line in rules(card).split('\n') {
+    let mut changes = Vec::new();
+    let mut safe = has_type(card, "creature");
+    let mut offset = 0;
+    for line in rules(card).split_inclusive('\n') {
+        let end = offset + line.trim_end().len();
+        offset += line.len();
         if line.contains('(') {
             continue;
         }
@@ -645,8 +665,17 @@ fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
         for keyword in NON_EVERGREEN {
             let at_start =
                 lower.starts_with(keyword) && lower[keyword.len()..].chars().next().is_none_or(|c| !c.is_alphabetic());
-            if at_start && !missing.contains(&keyword) {
-                missing.push(keyword);
+            if at_start {
+                if !missing.contains(&keyword) {
+                    missing.push(keyword);
+                }
+                match creature_reminder(&lower) {
+                    Some(reminder) if !keywords.iter().any(|k| k.head().eq_ignore_ascii_case(keyword)) => {
+                        changes.push((end, reminder));
+                    }
+                    _ => safe = false,
+                }
+                break;
             }
         }
     }
@@ -655,7 +684,13 @@ fn reminder_text(card: &Card, lints: &mut Vec<Lint>) {
             "reminder-text",
             Severity::Info,
             format!("At common, give {} reminder text in parentheses.", missing.join(", ")),
-            None,
+            safe.then(|| {
+                let mut fixed = rules(card).to_owned();
+                for (end, reminder) in changes.into_iter().rev() {
+                    fixed.insert_str(end, &format!(" ({reminder})"));
+                }
+                Fix::set("Add reminder text", "rules_text", fixed)
+            }),
         ));
     }
 }

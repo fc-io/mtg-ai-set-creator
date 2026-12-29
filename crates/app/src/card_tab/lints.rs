@@ -70,6 +70,60 @@ impl CardTab {
         }
     }
 
+    /// One action per finding. Local fixes work offline. For anything
+    /// else keep the dedicated missing-fields action or ask about this row.
+    fn lint_action(&self, ix: usize, lint: &Lint, suggests: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let suggest = suggests && MISSING_FIELD_LINTS.contains(&lint.id);
+        let (id, label) = match &lint.fix {
+            Some(fix) => ("lint-fix", format!("Fix: {}", fix.label)),
+            None if suggest => ("lint-suggest", "✦ Suggest".to_owned()),
+            None => ("lint-agent-fix", "✦ Fix with AI".to_owned()),
+        };
+        let button = div()
+            .id((id, ix))
+            .px_1p5()
+            .py_0p5()
+            .rounded(pt(4.))
+            .border_1()
+            .border_color(colors.border)
+            .bg(colors.element_background)
+            .text_color(colors.text)
+            .child(label);
+        if self.deleted || self.card().is_none() || self.parse_error.is_some() {
+            return button.opacity(0.5).tooltip(|window, cx| Tooltip::new("Fix the card file first").build(window, cx));
+        }
+        let button = button.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer();
+        let finding = lint.clone();
+        if lint.fix.is_some() {
+            return button.on_click(cx.listener(move |this, _, window, cx| {
+                // Refuse a stale field replacement, even if its ID still matches.
+                if !this.deleted
+                    && this.parse_error.is_none()
+                    && this.card().is_some()
+                    && this.lints(cx).contains(&finding)
+                    && let Some(fix) = &finding.fix
+                {
+                    this.apply_lint_fix(fix, window, cx);
+                }
+            }));
+        }
+        if let Some(hint) = crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+            return crate::ai_gate::lock(button, hint);
+        }
+        let (hint, command) = if suggest {
+            ("Suggest text for missing fields", super::CardCommand::SuggestMissing)
+        } else {
+            (
+                "Ask AI to fix just this issue on this card",
+                super::CardCommand::FixLint { id: finding.id, message: finding.message },
+            )
+        };
+        button
+            .tooltip(move |window, cx| Tooltip::new(hint).build(window, cx))
+            .on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone())))
+    }
+
     /// The lints, their messages selectable ([`crate::selectable`]).
     pub(super) fn render_lints(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
@@ -141,53 +195,10 @@ impl CardTab {
                             .gap_x_2()
                             .gap_y_0p5()
                             .ml(pt(13.))
-                            .when_some(lint.fix.clone(), |el, fix| {
-                                let label = format!("Fix: {}", fix.label);
-                                el.child(
-                                    div()
-                                        .id(("lint-fix", ix))
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded(pt(4.))
-                                        .border_1()
-                                        .border_color(colors.border)
-                                        .bg(colors.element_background)
-                                        .text_color(colors.text)
-                                        .hover(|el| el.bg(colors.ghost_element_hover))
-                                        .cursor_pointer()
-                                        .on_click(
-                                            cx.listener(move |this, _, window, cx| {
-                                                this.apply_lint_fix(&fix, window, cx)
-                                            }),
-                                        )
-                                        .child(label),
-                                )
-                            })
-                            .when(suggests && MISSING_FIELD_LINTS.contains(&lint.id), |el| {
-                                el.child(
-                                    div()
-                                        .id(("lint-suggest", ix))
-                                        .px_1p5()
-                                        .py_0p5()
-                                        .rounded(pt(4.))
-                                        .border_1()
-                                        .border_color(colors.border)
-                                        .bg(colors.element_background)
-                                        .text_color(colors.text)
-                                        .hover(|el| el.bg(colors.ghost_element_hover))
-                                        .cursor_pointer()
-                                        .child("✦ Suggest")
-                                        .map(|el| match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
-                                            Some(hint) => crate::ai_gate::lock(el, hint),
-                                            None => el
-                                                .tooltip(|window, cx| {
-                                                    Tooltip::new("Suggest text for missing fields").build(window, cx)
-                                                })
-                                                .on_click(cx.listener(|_, _, _, cx| {
-                                                    cx.emit(super::CardCommand::SuggestMissing)
-                                                })),
-                                        }),
-                                )
+                            // A text request can't supply a missing image. The art
+                            // section has its own file and generation controls.
+                            .when(lint.fix.is_some() || !self.art_lints.contains(&lint), |row| {
+                                row.child(self.lint_action(ix, &lint, suggests, cx).test_support())
                             })
                             .child(div().text_color(colors.text_placeholder).child(lint.id)),
                     )

@@ -311,7 +311,11 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   invalid TOML shows an error and keeps the last good card on screen.
 - A Commands sidebar (`⌘⇧K`): the card's lints (modern templating, type
   line, P/T, costs, keywords; [set-format.md](set-format.md#lints)) with
-  one-click fixes that change only the field they fix; rotate the preview
+  one-click fixes that change only the field they fix. For a text issue
+  without a local fix, **✦ Fix with AI** asks the agent about that finding on
+  this card only. Missing fields have **✦ Suggest** instead. AI buttons
+  are dimmed when text AI is unavailable; local fixes still work.
+  Rotate the preview
   clockwise or counterclockwise (`⌥⌘→` / `⌥⌘←`) and show the back or
   front side (`⌘⇧F`); **Suggest
   text for missing fields**, which asks the agent in one request for every
