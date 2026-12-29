@@ -14,6 +14,7 @@ use std::sync::Arc;
 
 use card::design::Report;
 use card::filter::Facts;
+use card::lang::terms::shared;
 use card::lint::{self, Lint, Severity};
 use card::stats::{self, SetStats};
 use card::{Card, project as files};
@@ -30,6 +31,7 @@ pub struct Cached {
     pub needs_art: bool,
     /// What its rules text is, by the set's keywords (`card::rules_text`).
     pub rules: card::rules_text::RulesKind,
+    term_sources: Vec<(PathBuf, bool)>,
 }
 
 impl Cached {
@@ -97,6 +99,10 @@ pub struct SetCards {
     unparsed: HashSet<PathBuf>,
     /// The set's keywords the cards were last linted with.
     keywords: Vec<card::keywords::Keyword>,
+    locale: card::lang::Locale,
+    checked_locale: Option<Arc<card::lang::Locale>>,
+    sources: Vec<shared::Source>,
+    ignored: HashSet<(PathBuf, String)>,
     /// The set's own checks (`checks.toml`) they were last linted with.
     checks: card::checks::Checks,
     /// Each card's review thread by its file ([`card::reviews::index`]).
@@ -113,7 +119,8 @@ impl SetCards {
         // keywords lint every card again.
         let subscription = cx.observe(&project, |this: &mut Self, project, cx| {
             let set = &project.read(cx).set;
-            if set.keywords != this.keywords || set.checks != this.checks {
+            if set.keywords != this.keywords || set.checks != this.checks || set.locale != this.locale {
+                this.locale = set.locale.clone();
                 this.keywords = set.keywords.clone();
                 this.checks = set.checks.clone();
                 this.load(Load::All, cx);
@@ -123,6 +130,7 @@ impl SetCards {
         let report = Report::of(&project.read(cx).set, std::iter::empty());
         let keywords = project.read(cx).set.keywords.clone();
         let checks = project.read(cx).set.checks.clone();
+        let locale = project.read(cx).set.locale.clone();
         let mut this = Self {
             project,
             cards: HashMap::new(),
@@ -140,6 +148,10 @@ impl SetCards {
             checked_at: None,
             unparsed: HashSet::new(),
             keywords,
+            locale,
+            checked_locale: None,
+            sources: Vec::new(),
+            ignored: HashSet::new(),
             checks,
             threads: HashMap::new(),
             _threads_task: None,
@@ -248,6 +260,27 @@ impl SetCards {
         self.counts
     }
 
+    pub fn ignore_term(&mut self, path: PathBuf, message: String, cx: &mut Context<Self>) {
+        self.ignored.insert((path, message));
+        self.rebuild(cx);
+    }
+
+    pub fn ignored_terms(&self) -> usize {
+        self.ignored.len()
+    }
+
+    pub fn checked_locale<'a>(&'a self, current: &'a card::lang::Locale) -> &'a card::lang::Locale {
+        self.checked_locale
+            .as_deref()
+            .filter(|last| last.code == current.code && last.fingerprint == current.fingerprint)
+            .unwrap_or(current)
+    }
+
+    pub fn restore_terms(&mut self, cx: &mut Context<Self>) {
+        self.ignored.clear();
+        self.rebuild(cx);
+    }
+
     /// The flagged cards in collector-number order.
     pub fn flagged(&self) -> impl Iterator<Item = (&PathBuf, &Cached)> {
         self.in_order().filter(|(_, cached)| cached.card.is_flagged())
@@ -275,6 +308,8 @@ impl SetCards {
             if files::is_card_file(path) {
                 changed.push(path.clone());
             } else if path.starts_with(root.join(card::card_types::DIR))
+                || path.starts_with(root.join(card::lang::LOCALES_DIR))
+                || path.starts_with(card::folders::keywords_dir(&root))
                 || *path == root
                 || cards_dir.starts_with(path)
                 || (path.starts_with(&cards_dir) && path.extension().is_none())
@@ -303,6 +338,7 @@ impl SetCards {
                 }
             }
         }
+        let last = self.checked_locale.clone();
         let task = cx.background_spawn(async move {
             let paths = match load {
                 Load::All => files::card_files(&root),
@@ -310,8 +346,10 @@ impl SetCards {
             };
             // The art folder (and the set's keywords) read once for all of them.
             let art = card::art_match::ArtFolders::new(&root);
-            let set = card::project::load_set(&root).unwrap_or_default();
-            paths
+            let mut set = card::project::load_set(&root).unwrap_or_default();
+            set.locale = card::lang::terms::history::for_issues(&root, &set.locale, last.as_deref());
+            let sources = shared::sources(&root, &set.locale);
+            let read = paths
                 .into_iter()
                 .map(|path| {
                     let read = match card::platform::read_text(&path).map(|text| set.parse_card(&text)) {
@@ -323,16 +361,25 @@ impl SetCards {
                             lints.sort_by_key(|lint| lint.severity);
                             let needs_art = card::art_missing::needs_art_in(&art, &card);
                             let rules = card::rules_text::kind_of(&card, &set.keywords);
-                            Read::Card(Cached { lints, card: Arc::new(card), needs_art, rules })
+                            let term_sources = shared::affected(&card, &set, &sources);
+                            Read::Card(Cached { lints, card: Arc::new(card), needs_art, rules, term_sources })
                         }
                     };
                     (path, read)
                 })
-                .collect::<Vec<_>>()
+                .collect::<Vec<_>>();
+            (read, sources, set.locale)
         });
         cx.spawn(async move |this, cx| {
-            let read = task.await;
-            this.update(cx, |this, cx| this.take_in(all, generation, read, cx)).ok();
+            let (read, sources, locale) = task.await;
+            this.update(cx, |this, cx| {
+                if all && generation == this.all_generation {
+                    this.sources = sources;
+                    this.checked_locale = Some(Arc::new(locale));
+                }
+                this.take_in(all, generation, read, cx)
+            })
+            .ok();
         })
         .detach();
     }
@@ -406,7 +453,10 @@ impl SetCards {
         self.stats = SetStats::of(cards);
         let root = self.project.read(cx).root.clone();
         let checks_file = self.checks.file_lint();
-        self.issues = issues_of(&root, self.in_order().collect(), checks_file);
+        self.issues = issues_of(&root, self.in_order().collect(), checks_file, &self.sources, &self.locale);
+        if !self.ignored.is_empty() {
+            self.issues.retain(|issue| !self.ignored.contains(&(issue.path.clone(), issue.lint.message.clone())));
+        }
         self.counts = [0; 3];
         for issue in &self.issues {
             self.counts[severity_index(issue.lint.severity)] += 1;
@@ -443,7 +493,13 @@ fn severity_index(severity: Severity) -> usize {
 /// Every lint of `cards` (in collector-number order), the set-wide art
 /// lints and the one about a `checks.toml` that is wrong
 /// (`checks_file`), worst first.
-fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>, checks_file: Option<Lint>) -> Vec<Issue> {
+fn issues_of(
+    root: &Path,
+    cards: Vec<(&PathBuf, &Cached)>,
+    checks_file: Option<Lint>,
+    sources: &[shared::Source],
+    locale: &card::lang::Locale,
+) -> Vec<Issue> {
     let plain: Vec<&Card> = cards.iter().map(|(_, cached)| &*cached.card).collect();
     let shared = lint::art::shared_key_lints(&plain);
     let unmatched = lint::art::unmatched_art_lints(root, &plain);
@@ -465,6 +521,18 @@ fn issues_of(root: &Path, cards: Vec<(&PathBuf, &Cached)>, checks_file: Option<L
             lint,
         }))
         .collect();
+    for source in sources {
+        let names = cards
+            .iter()
+            .filter(|(_, cached)| source.affects(&cached.term_sources))
+            .map(|(_, cached)| locale.full_name(&cached.card))
+            .collect::<Vec<_>>();
+        all.push(Issue {
+            path: source.path.clone(),
+            name: format!("{} · Keyword", source.name),
+            lint: source.described(&names),
+        });
+    }
     all.sort_by_key(|issue| issue.lint.severity);
     all
 }

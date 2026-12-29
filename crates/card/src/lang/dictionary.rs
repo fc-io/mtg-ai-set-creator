@@ -32,6 +32,13 @@ pub struct Dictionary {
     pub keywords: BTreeMap<String, String>,
     pub reminder: ReminderWords,
     pub glossary: BTreeMap<String, String>,
+    /// Old translations by "table.English term". Only the current word
+    /// can be drawn; earlier ones are evidence for terminology checks.
+    pub previous: BTreeMap<String, Vec<String>>,
+    #[serde(skip)]
+    pub(super) terms: super::terms::Index,
+    #[serde(skip)]
+    pub(super) common_glossary: std::collections::BTreeSet<String>,
     /// Every type line word and phrase by its key in lower case.
     #[serde(skip)]
     type_index: BTreeMap<String, String>,
@@ -133,6 +140,7 @@ impl Dictionary {
         let mut dict: Dictionary = toml::Value::Table(table).try_into()?;
         dict.type_index = index(&[&dict.supertypes, &dict.types, &dict.subtypes]);
         dict.keyword_index = index(&[&dict.keywords]);
+        dict.terms = super::terms::Index::new(&dict);
         Ok(dict)
     }
 

@@ -39,6 +39,8 @@ const WORDS: &[(&str, &str)] = &[
     ("art-extension-mismatch", "Image whose name says another format"),
     ("art-key-shared", "Two cards that share images"),
     ("keyword-translation", "Keyword the translation leaves out"),
+    (crate::lang::terms::OLD, "Outdated terminology"),
+    (crate::lang::terms::CHECK, "Check terminology"),
     ("translation-missing", "No translation"),
     ("art-unmatched", "Image without a card"),
 ];

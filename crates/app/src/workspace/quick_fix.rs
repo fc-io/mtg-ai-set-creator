@@ -30,6 +30,51 @@ fn commit_message(id: &str, names: &[String]) -> String {
 }
 
 impl Workspace {
+    /// A shared reminder can affect many cards. Change its source only,
+    /// and never apply a stale whole-field replacement to newer text.
+    pub(super) fn fix_term(&mut self, path: &Path, fix: &card::lint::Fix, window: &mut Window, cx: &mut Context<Self>) {
+        let result = (|| -> anyhow::Result<()> {
+            self.write_all(cx);
+            let text = self.text_to_change(path, cx)?.ok_or_else(|| anyhow::anyhow!("Source no longer available"))?;
+            anyhow::ensure!(
+                card::platform::read_text(path)? == text,
+                "The source changed on disk. Check the latest warning."
+            );
+            let set = card::project::load_set(&self.root(cx))?;
+            let cards = self.set_cards(cx);
+            let locale = cards.read(cx).checked_locale(&set.locale);
+            let keyword = card::keywords::files::is_keyword_file(path);
+            let lints = if keyword {
+                card::lang::terms::keyword_lints(&card::keywords::Keyword::from_toml(&text)?, locale)
+            } else {
+                anyhow::ensure!(card::project::is_card_file(path), "Not a card or keyword");
+                card::lang::terms::card_lints(&set.parse_card(&text)?, locale)
+            };
+            anyhow::ensure!(
+                lints.iter().any(|lint| lint.id == card::lang::terms::OLD && lint.fix.as_ref() == Some(fix)),
+                "The source or dictionary changed. Check the latest warning."
+            );
+            let new = card::lint::apply_fix(&text, fix)?;
+            self.commit_history_now(None);
+            self.write_text(path, &new, window, cx);
+            anyhow::ensure!(card::platform::read_text(path)? == new, "Couldn't save the terminology fix");
+            self.commit_history(Some(fix.label.clone()), cx);
+            if keyword {
+                self.project.update(cx, |project, cx| {
+                    project.reload_set();
+                    cx.notify()
+                });
+            }
+            self.set_cards(cx).update(cx, |cards, cx| cards.files_changed(&HashSet::from([path.to_owned()]), cx));
+            Ok(())
+        })();
+        self.notice = Some(match result {
+            Ok(()) => "Updated terminology".into(),
+            Err(error) => error.to_string().into(),
+        });
+        cx.notify();
+    }
+
     /// Applies the one-click fixes of the lint `id` on every card Issues
     /// lists with one (or only `only`), in one history commit, and checks
     /// the lints of the cards written again. Returns the summary, which the

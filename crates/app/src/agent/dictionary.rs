@@ -37,7 +37,7 @@ pub fn add(context: &AgentContext, action: &Value, actions: &mut Vec<AgentAction
         Some(AgentAction::PrintFiles(change)) => change.writes[0].1.clone().unwrap_or_default(),
         _ => disk.clone(),
     };
-    let text = edit.apply(&old)?;
+    let text = edit::remember(&old, &edit.apply(&old)?, &code)?;
     let changes = edit::diff(&disk, &text)?;
     let rel = card::paths::rel(&context.root, &path);
     let action = (!changes.is_empty()).then(|| {
@@ -170,6 +170,23 @@ mod tests {
         let set =
             card::SetMeta { language: "sv".into(), locale: card::lang::Locale::built_in("sv"), ..Default::default() };
         AgentContext { root: dir.to_path_buf(), set, ..Default::default() }
+    }
+
+    #[test]
+    fn dictionary_actions_keep_previous_words_for_the_next_lint_pass() {
+        let dir = tempfile::tempdir().unwrap();
+        let context = context(dir.path());
+        let path = edit::path(dir.path(), "sv");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(&path, "[subtypes]\nAdventure = 'Färd' # keep\n").unwrap();
+        let action = serde_json::json!({"lang":"sv","set":{"subtypes":{"Adventure":"Äventyr"}}});
+        let mut actions = Vec::new();
+        add(&context, &action, &mut actions).unwrap();
+        let AgentAction::PrintFiles(change) = &actions[0] else { panic!() };
+        let text = change.writes[0].1.as_deref().unwrap();
+        assert!(text.contains("# keep"));
+        let dict = card::lang::Locale::from_texts("sv", Some(text)).unwrap().dict;
+        assert_eq!(dict.previous["subtypes.Adventure"], ["Sägenfärd", "Färd"]);
     }
 
     #[test]

@@ -135,6 +135,7 @@ pub(crate) fn with_actions(
     subject: Subject,
     words: Option<&ReminderWords>,
     once: &mut Once,
+    inserted: &mut dyn FnMut(&Keyword),
 ) -> Option<String> {
     let found = actions.find(line);
     if found.is_empty() {
@@ -160,6 +161,7 @@ pub(crate) fn with_actions(
         }
         out.push_str(&line[from..action.end]);
         out.push(' ');
+        inserted(keyword);
         out.push_str(&reminder);
         from = action.end;
     }

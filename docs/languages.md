@@ -277,6 +277,52 @@ The agent edits the set's file too, key by key, with `update_dictionary`
 always`, [lore.md](lore.md)) is the prose side of its word choices; the
 dictionary is the machine-readable side the app and the agent use.
 
+## Terminology in Issues
+
+For the set's active language, Issues checks translated type lines and
+rules text on every face, and each set keyword's translated name,
+pattern and reminder. These checks are local and cost no AI calls.
+They skip flavor text, symbols and template parameters.
+
+- **Outdated terminology** (`outdated-term`, warning): a previous word
+  for a dictionary entry is still in use. For example, a Swedish set's
+  English *Adventure* now reads *Äventyr*, but a keyword's reminder
+  still says *sägenfärd*. **Open keyword** goes to that file. One row
+  lists the cards that actually get the reminder, not cards that supply
+  their own or have automatic reminders turned off.
+- **Check terminology** (`translation-term`, suggestion): the English
+  uses a term but its expected translation isn't there. This is a
+  cross-check of type lines, prominent Magic terms and set glossary
+  entries, not a requirement to translate word for word.
+
+**Fix** is only offered for unambiguous whole words confirmed by the
+English source. It checks the current field again and edits that translation
+only, as one History step. A guessed Swedish ending, such as in
+*sägenfärden*, never gets an automatic replacement. **Ignore** hides
+that finding in Issues until the set is reopened or **Show ignored** is
+clicked. A changed finding shows up again.
+
+When the agent changes a dictionary word, the set's dictionary remembers
+the previous translation by table and English key. You can also record
+older words by hand in `locales/<code>.toml`:
+
+```toml
+[previous]
+"subtypes.Adventure" = ["Sägenfärd"]
+```
+
+Previous words do not change how cards are drawn. For manual edits,
+Issues also compares the last loaded dictionary and up to 24 recent
+local revisions of that file when available. It skips partial repositories
+rather than fetching old versions over the network.
+
+**✦ Review translations** is a separate, optional agent request. It
+asks for a report comparing English and translated keywords and card
+faces against the dictionary and the set's language guidance (mark a
+lore page `Agent: always` to include it). The comparison includes up to
+40 KB of examples, keywords first; omitted entries are counted. The
+report appears in chat. The app discards any edits or follow-up jobs.
+
 ## What stays English
 
 - The card's own fields: everything the app works out from a card (its
@@ -287,8 +333,9 @@ dictionary is the machine-readable side the app and the agent use.
   for English ([Names in the app](#names-in-the-app)).
 - **Lints** check the English card, and the rules that make sense in
   any language check each translation too ([Lints and
-  translations](#lints-and-translations)). Two lints are only about the
-  translation: `translation-missing` (info), on a card (or face) of a
+  translations](#lints-and-translations)). In addition to
+  [terminology checks](#terminology-in-issues), there's
+  `translation-missing` (info), on a card (or face) of a
   set in another language with English text in a field and no
   translation of it in `[lang.<code>]`. The type line counts only when
   the dictionary leaves a word of it untranslated; the rules text not
@@ -303,7 +350,8 @@ dictionary is the machine-readable side the app and the agent use.
 
 ## Lints and translations
 
-A lint fix changes every language the card has, not only the English
+Except for [terminology fixes](#terminology-in-issues), a lint fix
+changes every language the card has, not only the English
 (`card::lint::translated`):
 
 - The lints that make sense in any language run on each translation's

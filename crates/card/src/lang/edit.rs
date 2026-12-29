@@ -151,6 +151,39 @@ impl DictionaryEdit {
     }
 }
 
+/// Remember changes by concept, not by replacement: after A → B → C
+/// both A and B point directly to C. Never guess at a removed concept.
+pub fn remember(old: &str, new: &str, code: &str) -> anyhow::Result<String> {
+    let before = super::Locale::from_texts(code, Some(old))?;
+    let after = super::Locale::from_texts(code, Some(new))?;
+    let mut doc = parse(new)?;
+    let mut changed = false;
+    for (table, entries) in super::terms::tables(&before.dict) {
+        let current = super::terms::words(&after.dict, table).unwrap();
+        for (key, was) in entries {
+            let Some(now) = current.get(key) else { continue };
+            if was.trim().is_empty() || was.to_lowercase() == now.to_lowercase() {
+                continue;
+            }
+            let concept = format!("{table}.{key}");
+            let previous = table_mut(&mut doc, "previous")?;
+            if !previous.contains_key(&concept) {
+                let mut list = toml_edit::Array::new();
+                for word in before.dict.previous.get(&concept).into_iter().flatten() {
+                    list.push(word.as_str());
+                }
+                previous.insert(&concept, toml_edit::value(list));
+            }
+            let words = previous[&concept].as_array_mut().context("previous words must be a list")?;
+            if !words.iter().filter_map(Value::as_str).any(|s| s.to_lowercase() == was.to_lowercase()) {
+                words.push(was.as_str());
+                changed = true;
+            }
+        }
+    }
+    Ok(if changed { doc.to_string() } else { new.to_owned() })
+}
+
 /// The string entries of the known tables that differ between two texts
 /// of a dictionary file (`""` for none), in table order: each table's
 /// entries as `new` has them, then those `new` took out.

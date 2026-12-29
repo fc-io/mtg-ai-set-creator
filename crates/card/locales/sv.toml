@@ -220,6 +220,9 @@ Lesson = "Lektion"
 Trap = "Fälla"
 Siege = "Belägring"
 
+[previous]
+"subtypes.Adventure" = ["Sägenfärd"]
+
 # Magic's own keyword abilities. A line of only keywords in English
 # rules text ("Flying, vigilance") is drawn with these when a card has no
 # Swedish rules_text; a set's own keywords are translated in their files

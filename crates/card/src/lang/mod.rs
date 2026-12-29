@@ -35,6 +35,7 @@ pub mod edit;
 pub mod keyword_lint;
 pub mod missing;
 pub mod shown;
+pub mod terms;
 
 pub use dictionary::Dictionary;
 
@@ -206,11 +207,18 @@ impl Locale {
         if let Some((_, text)) = BUILT_IN.iter().find(|(c, _)| *c == code) {
             table = text.parse::<toml::Table>()?;
         }
+        let common_glossary = table
+            .get("glossary")
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flat_map(|t| t.keys().map(|key| key.to_lowercase()))
+            .collect();
         if let Some(own) = own {
             dictionary::merge(&mut table, own.parse::<toml::Table>()?);
         }
         let fingerprint = toml::to_string(&table)?;
-        let dict = Dictionary::from_table(table)?;
+        let mut dict = Dictionary::from_table(table)?;
+        dict.common_glossary = common_glossary;
         Ok(Locale { code: code.to_string(), dict, fingerprint })
     }
 

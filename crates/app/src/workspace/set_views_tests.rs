@@ -679,6 +679,49 @@ fn issues_one_click_fixes_apply_without_the_agent_in_one_history_commit(cx: &mut
 }
 
 #[gpui_kit::test]
+fn shared_terminology_has_one_fix_at_the_source(cx: &mut TestAppContext) {
+    let card = "name = 'Year Walker'\nrules_text = 'Augur sorcery.'\n[lang.sv]\nname = 'Årsgångare'\nrules_text = 'Sia trolldom.'\n";
+    let other = card.replace("Year Walker", "Seer").replace("Årsgångare", "Spåman");
+    let dir = set_folder("name = 'Test'\ncode = 'TST'\nlanguage = 'sv'\n", &[("walker", card), ("seer", &other)]);
+    let root = dir.path();
+    std::fs::create_dir(root.join("keywords")).unwrap();
+    let keyword = root.join("keywords/augur.toml");
+    let original = "name = 'Augur'\npattern = 'Augur {text}.'\nreminder = 'Its Adventure.'\n[lang.sv]\nname = 'Sia'\npattern = 'Sia {text}.'\nreminder = 'Dess sägenfärd.'\n";
+    std::fs::write(&keyword, original).unwrap();
+    let (workspace, cx) = open_on(root, cx);
+    workspace.update_in(cx, |this, window, cx| this.open_issues(window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    let cards = workspace.update_in(cx, |this, _, cx| this.set_cards(cx));
+    let warnings = |cx: &mut VisualTestContext| {
+        cards.read_with(cx, |cards, _| {
+            cards.issues().iter().filter(|issue| issue.lint.id == card::lang::terms::OLD).cloned().collect::<Vec<_>>()
+        })
+    };
+    let issues = warnings(cx);
+    assert_eq!(issues.len(), 1);
+    let issue = &issues[0];
+    assert!(issue.path.ends_with("keywords/augur.toml"));
+    assert!(issue.lint.message.contains("Årsgångare") && issue.lint.message.contains("Spåman"));
+    cards.update(cx, |cards, cx| cards.ignore_term(issue.path.clone(), issue.lint.message.clone(), cx));
+    assert!(warnings(cx).is_empty());
+    cards.update(cx, |cards, cx| cards.restore_terms(cx));
+    assert_eq!(warnings(cx).len(), 1);
+    let fix = issue.lint.fix.as_ref().unwrap();
+    let changed = original.replace("Dess", "Min");
+    std::fs::write(&keyword, &changed).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.fix_term(&issue.path, fix, window, cx));
+    assert_eq!(std::fs::read_to_string(&keyword).unwrap(), changed);
+    std::fs::write(&keyword, original).unwrap();
+    workspace.update_in(cx, |this, window, cx| this.fix_term(&issue.path, fix, window, cx));
+    cx.run_until_parked();
+    assert!(std::fs::read_to_string(&keyword).unwrap().contains("Dess äventyr."));
+    assert!(warnings(cx).is_empty());
+    assert_eq!(std::fs::read_to_string(root.join("card/walker.toml")).unwrap(), card);
+    assert_eq!(std::fs::read_to_string(root.join("card/seer.toml")).unwrap(), other);
+}
+
+#[gpui_kit::test]
 fn a_set_in_swedish_lints_missing_translations_and_set_toml_picks_the_language(cx: &mut TestAppContext) {
     let translated = format!(
         "{ALPHA}\n[lang.sv]\nname = \"Alfa\"\nrules_text = \"När denna varelse kommer in drar du ett kort.\"\n"

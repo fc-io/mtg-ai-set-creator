@@ -74,6 +74,7 @@ pub mod stub_script;
 mod stub_set;
 pub mod threads;
 pub mod tools;
+pub mod translation_review;
 pub mod versions;
 pub mod voice;
 pub mod wording;

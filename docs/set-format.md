@@ -439,5 +439,7 @@ stays a lint on the translation without a fix, to update by hand.
 | `art-extension-mismatch` | warn | An image of the card's isn't in the format its extension says (a JPEG named `.png`); it still renders, read by its content | Rename it to the right extension, and the `art`/`card_image` line naming it |
 | `art-key-shared` | warn | Two cards' names normalize to the same key, so they match the same images (Issues only) | — |
 | `keyword-translation` | warn | In a set whose `language` isn't English: the English rules text uses a set keyword that the translation doesn't write as that keyword, so it gets no reminder text (`Stenkast 4.` for a keyword with no `[lang.sv]` name; [languages.md](languages.md#keywords)) | — |
+| `outdated-term` | warn | An earlier dictionary word in a translated card or keyword ([terminology](languages.md#terminology-in-issues)) | Replace the exact word at its source when confirmed by the English |
+| `translation-term` | info | A term in the original without its expected translation ([terminology](languages.md#terminology-in-issues)) | — |
 | `translation-missing` | info | In a set whose `language` isn't English: a card (or face) with English text in a field and no translation of it in `[lang.sv]`; the type line only when the dictionary leaves a word untranslated, the rules text not when it is only keywords it translates ([languages.md](languages.md#what-stays-english)) | — |
 | `art-unmatched` | info | An image in `card art/` that matches no card and no card's `art` names (Issues only) | — |

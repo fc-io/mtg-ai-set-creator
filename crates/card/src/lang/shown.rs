@@ -18,6 +18,10 @@ use crate::{Card, SetMeta};
 /// before [`crate::keywords::with_reminders`], which adds the English
 /// reminders to the English text.
 pub fn with_shown_rules<'a>(card: &'a Card, set: &SetMeta) -> Cow<'a, Card> {
+    with_sources(card, set, &mut |_| {})
+}
+
+pub(crate) fn with_sources<'a>(card: &'a Card, set: &SetMeta, inserted: &mut dyn FnMut(&Keyword)) -> Cow<'a, Card> {
     let locale = &set.locale;
     if locale.is_english() {
         return Cow::Borrowed(card);
@@ -28,11 +32,11 @@ pub fn with_shown_rules<'a>(card: &'a Card, set: &SetMeta) -> Cow<'a, Card> {
     let mut out = card.clone();
     let mut changed = false;
     let front_types = card.type_line.as_deref().unwrap_or("");
-    let shown = |english: Option<&str>, lang: &BTreeMap<String, Translation>, name: &str, types: &str| {
+    let mut shown = |english: Option<&str>, lang: &BTreeMap<String, Translation>, name: &str, types: &str| {
         let own = translation(lang, &locale.code).and_then(|t| t.rules_text.as_deref());
         let subject_name = translation(lang, &locale.code).and_then(|t| t.field("name")).unwrap_or(name);
         let subject = Subject { name: subject_name, type_line: types };
-        shown_rules(english, own, locale, &heads, reminders.then_some(keywords.as_slice()), subject)
+        shown_rules(english, own, locale, &heads, reminders.then_some(keywords.as_slice()), subject, inserted)
     };
     if let Some(text) = shown(card.rules_text.as_deref(), &card.lang, &card.name, front_types) {
         set_rules(&mut out.lang, &locale.code, text);
@@ -56,6 +60,7 @@ fn shown_rules(
     heads: &BTreeMap<String, String>,
     keywords: Option<&[Keyword]>,
     subject: Subject,
+    inserted: &mut dyn FnMut(&Keyword),
 ) -> Option<String> {
     let base = match own {
         Some(own) => own.to_string(),
@@ -68,8 +73,9 @@ fn shown_rules(
                 .join("\n")
         }
     };
-    let expanded = keywords
-        .and_then(|keywords| crate::keywords::expand_reminders(&base, keywords, subject, Some(&locale.dict.reminder)));
+    let expanded = keywords.and_then(|keywords| {
+        crate::keywords::expand_tracking(&base, keywords, subject, Some(&locale.dict.reminder), inserted)
+    });
     let text = expanded.unwrap_or(base);
     let unchanged = own.is_none() && english == Some(text.as_str());
     (!unchanged).then_some(text)

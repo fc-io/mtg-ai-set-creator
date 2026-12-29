@@ -212,6 +212,7 @@ pub fn lint_for_set(card: &Card, set: &crate::SetMeta) -> Vec<Lint> {
     if !set.locale.is_english() {
         lints.extend(crate::lang::missing::lint(card, &set.locale, &set.keywords));
         lints.extend(crate::lang::keyword_lint::lint(card, &set.locale, &set.keywords));
+        lints.extend(crate::lang::terms::card_lints(card, &set.locale));
         lints.sort_by_key(|lint| lint.severity);
     }
     lints

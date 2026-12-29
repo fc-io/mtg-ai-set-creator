@@ -657,6 +657,16 @@ pub fn all() -> Vec<PromptDoc> {
             },
         },
         PromptDoc {
+            id: "review-translations",
+            title: "Review translations",
+            purpose: "Issues’ “✦ Review translations”: check wording against the originals, dictionary and language guidance.",
+            backend: "The agent backend, read-only. Actions and follow-up requests are discarded.",
+            fixed: || crate::agent::translation_review::INSTRUCTIONS.to_string(),
+            dynamic: "Translated keyword names, patterns and reminders, then original and translated card faces within 40 KB. The normal language and lore context accompanies the request.",
+            current: None,
+            example: |sample| agent_prompt(sample, &crate::agent::translation_review::request(&sample.context)),
+        },
+        PromptDoc {
             id: "review-flagged",
             title: "Review flagged cards",
             purpose: "Agent ▸ Review Flagged Cards, and the overview's “Review flagged”: look at every card flagged for review and make fixes, applied at once (Undo in the chat).",

@@ -72,6 +72,7 @@ impl Run {
 /// A message to send, and how its answer is handled.
 #[derive(Default)]
 pub(super) struct Request {
+    pub(super) translation_review: bool,
     pub(super) message: String,
     /// What the chat shows instead of the message.
     pub(super) shown: Option<String>,
@@ -240,7 +241,9 @@ impl AgentPanel {
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         // Reviewed before it is written: an answer to a message, not a
         // job's round, a repair or a fresh value.
-        let review = self.review_on()
+        let translation_review = request.translation_review;
+        let review = !translation_review
+            && self.review_on()
             && context.play.is_none()
             && !request.round
             && request.repair.is_none()
@@ -315,6 +318,12 @@ impl AgentPanel {
             }
             // Nothing behind a link out of the set nobody allowed here.
             crate::agent::linked::leave_out(&mut context);
+            if translation_review {
+                // AI prompt: review-translations
+                let message = crate::agent::translation_review::request(&context);
+                let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
+                return backend.reply(request).await.map(crate::agent::translation_review::report);
+            }
             if context.fresh.is_none() && context.play.is_none() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
                 context.edited = crate::agent::working_on::collect_edited(&context.root);

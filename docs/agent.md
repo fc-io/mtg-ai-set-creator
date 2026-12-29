@@ -1537,12 +1537,15 @@ translate ([languages.md](languages.md#the-agent)).
 dictionary, `locales/<lang>.toml` (`agent/dictionary.rs`,
 `card::lang::edit`): when the set's wording rules decide how a Magic
 term is translated, the agent records it there besides using it. Only
-the keys it names change (comments and order stay); an unknown table is
+the keys it names change (comments and order stay); replaced terms are
+also recorded in [the dictionary's term history](languages.md#terminology-in-issues). An unknown table is
 an error in the chat. It is written as print files are, with a chip
 naming what it set (`1 subtype, 2 glossary terms`), each entry in the
 review list and Undo; the locale reloads at once. The request lists the
 set's own entries so the agent doesn't repeat them
-([languages.md](languages.md#the-agent)).
+([languages.md](languages.md#the-agent)). Issues’ **Review translations**
+asks for a report only; the panel drops all actions and continuation
+requests before processing the reply.
 
 `create_lore` and `update_lore` write a Markdown page inside `lore/`
 (checked with `card::lore::checked_path`: nothing outside `lore/`, only

@@ -418,6 +418,19 @@ impl AgentPanel {
         self.ask_with(request, window, cx);
     }
 
+    pub fn review_translations(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        // AI prompt: review-translations
+        self.ask_with(
+            run::Request {
+                translation_review: true,
+                shown: Some("Review translations (read-only)".into()),
+                ..run::Request::new(super::translation_review::INSTRUCTIONS)
+            },
+            window,
+            cx,
+        );
+    }
+
     /// Sends `prompt` with the set's files `references` (set-relative), as
     /// if referenced with `@` (Lore: Add Creature Types to Pages…).
     pub fn ask_with_files(

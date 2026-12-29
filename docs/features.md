@@ -555,6 +555,9 @@ search finds Swedish names, and the agent translates with `set_fields`
 things. The words are in a dictionary a set can change
 (`locales/sv.toml`), which the agent fills in from the set's wording
 rules with `update_dictionary`. ([languages.md](languages.md))
+Issues flags obsolete translations at their source, including a shared
+keyword reminder, and offers an optional read-only agent review.
+See [Terminology in Issues](languages.md#terminology-in-issues).
 
 ## Cards overview (`⌘⇧C`)
 

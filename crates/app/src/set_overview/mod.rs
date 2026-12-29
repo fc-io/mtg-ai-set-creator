@@ -72,6 +72,10 @@ pub enum OverviewEvent {
     ShowFlagged(bool),
     /// Ask the agent to review every flagged card.
     ReviewFlagged,
+    /// Ask for a read-only comparison of translations and originals.
+    ReviewTranslations,
+    /// Recheck the selected fix against the source before applying it.
+    FixTerm(PathBuf, card::lint::Fix),
     /// Ask the agent to fix every lint of this id (applied at once).
     FixLints(&'static str),
     /// Apply the one-click fixes of the lint of this id: every card's, or

@@ -114,6 +114,7 @@ impl IssuesView {
     fn render_group(&self, gx: usize, group: &Group, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let id = group.id;
+        let term = matches!(id, card::lang::terms::OLD | card::lang::terms::CHECK);
         let total = group.issues.len();
         let all = self.expanded.contains(id);
         let shown = if all { total } else { total.min(ROWS_SHOWN) };
@@ -144,15 +145,45 @@ impl IssuesView {
                     .child(
                         div().flex_1().min_w(pt(160.)).text_color(colors.text_muted).child(issue.lint.message.clone()),
                     )
-                    .when_some(issue.lint.fix.as_ref().filter(|_| on_card), |el, fix| {
+                    .when(term && !on_card, |el| {
+                        let source = issue.path.clone();
+                        el.child(small_button(("issue-source", gx * 10_000 + ix), "Open keyword", cx).on_click(
+                            cx.listener(move |_, _, _, cx| {
+                                cx.stop_propagation();
+                                cx.emit(OverviewEvent::Open(source.clone()));
+                            }),
+                        ))
+                    })
+                    .when_some(issue.lint.fix.as_ref().filter(|_| on_card || term), |el, fix| {
                         let tip: SharedString = fix.label.clone().into();
                         let path = issue.path.clone();
+                        let fix = fix.clone();
                         el.child(
                             small_button(("issue-row-fix", gx * 10_000 + ix), "Fix", cx)
                                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                                 .on_click(cx.listener(move |_, _, _, cx| {
                                     cx.stop_propagation();
-                                    cx.emit(OverviewEvent::QuickFix(id, Some(path.clone())));
+                                    if term {
+                                        cx.emit(OverviewEvent::FixTerm(path.clone(), fix.clone()));
+                                    } else {
+                                        cx.emit(OverviewEvent::QuickFix(id, Some(path.clone())));
+                                    }
+                                })),
+                        )
+                    })
+                    .when(term, |el| {
+                        let path = issue.path.clone();
+                        let message = issue.lint.message.clone();
+                        el.child(
+                            small_button(("issue-ignore", gx * 10_000 + ix), "Ignore", cx)
+                                .tooltip(|window, cx| {
+                                    Tooltip::new("Hide this finding in Issues until you reopen the set")
+                                        .build(window, cx)
+                                })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.set_cards
+                                        .update(cx, |cards, cx| cards.ignore_term(path.clone(), message.clone(), cx));
                                 })),
                         )
                     })
@@ -173,14 +204,18 @@ impl IssuesView {
                     .items_center()
                     .gap_2()
                     .child(div().size(pt(9.)).rounded_full().bg(severity_color(group.severity, &colors)))
-                    .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(id))
+                    .child(div().text_color(colors.text).font_weight(FontWeight::SEMIBOLD).child(match id {
+                        card::lang::terms::OLD => "Outdated terminology",
+                        card::lang::terms::CHECK => "Check terminology",
+                        _ => id,
+                    }))
                     .child(
                         div()
                             .text_size(theme::TEXT_UI_SM_SIZE)
                             .text_color(colors.text_placeholder)
                             .child(group_counts(group)),
                     )
-                    .when(quick > 0, |el| {
+                    .when(!term && quick > 0, |el| {
                         let label =
                             group.issues.iter().find_map(|issue| issue.lint.fix.as_ref()).map(|fix| fix.label.clone());
                         let tip: SharedString = format!(
@@ -196,7 +231,7 @@ impl IssuesView {
                                 .test_support(),
                         )
                     })
-                    .when(fixable && quick == 0, |el| {
+                    .when(!term && fixable && quick == 0, |el| {
                         let tip: SharedString = format!(
                             "Ask the agent to fix the {} with this lint; its changes apply at once (Undo in the chat)",
                             count(cards, "card", "cards")
@@ -346,6 +381,8 @@ impl Render for IssuesView {
             (set_cards.counts(), set_cards.lint_freshness(), name, set_cards.loaded())
         };
         let shown: usize = self.groups.iter().map(|group| group.issues.len()).sum();
+        let ignored = self.set_cards.read(cx).ignored_terms();
+        let translated = !self.set_cards.read(cx).project().read(cx).set.locale.is_english();
         let filter = self.render_filter(counts, cx);
         let lints: Vec<Div> =
             self.groups.iter().enumerate().map(|(gx, group)| self.render_group(gx, group, cx)).collect();
@@ -396,6 +433,17 @@ impl Render for IssuesView {
                             .gap_3()
                             .child(filter)
                             .child(flagged_chip)
+                            .when(ignored > 0, |el| el.child(
+                                small_button("restore-terms",format!("Show ignored ({ignored})"),cx)
+                                    .on_click(cx.listener(|this,_,_,cx|this.set_cards.update(cx,|cards,cx|cards.restore_terms(cx))))))
+                            .when(translated, |el| {
+                                let review = small_button("review-translations","✦ Review translations",cx);
+                                el.child(match crate::ai_gate::hint(crate::ai_gate::Need::Text, cx) {
+                                    Some(hint) => crate::ai_gate::lock(review,hint),
+                                    None => review.tooltip(|window,cx|Tooltip::new("Ask the agent to compare translations with the originals and dictionary. Reports only; no edits.").build(window,cx))
+                                        .on_click(cx.listener(|_,_,_,cx|cx.emit(OverviewEvent::ReviewTranslations))),
+                                })
+                            })
                             .child(freshness.element(cx)),
                     )
                     .when_some(self.message.clone(), |el, message| {

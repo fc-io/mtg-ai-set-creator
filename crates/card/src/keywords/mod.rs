@@ -359,6 +359,18 @@ pub(crate) fn expand_reminders(
     subject: Subject,
     words: Option<&crate::lang::dictionary::ReminderWords>,
 ) -> Option<String> {
+    expand_tracking(text, keywords, subject, words, &mut |_| {})
+}
+
+/// Report only the reminders actually inserted (not suppressed repetitions
+/// or text already supplied by the card).
+pub(crate) fn expand_tracking(
+    text: &str,
+    keywords: &[Keyword],
+    subject: Subject,
+    words: Option<&crate::lang::dictionary::ReminderWords>,
+    inserted: &mut dyn FnMut(&Keyword),
+) -> Option<String> {
     let keywords: Vec<&Keyword> =
         keywords.iter().filter(|k| k.auto_reminder && !k.reminder.trim().is_empty()).collect();
     let actions = actions::Actions::new(keywords.iter().copied());
@@ -367,8 +379,8 @@ pub(crate) fn expand_reminders(
     let lines: Vec<String> = text
         .split('\n')
         .map(|line| {
-            let line = ability_reminders(line, &keywords, subject, words, &mut once, &mut changed);
-            match actions::with_actions(&line, &actions, subject, words, &mut once) {
+            let line = ability_reminders(line, &keywords, subject, words, &mut once, &mut changed, inserted);
+            match actions::with_actions(&line, &actions, subject, words, &mut once, inserted) {
                 Some(out) => {
                     changed = true;
                     out
@@ -390,6 +402,7 @@ fn ability_reminders(
     words: Option<&crate::lang::dictionary::ReminderWords>,
     once: &mut once::Once,
     changed: &mut bool,
+    inserted: &mut dyn FnMut(&Keyword),
 ) -> String {
     let Some(parts) = keyword_abilities(line) else { return line.to_string() };
     let found: Vec<_> = parts
@@ -418,6 +431,7 @@ fn ability_reminders(
             continue;
         }
         out.push(' ');
+        inserted(keyword);
         out.push_str(&reminder);
         *changed = true;
     }

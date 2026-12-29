@@ -325,6 +325,13 @@ impl Workspace {
                 self.filters.update(cx, |state, cx| state.change(|filter| filter.flagged = on, cx));
             }
             OverviewEvent::ReviewFlagged => self.review_flagged_cards(window, cx),
+            OverviewEvent::ReviewTranslations => {
+                self.write_all(cx);
+                self.right_open = true;
+                self.agent.update(cx, |agent, cx| agent.review_translations(window, cx));
+                cx.notify();
+            }
+            OverviewEvent::FixTerm(path, fix) => self.fix_term(path, fix, window, cx),
             OverviewEvent::FixLints(id) => self.fix_lints(id, window, cx),
             OverviewEvent::QuickFix(id, only) => drop(self.quick_fix_lints(id, only.as_deref(), window, cx)),
             OverviewEvent::Card(action, path) => self.overview_card_action(*action, path.clone(), window, cx),
