@@ -74,6 +74,7 @@ impl CardTab {
             }
             _ => div()
                 .id("original-unavailable")
+                .debug_selector(|| "original-unavailable".into())
                 .text_color(theme::colors(cx).text_muted)
                 .child("Can’t load the original image. Choose Preview to see the editable card.")
                 .into_any_element(),
