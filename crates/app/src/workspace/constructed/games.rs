@@ -298,6 +298,24 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn only_a_visible_resume_row_has_a_square_play_icon(cx: &mut TestAppContext) {
+        let (_dir, library) = library();
+        two_decks(&library);
+        let (view, cx) = window(cx, &library);
+        let folder = library.root().join(ACTIVE_GAMES);
+        view.update_in(cx, |ws, window, cx| ws.open_path(library.root().join(GAMES), window, cx));
+        draw(cx);
+        assert!(cx.debug_bounds("resume-game-icon").is_none());
+        active(&view, cx).update(cx, |v, cx| v.start(cx).unwrap());
+        draw(cx);
+        let icon = cx.debug_bounds("resume-game-icon").unwrap();
+        assert_eq!(icon.size, gpui_kit::size(gpui_kit::px(16.), gpui_kit::px(16.)));
+        view.update_in(cx, |ws, window, cx| ws.click_row(folder, true, 1, window, cx));
+        draw(cx);
+        assert!(cx.debug_bounds("resume-game-icon").is_none());
+    }
+
+    #[gpui_kit::test]
     fn new_tabs_below_collections_keep_separate_setups_and_pause_when_hidden(cx: &mut TestAppContext) {
         let (_dir, library) = library();
         two_decks(&library);

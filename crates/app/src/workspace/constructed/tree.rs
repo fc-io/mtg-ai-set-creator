@@ -120,9 +120,28 @@ impl Workspace {
         let path = entry.path.clone();
         let open = frame.query.is_some() || self.expanded.contains(&path);
         if let Some((name, icon)) = self.game_row(&path, open) {
+            let slot = div().w(px(12.)).flex_none().text_color(game_icon_color(&path, colors));
+            // Only saved games are nested. Center the square in the usual icon
+            // slot so the label and the whole row's click target stay put.
+            let glyph = if entry.depth == 0 {
+                slot.child(icon)
+            } else {
+                slot.flex().items_center().justify_center().child(
+                    div()
+                        .debug_selector(|| "resume-game-icon".into())
+                        .flex_none()
+                        .size(crate::zoom::pt(16.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .text_size(theme::TEXT_UI_SM_SIZE)
+                        .bg(colors.icon_muted.opacity(0.23))
+                        .child(icon),
+                )
+            };
             return self
                 .tree_row_base(frame, ix, entry, false, window, cx)
-                .child(div().w(px(12.)).flex_none().text_color(game_icon_color(&path, colors)).child(icon))
+                .child(glyph)
                 .child(self.tree_row_label(name, frame.query.as_ref(), cx))
                 .into_any_element();
         }
