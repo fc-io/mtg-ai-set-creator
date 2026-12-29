@@ -109,7 +109,12 @@ impl DeckFile {
         if moved {
             ensure!(column < MAX_PER_ROW, many_columns());
             let per_row = across.unwrap_or(MAX_PER_ROW);
-            self.move_copies(&moving, part, To::Cell(Cell { row, column, index: usize::MAX, per_row }), cards)?;
+            self.move_copies(
+                &moving,
+                part,
+                To::Cell(Cell { row: row as i32, column: column as i32, index: usize::MAX, per_row }),
+                cards,
+            )?;
         }
         Ok(Placed { row, column, moved })
     }

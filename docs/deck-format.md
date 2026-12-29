@@ -118,7 +118,9 @@ card of its own. `[layout.main]`, `[layout.sideboard]` and
   column.
 - **`rows`** (custom only): how many of the columns each row has, from the
   top: `[3, 1]` puts the first three in the first row and the fourth in a
-  second, whatever the window's width. `0` is an empty row between others.
+  second, whatever the window's width. `0` is an empty row between others or
+  above them. Empty columns before others are kept, as `[]` in `columns`: a card
+  dropped left of all others puts as many first in every row.
   Empty columns after a row's last card, and empty rows after the last,
   aren't kept: the preview always draws more to drop on. Without `rows`, as in
   files from before it, the columns wrap to the width; a card dropped in the

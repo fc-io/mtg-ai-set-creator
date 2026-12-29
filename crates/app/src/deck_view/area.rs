@@ -15,6 +15,7 @@ use super::missing_card::missing_card;
 use super::*;
 use crate::deck_sections::{self, At, Eyes, Grab, Look, OneCopy, Pointed, Sections, Selecting, Under, eye, ghost};
 use card::decks::{self, CardSize, CopyAt, DeckLayout, Drawn, Sort, Spread, To};
+use card::steps::Shift;
 use gpui_kit::component::menu::ContextMenuExt;
 
 /// A card of the deck being dragged: `owner` is the deck's key.
@@ -87,7 +88,7 @@ fn part_id(part: Part) -> &'static str {
 fn place_of(at: &At, held: usize, grab: &Grab, drawn: Option<Drawn>, window: &Window) -> To {
     match at {
         At::Cell(cell) => To::Cell(*cell),
-        At::Section => To::Own(drawn),
+        At::Section | At::Slots(_) => To::Own(drawn),
         At::Free(field) => {
             let (x, y) = field.place(grab, window);
             To::Free { x, y, held, drawn }
@@ -99,12 +100,31 @@ impl DeckView {
     /// Cards of the overview dropped on `to`: one copy more of each, and
     /// those selected.
     pub(crate) fn drop_pool(&mut self, drag: &PoolDrag, to: Part, at: To, cx: &mut Context<Self>) -> Result<()> {
-        self.add_group(&drag.slots(), to, at, cx)
+        self.landing(to, at, |v| v.add_group(&drag.slots(), to, at, cx))
     }
 
     /// `drag` dropped on `to`: moved there; from another deck, copied, that
     /// one keeping its cards.
     pub(crate) fn drop_on(&mut self, drag: &Drag, to: Part, at: To, cx: &mut Context<Self>) -> Result<()> {
+        self.landing(to, at, |v| v.put_down(drag, to, at, cx))
+    }
+
+    /// `drop`s cards on `to`; the view stays with those that lie there, now
+    /// and when it is undone.
+    fn landing(&mut self, to: Part, at: To, drop: impl FnOnce(&mut Self) -> Result<()>) -> Result<()> {
+        let To::Cell(cell) = at else { return drop(self) };
+        let (columns, rows) = cell.before();
+        let shift = Shift { part: to as usize, columns: columns as i32, rows: rows as i32 };
+        self.steps.borrow_mut().making(Some(shift));
+        let result = drop(self);
+        self.steps.borrow_mut().making(None);
+        if result.is_ok() {
+            self.eyes.landed(to, shift.columns, shift.rows);
+        }
+        result
+    }
+
+    fn put_down(&mut self, drag: &Drag, to: Part, at: To, cx: &mut Context<Self>) -> Result<()> {
         let group = drag.group();
         if self.key() != Some(drag.owner.as_str()) {
             let slots: Vec<Slot> = group.into_iter().map(|copy| copy.1).collect();
@@ -229,8 +249,11 @@ impl DeckView {
     pub(super) fn areas(&mut self, available: f32, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let Some(open) = &self.open else { return div() };
         let mut layout = open.deck.shown_layout(&self.pool.cards);
-        let mut width = self.column_width(available, &layout, cx);
+        for part in Part::ALL {
+            self.eyes.laid_out(part, layout.area(part).sort, layout.area(part).spread);
+        }
         let z = crate::zoom::get(cx);
+        let mut width = self.eyes.card_width((available, z), || self.column_width(available, &layout, cx));
         let expanded = self.eyes.expanded();
         match expanded {
             None => self.card_width = Some(width / z),
@@ -248,7 +271,6 @@ impl DeckView {
         self.across = Part::ALL.into_iter().map(|part| (part, across)).collect();
         for part in Part::ALL {
             layout.lie(part, across);
-            self.eyes.laid_out(part, layout.area(part).sort, layout.area(part).spread);
         }
         if let Some(part) = expanded {
             return stack().flex_1().min_h_0().child(self.area(&layout, part, (available, width), window, cx));
@@ -405,7 +427,11 @@ impl Sections for DeckView {
     /// The format overview's cards: one copy more where they land.
     fn more_drops<E: InteractiveElement>(el: E, part: Part, at: At, cx: &mut Context<Self>) -> E {
         let c = theme::colors(cx);
-        let el = match at {
+        let el = match &at {
+            At::Slots(slots) => {
+                let lit = slots.lit();
+                el.drag_over::<PoolDrag>(move |s, _, _, _| lit(s))
+            }
             At::Section => el.drag_over::<PoolDrag>(move |s, _, _, _| s.border_color(c.border_focused)),
             _ => el.drag_over::<PoolDrag>(move |s, _, _, _| s.bg(c.ghost_element_hover)),
         };
@@ -414,8 +440,10 @@ impl Sections for DeckView {
                 cx.stop_propagation();
                 v.eyes.dropping(part);
             }
-            let at = place_of(&at, 0, &drag.grab.get(), v.drawn(part), window);
-            let result = v.drop_pool(drag, part, at, cx);
+            let result = at.now(window).and_then(|at| {
+                let at = place_of(&at, 0, &drag.grab.get(), v.drawn(part), window);
+                v.drop_pool(drag, part, at, cx)
+            });
             if let Err(err) = result {
                 v.error = Some(format!("{err:#}"));
             }

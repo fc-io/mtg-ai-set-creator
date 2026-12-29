@@ -83,13 +83,17 @@ impl<P> Expanded<P> {
     }
 }
 
-/// Every card of columns in sight, from the upper left corner: empty
-/// columns and rows take what is left.
+/// Every card of columns in sight, from the upper left corner (of the cards,
+/// if empty columns or rows before them leave too little room): the grid
+/// takes what is left.
 fn corner(frame: &Frame, size: (f32, f32)) -> Eye {
     let cards = frame.cards;
-    let fits = |room: f32, cards: f32| if cards <= room + 0.5 { 1. } else { room / (cards + AROUND) };
-    let zoom = fits(size.0, cards.right).min(fits(size.1, cards.bottom));
-    Eye { pan: (0., 0.), zoom: zoom.clamp(LEAST_FIT, 1.) }
+    let fits = |room: f32, low: f32, high: f32| match high <= room + 0.5 {
+        true => (0., 1.),
+        false => (-low, room / (high - low + AROUND)),
+    };
+    let (across, down) = (fits(size.0, cards.left, cards.right), fits(size.1, cards.top, cards.bottom));
+    Eye { pan: (across.0, down.0), zoom: across.1.min(down.1).clamp(LEAST_FIT, 1.) }
 }
 
 impl<P: Copy + Eq + Hash> Eyes<P> {

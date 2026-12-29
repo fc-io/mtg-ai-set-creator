@@ -1,36 +1,33 @@
 //! A sorted or arranged section: its columns in rows ([`card::deck_rows`]),
-//! each with its heading and count and a drop zone under it. Empty columns
-//! fill each row to the section's right edge, and an empty row is always
-//! under the last: faint until something is dragged.
+//! each with its heading and count and a drop zone under it. Around them,
+//! as far as shows in every direction, is the grid of empty places
+//! ([`super::grid`]).
 //!
 //! Everything is laid out here, in numbers, not by GPUI: how high a row is,
 //! where a column begins, how much each card shows. So the section's pan
 //! and zoom ([`super::eye`]) only move and scale it, and what they put out
 //! of its frame isn't drawn.
 use super::eye::{Area, Frame, Seen, frame, scaled};
+use super::grid::{Grid, Line, Slots};
 use super::select::note_tiles;
 use super::{At, Drag, Nth, Place, Sections, done, select, tile};
 use crate::{theme, ui::note, zoom::pt};
 use card::deck_columns::Sort;
 pub(crate) use card::deck_free::GAP;
-use card::deck_free::{FOOT, HEADING, SPARE as MAIN_SPARE};
+use card::deck_free::{FOOT, HEADING};
 use card::deck_piles::splits;
 use card::deck_rows::{Cell, MAX_PER_ROW, MAX_ROWS, starts, wrapped};
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
-use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 
 /// The line saying how many copies aren't drawn, in points at 100%.
 const MORE: f32 = 20.;
-/// A column is drawn at the right edge if this share of it shows.
-const PARTLY: f32 = 0.4;
-/// How much of a card's height the empty row under the last is high: the
-/// main deck's, and the other sections'.
-const SPARE: (f32, f32) = (MAIN_SPARE, 0.3);
-/// How clear the empty places' outline is with nothing dragged.
-const FAINT: f32 = 0.8;
+/// How much of the empty row under the last shows in the page, as a share of
+/// a card's height: the main deck's, and the other sections'.
+const SPARE: (f32, f32) = (0.6, 0.3);
 
 /// How many columns `width` wide fit in `room`.
 pub(crate) fn fitting(room: f32, width: f32, zoom: f32) -> usize {
@@ -57,8 +54,8 @@ struct Row {
     height: f32,
 }
 
-/// The space under a column's last card, and an empty column: drop
-/// targets that light up while a card is over them.
+/// The space under a column's last card: a drop target that lights up while
+/// a card is over it.
 fn drop_zone<V: Sections>(id: impl Into<ElementId>, part: V::Part, cell: Cell, cx: &mut Context<V>) -> Stateful<Div> {
     let c = theme::colors(cx);
     let zone = div()
@@ -72,15 +69,6 @@ fn drop_zone<V: Sections>(id: impl Into<ElementId>, part: V::Part, cell: Cell, c
             done(v, result, cx);
         }));
     V::more_drops(zone, part, At::Cell(cell), cx)
-}
-
-/// An empty place's look: clearer while something is dragged.
-fn empty(zone: Stateful<Div>, cx: &App) -> Stateful<Div> {
-    let c = theme::colors(cx);
-    match cx.has_active_drag() {
-        true => zone.border_color(c.border).bg(c.ghost_element_hover.opacity(0.35)),
-        false => zone.border_color(c.border_variant.opacity(FAINT)),
-    }
 }
 
 /// The columns side by side that go on under one heading, column `c` among
@@ -174,7 +162,8 @@ pub(crate) fn columns<V: Sections>(
         heading + columns[c].len().saturating_sub(1) as f32 * line + full + more + line * FOOT
     };
 
-    // The rows, and an empty one under the last.
+    // The rows; one without cards is as high as with one, so that a card
+    // dropped in it lies where it was let go.
     let per_row = fitting(room, width, zoom);
     let lines = rows.cloned().unwrap_or_else(|| wrapped(columns.len(), per_row));
     let count = |c: usize| (0..columns[c].len()).map(|i| 1 + left(c, i)).sum::<usize>();
@@ -182,14 +171,17 @@ pub(crate) fn columns<V: Sections>(
     let begins: Vec<usize> = starts(&lines).collect();
     let named: Vec<(Option<String>, usize)> = columns.iter().enumerate().map(named).collect();
     let labels = headings(&named, |c| begins.contains(&c));
+    let bare = heading + full + line * FOOT;
     let mut top = 0.;
     let mut laid: Vec<Row> = Vec::with_capacity(lines.len() + 1);
     for (first, &used) in starts(&lines).zip(&lines) {
-        let height = (first..first + used).map(high).fold(heading + full * SPARE.0, f32::max);
+        let height = (first..first + used).map(high).fold(bare, f32::max);
         laid.push(Row { first, used, top, height });
         top += height + gap;
     }
     let main = part == V::PARTS[0];
+    // The page shows some of the row under them.
+    let mut bottom = top - gap;
     if laid.len() < MAX_ROWS {
         // An empty section's only row is the one to drop on.
         let share = match (laid.is_empty(), main) {
@@ -198,44 +190,54 @@ pub(crate) fn columns<V: Sections>(
             (false, false) => SPARE.1,
         };
         let height = match v.eyes().filling(part) {
-            Some(_) => heading + full * share.max(SPARE.0),
+            Some(_) => bare,
             None => full * share,
         };
-        laid.push(Row { first: columns.len(), used: 0, top, height });
+        bottom = top + height;
     }
-    let mut bottom = laid.last().map_or(0., |row| row.top + row.height);
     let step = width + gap;
     let longest = lines.iter().max().copied().unwrap_or(0);
 
     // Seen from where the section is panned and zoomed to.
     let used = laid.iter().rfind(|row| row.used > 0).map_or(0., |row| row.top + row.height);
+    let above = laid.iter().find(|row| row.used > 0).map_or(0., |row| row.top);
     let points = |right: f32, bottom: f32| Area { left: 0., top: 0., right: right / zoom, bottom: bottom / zoom };
+    let before = |row: &Row| columns[row.first..row.first + row.used].iter().position(|col| !col.is_empty());
+    let before = laid.iter().filter_map(before).min().unwrap_or(0) as f32 * step;
     let cards = points((longest as f32 * step - gap).max(0.), used);
+    let cards = Area { left: before / zoom, top: above / zoom, ..cards };
     let reach = points((longest + 1) as f32 * step - gap, bottom);
+    let has_cards = |row: &Row| columns[row.first..row.first + row.used].iter().map(|col| !col.is_empty()).collect();
+    let rows = laid.iter().map(|row| Line { top: row.top / zoom, height: row.height / zoom, cards: has_cards(row) });
+    let grid = Rc::new(Grid { width: width / zoom, empty: bare / zoom, lines: rows.collect() });
     let whole = v.eyes().filling(part).map(|expanded| expanded.height(zoom, cx));
     let size = (room / zoom, whole.unwrap_or(bottom) / zoom);
-    let seen = Seen::new(v, part, Frame { size, cards, reach, columns: true }, width, cx);
+    let framed = Frame { size, cards, reach, columns: true };
+    v.eyes().follow(part, &grid, framed);
+    let seen = Seen::new(v, part, framed, width, cx);
     let (close, scale) = (seen.eye.zoom, seen.scale);
-    // To the right edge, a column that shows in part too.
-    let edge = room / close - seen.eye.pan.0 * zoom;
-    let across = ((edge / step + 1. - PARTLY).floor().max(1.) as usize).min(MAX_PER_ROW);
-
-    let mut field = div().absolute().top_0().left_0().size_full();
-    // Where the first card after all others goes.
-    let new = laid.iter().rposition(|row| row.used > 0 && row.used < across).unwrap_or(laid.len() - 1);
-    let new = if laid.len() > 1 { new.max(laid.len() - 2) } else { new };
-    if let Some(high) = whole {
-        // Empty rows down to the lower edge, as high as one is once it
-        // has cards under it, so that a card lies where it was dropped.
-        let row = heading + full * SPARE.0;
-        let edge = high / close - seen.eye.pan.1 * zoom;
-        while bottom + gap < edge && laid.len() < MAX_ROWS {
-            laid.push(Row { first: columns.len(), used: 0, top: bottom + gap, height: row });
-            bottom += gap + row;
-        }
+    let slots = Slots::new(grid, seen.clone(), per_row);
+    let (at, lit) = (At::Slots(slots.clone()), slots.lit());
+    let field = div()
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full()
+        .drag_over::<Drag<V::Slot, V::Part>>(move |style, _, _, _| lit(style))
+        .on_drop(cx.listener({
+            let at = at.clone();
+            move |v, drag: &Drag<V::Slot, V::Part>, window, cx| {
+                let result = at.now(window).and_then(|at| v.drop_drag(drag, part, &at, window, cx));
+                done(v, result, cx);
+            }
+        }));
+    let mut field = V::more_drops(field, part, at, cx).child(slots.drawing(cx));
+    #[cfg(test)]
+    {
+        field = field.children(named_places::<V>(part, &slots, &laid, (room, step)));
     }
     for (r, row) in laid.iter().enumerate() {
-        for column in 0..across.max(row.used) {
+        for column in 0..row.used {
             let (x, y) = (column as f32 * step / zoom, row.top / zoom);
             if !seen.shows(Area { left: x, top: y, right: x + width / zoom, bottom: y + row.height / zoom }) {
                 continue;
@@ -244,19 +246,11 @@ pub(crate) fn columns<V: Sections>(
             let place = div().absolute().left(left_edge).top(top_edge).w(px(width * close));
             let place = place.h(px(row.height * close)).flex().flex_col();
             let c = row.first + column;
-            let cell = |index: usize| Cell { row: r, column, index, per_row };
-            let cards = if column < row.used { columns[c].as_slice() } else { &[] };
+            let cards = columns[c].as_slice();
             if cards.is_empty() {
-                let id: ElementId = match column < row.used {
-                    true => (SharedString::from(format!("{pid}-end")), c).into(),
-                    false if (r, column) == (new, laid[new].used) => SharedString::from(format!("{pid}-new")).into(),
-                    false => SharedString::from(format!("{pid}-empty-{r}-{column}")).into(),
-                };
-                let zone = empty(drop_zone::<V>(id, part, cell(0), cx), cx).flex_1().test_support();
-                field = field
-                    .child(place.when(!lines.is_empty() && row.used > 0, |el| el.pt(px(heading * close))).child(zone));
                 continue;
             }
+            let cell = |index: usize| Cell { row: r as i32, column: column as i32, index, per_row };
             let label = (labels[c].clone(), sort == Sort::Custom && splits(cards));
             let all = under_one(&named, c);
             let from = (columns[..all.start].iter().map(Vec::len).sum(), columns[all].iter().map(Vec::len).sum());
@@ -286,6 +280,32 @@ pub(crate) fn columns<V: Sections>(
         field = field.child(words);
     }
     frame(v, part, &seen, field, whole.unwrap_or(bottom), cx)
+}
+
+/// The empty places in the frame, as much of each as shows, as elements that
+/// tests find by name, which do nothing: `main-end` in a column between others, `main-new` where the
+/// first card after all others goes, else `main-empty-<row>-<column>`.
+#[cfg(test)]
+fn named_places<V: Sections>(part: V::Part, slots: &Slots, laid: &[Row], (room, step): (f32, f32)) -> Vec<AnyElement> {
+    let pid = V::part_id(part);
+    let across = ((room / step + 0.6).floor().max(1.) as usize).min(MAX_PER_ROW);
+    let last = laid.last().filter(|row| row.used < across);
+    let new = last.map_or((laid.len() as i32, 0), |row| (laid.len() as i32 - 1, row.used as i32));
+    let frame = slots.frame();
+    let name = |(row, column, area): (i32, i32, Area)| {
+        let kept = laid.get(row as usize).filter(|row| (0..row.used as i32).contains(&column));
+        let id: ElementId = match kept {
+            Some(row) => (SharedString::from(format!("{pid}-end")), row.first + column as usize).into(),
+            None if (row, column) == new => SharedString::from(format!("{pid}-new")).into(),
+            None => SharedString::from(format!("{pid}-empty-{row}-{column}")).into(),
+        };
+        let ((left, top), (right, bottom)) = (
+            slots.at(area.left.max(frame.left), area.top.max(frame.top)),
+            slots.at(area.right.min(frame.right), area.bottom.min(frame.bottom)),
+        );
+        div().id(id).absolute().left(left).top(top).w(right - left).h(bottom - top).test_support().into_any_element()
+    };
+    slots.shown().map(name).collect()
 }
 
 #[cfg(test)]

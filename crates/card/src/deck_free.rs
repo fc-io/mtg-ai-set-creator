@@ -10,8 +10,6 @@ use serde::{Deserialize, Serialize};
 pub const GAP: f32 = 8.;
 /// The heading over a column, in points.
 pub const HEADING: f32 = 24.;
-/// How much of a card's height an empty row is high.
-pub const SPARE: f32 = 0.6;
 /// Under a column's last card, in name lines.
 pub const FOOT: f32 = 0.75;
 /// A card's height to its width.
@@ -73,9 +71,15 @@ impl Grid {
         self.width + GAP
     }
 
+    /// How high an empty row is: as one is with a card, so that a card
+    /// dropped there moves nothing.
+    fn empty(&self) -> f32 {
+        HEADING + self.height + self.line * FOOT
+    }
+
     /// From an empty row to the next.
     fn empty_row(&self) -> f32 {
-        HEADING + self.height * SPARE + GAP
+        self.empty() + GAP
     }
 
     /// Where card `index` of a column that begins at `.0`, `.1` lies.
@@ -89,7 +93,7 @@ impl Grid {
         let (mut places, mut top) = (Vec::with_capacity(counts.len()), 0f32);
         for (start, n) in starts(rows).zip(rows) {
             let row = counts.iter().skip(start).take(*n);
-            let mut high = HEADING + self.height * SPARE;
+            let mut high = self.empty();
             for (i, count) in row.enumerate() {
                 places.push((i as f32 * self.step(), top + HEADING));
                 let cards = count.saturating_sub(1) as f32 * self.line + self.height;

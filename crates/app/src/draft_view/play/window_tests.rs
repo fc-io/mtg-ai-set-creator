@@ -528,6 +528,65 @@ fn a_drafts_sections_have_ready_columns_and_a_row(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn a_drafts_cards_go_left_of_and_above_the_others(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    for main in [true, false] {
+        let part = if main { "main" } else { "side" };
+        window
+            .update(cx, |v, window, cx| {
+                v.eyes.set(main, crate::deck_sections::eye::Eye { pan: (380., 330.), zoom: 1. });
+                v.keys.clone().focus(window, cx);
+                cx.notify();
+            })
+            .unwrap();
+        draw(cx);
+        draw(cx);
+        // Where every other card in the frame is.
+        let places = |cx: &mut VisualTestContext, but: Slot| {
+            let copies = draft(window, cx).copies_shown(main);
+            let others = copies.into_iter().map(|copy| copy.1).filter(|slot| *slot != but);
+            let at = |slot| Some((slot, cx.update(|window, _| window.try_find(tile(main, slot)))?.bounds().origin));
+            let mut at: Vec<_> = others.filter_map(at).collect();
+            at.sort_by_key(|(slot, _)| format!("{slot:?}"));
+            at
+        };
+        // The last card of the shortest column: it shows.
+        let d = draft(window, cx);
+        let columns = d.layout.shown(&d).area(main).columns.clone();
+        let shortest = columns.iter().skip(1).filter(|column| !column.is_empty()).min_by_key(|column| column.len());
+        let last = *shortest.unwrap().last().unwrap();
+        let before = places(cx, last);
+        let to: SharedString = format!("{part}-empty--1--2").into();
+        let there = cx.update(|window, _| window.find(to.clone()).bounds());
+        drag(cx, tile(main, last), to);
+        draw(cx);
+        let d = draft(window, cx);
+        let area = d.layout.shown(&d).area(main).clone();
+        assert_eq!((area.sort, area.columns[0].clone(), area.rows.unwrap()[0]), (Sort::Custom, vec![last], 1));
+        assert_eq!(draft::store::read(folder.path(), &d.id).unwrap(), d);
+        let now = cx.update(|window, _| window.find(tile(main, last)).bounds());
+        assert!((now.left() - there.left()).abs() < px(2.), "{part}: {now:?} in {there:?}");
+        let still = |cx: &mut VisualTestContext, what: &str| {
+            let after = places(cx, last);
+            assert_eq!(after.len(), before.len(), "{part} {what}");
+            for (was, is) in before.iter().zip(&after) {
+                let by = is.1 - was.1;
+                assert!(was.0 == is.0 && by.x.abs() < px(2.) && by.y.abs() < px(2.), "{part} {what}: {was:?} {is:?}");
+            }
+        };
+        still(cx, "dropped");
+        for (redo, what) in [(false, "undone"), (true, "again")] {
+            window.update(cx, |v, _, cx| v.step_back(redo, cx)).unwrap();
+            draw(cx);
+            draw(cx);
+            still(cx, what);
+        }
+    }
+}
+
+#[gpui_kit::test]
 fn a_drafts_section_zooms_and_pans(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (window, mut cx) = builder(cx, folder.path());

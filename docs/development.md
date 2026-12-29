@@ -259,6 +259,16 @@ place is worked out the other way (`free::Field::place`). What GPUI defers
 isn't cut off by the frame: use `eye::over`. Space is taken by a keystroke
 interceptor, wherever the focus is, but over a section only.
 
+The empty places of a section in columns (`deck_sections/grid.rs`) have no end
+and are never made ahead: `Grid` works out which columns and rows are in the
+frame, numbers below 0 being left of and above the cards, and `Slots` paints
+those in one element and finds the one under the pointer for a drop
+(`At::now`). Tests find them as elements named `main-empty-<row>-<column>`,
+which only a test build has. A drop before the first column or row puts empty
+ones first (`card::deck_rows::open`), and `Eyes::landed` moves the view as
+far, so nothing else moves; the step keeps how far (`card::steps::Shift`), for
+undo.
+
 A section that fills the window (`deck_sections/expand.rs`) is the same section
 drawn by the same code, with an eye of its own and the height it is measured
 to have; the page's eye and scroll aren't touched. `Workspace::expanded_deck`
@@ -884,8 +894,8 @@ crates/
     ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
     │                    checks, commands and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
     ├── deck_sections/   the deck sections both deck builders draw (Limited's and a
-    │                    constructed deck's): columns, drags, free sections (free.rs),
-    │                    the land icons that add basics (lands.rs), several cards selected
+    │                    constructed deck's): columns and their endless grid (grid.rs), drags, free
+    │                    sections (free.rs), the land icons that add basics (lands.rs), several cards selected
     │                    (select.rs) and what a drag shows (ghost.rs)
     ├── archive_view.rs  the Archive tab: archived files, Restore, Delete for Good
     ├── ai_prompts/      every prompt sent to an AI (all(), tested) and the AI Prompts tab (view.rs)

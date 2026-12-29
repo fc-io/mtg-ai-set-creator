@@ -11,6 +11,7 @@
 //! are in points at 100% of both; the frame is as large as the section is
 //! at 100% of its own zoom, whatever it is zoomed to.
 use super::expand::{self, Expanded};
+use super::grid::Grid;
 use super::{Drag, Sections, tip_now};
 use crate::{theme, zoom::pt};
 use card::deck_columns::{Sort, Spread};
@@ -20,7 +21,7 @@ use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::hash::Hash;
 use std::rc::Rc;
 
@@ -185,10 +186,28 @@ pub(super) struct Carrying<P> {
     at: Point<Pixels>,
 }
 
+/// How wide the cards of columns were drawn, in what room.
+#[derive(Clone, Copy)]
+struct CardWidth {
+    room: (f32, f32),
+    width: f32,
+    /// They stay so until the room, a sort or a layout is another.
+    held: bool,
+}
+
 /// A builder's sections' pans and zooms, and what the pointer and Space do
 /// to them.
 pub(crate) struct Eyes<P> {
-    of: HashMap<P, Eye>,
+    of: RefCell<HashMap<P, Eye>>,
+    /// Each section's columns and rows as last drawn, and how many were put
+    /// before them since.
+    grids: RefCell<HashMap<P, (Rc<Grid>, Frame)>>,
+    before: RefCell<HashMap<P, (i32, i32)>>,
+    /// Sections a card was just dropped in: another sort then, they are
+    /// still looked at from where they were.
+    landed: HashSet<P>,
+    /// How wide the cards of columns are, in the page and filling the window.
+    widths: RefCell<[Option<CardWidth>; 2]>,
     /// How each section was sorted and laid out when last drawn.
     sorts: HashMap<P, (Sort, Spread)>,
     /// The hitboxes of the frames drawn last; of one gone since, none is
@@ -215,7 +234,11 @@ pub(crate) struct Eyes<P> {
 impl<P> Default for Eyes<P> {
     fn default() -> Self {
         Self {
-            of: HashMap::new(),
+            of: Default::default(),
+            grids: Default::default(),
+            before: Default::default(),
+            landed: HashSet::new(),
+            widths: Default::default(),
             sorts: HashMap::new(),
             drawn: Default::default(),
             held: false,
@@ -237,33 +260,90 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
         if let Some(expanded) = self.filling(part) {
             return expanded.eye.get();
         }
-        self.of.get(&part).copied().unwrap_or_default()
+        self.of.borrow().get(&part).copied().unwrap_or_default()
     }
 
     pub fn set(&mut self, part: P, eye: Eye) {
         if let Some(expanded) = self.filling(part) {
             return expanded.eye.set(eye);
         }
-        self.of.insert(part, eye);
+        self.of.borrow_mut().insert(part, eye);
+    }
+
+    /// A card was dropped in `part`'s columns, or that was undone:
+    /// `columns` and `rows` more come before the others now. The view
+    /// follows as it is drawn next, and the cards stay as large as they are.
+    pub fn landed(&mut self, part: P, columns: i32, rows: i32) {
+        let mut before = self.before.borrow_mut();
+        let all = before.entry(part).or_default();
+        *all = (all.0 + columns, all.1 + rows);
+        self.landed.insert(part);
+        self.widths.borrow_mut().iter_mut().flatten().for_each(|width| width.held = true);
+    }
+
+    /// `part` is drawn on `grid` in `frame` now: what was in sight stays where
+    /// it was.
+    pub(super) fn follow(&self, part: P, grid: &Rc<Grid>, frame: Frame) {
+        let was = self.grids.borrow_mut().insert(part, (grid.clone(), frame));
+        let Some((columns, rows)) = self.before.borrow_mut().remove(&part) else { return };
+        let (was, seen_in) = was.unwrap_or_else(|| (grid.clone(), frame));
+        // The first row there was is now that far down; or the one so far
+        // down is the first.
+        let down = if rows < 0 { -was.row(-rows).0 } else { grid.row(rows).0 };
+        // From where it was seen, which is never past the cards.
+        let by = |eye: Eye| {
+            let eye = seen_in.within(eye);
+            Eye { pan: (eye.pan.0 - grid.left(columns), eye.pan.1 - down), ..eye }
+        };
+        match self.filling(part) {
+            Some(expanded) => expanded.eye.set(by(expanded.eye.get())),
+            None => {
+                let eye = self.of(part);
+                self.of.borrow_mut().insert(part, by(eye));
+            }
+        }
+    }
+
+    /// How wide the cards of columns are, `room` being what they have and the
+    /// app's zoom: what `fits`, but after a drop as wide as they were.
+    pub fn card_width(&self, room: (f32, f32), fits: impl FnOnce() -> f32) -> f32 {
+        let own = &mut self.widths.borrow_mut()[usize::from(self.expanded.is_some())];
+        match own {
+            Some(own) if own.held && own.room == room => own.width,
+            _ => {
+                let width = fits();
+                *own = Some(CardWidth { room, width, held: false });
+                width
+            }
+        }
     }
 
     /// Back to the normal view of every section: another deck is open.
     pub fn reset(&mut self) {
         self.collapse();
-        self.of.clear();
+        self.of.borrow_mut().clear();
         self.sorts.clear();
+        self.grids.borrow_mut().clear();
+        self.before.borrow_mut().clear();
+        self.landed.clear();
+        *self.widths.borrow_mut() = Default::default();
         self.heights.borrow_mut().clear();
     }
 
     /// `part` is sorted by `sort` and laid out on `spread` now: otherwise
     /// than before, whoever changed it, it is seen as at first. Not a free
-    /// one now arranged by hand: its cards lie where they lay.
+    /// one now arranged by hand: its cards lie where they lay. Nor columns a
+    /// card was dropped in ([`Self::landed`]).
     pub fn laid_out(&mut self, part: P, sort: Sort, spread: Spread) {
         let now = (sort, spread);
         let before = self.sorts.insert(part, now);
+        if self.landed.remove(&part) && before.is_some_and(|before| before.1 == spread) {
+            return;
+        }
         if before.is_some_and(|before| before != now && (before.1, now) != (Spread::Free, (Sort::Custom, Spread::Free)))
         {
-            self.of.remove(&part);
+            self.of.borrow_mut().remove(&part);
+            self.widths.borrow_mut().iter_mut().flatten().for_each(|width| width.held = false);
             if let Some(expanded) = self.filling(part) {
                 expanded.fit_again();
             }
@@ -432,6 +512,19 @@ impl Seen {
     /// Where a place is drawn in the frame.
     pub fn at(&self, x: f32, y: f32) -> (Pixels, Pixels) {
         (px((x + self.eye.pan.0) * self.scale), px((y + self.eye.pan.1) * self.scale))
+    }
+
+    /// The place drawn at `at` in the window.
+    pub fn point(&self, at: Point<Pixels>) -> (f32, f32) {
+        let at = at - self.bounds.get().origin;
+        let place = |at: Pixels, pan: f32| f32::from(at) / self.scale - pan;
+        (place(at.x, self.eye.pan.0), place(at.y, self.eye.pan.1))
+    }
+
+    /// What the frame shows.
+    pub fn area(&self) -> Area {
+        let (pan, sees) = (self.eye.pan, self.frame.sees(self.eye.zoom));
+        Area { left: -pan.0, top: -pan.1, right: sees.0 - pan.0, bottom: sees.1 - pan.1 }
     }
 
     /// Whether any of `area` is in the frame.

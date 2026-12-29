@@ -37,7 +37,7 @@ fn rows(deck: &DeckFile, part: Part) -> Vec<Vec<String>> {
     rows.iter().map(|&n| columns.by_ref().take(n).collect()).collect()
 }
 
-fn drop_on(deck: &mut DeckFile, name: &str, row: usize, column: usize) {
+fn drop_on(deck: &mut DeckFile, name: &str, row: i32, column: i32) {
     let at = To::Cell(Cell { row, column, index: 0, per_row: 4 });
     let copy = CopyAt { part: Part::Main, slot: slot(name), nth: 0 };
     deck.move_copies(&[copy], Part::Main, at, &cards()).unwrap();

@@ -33,6 +33,7 @@ impl DeckView {
             true => self.steps.borrow_mut().redo(&now),
         };
         let Some(cards) = cards else { return };
+        let moved = self.steps.borrow().moved();
         let was = open.deck.clone();
         open.deck.set_cards(cards);
         if was.main != open.deck.main || was.basics != open.deck.basics {
@@ -41,6 +42,9 @@ impl DeckView {
         open.counts = Counts::of(&open.deck);
         open.dirty = true;
         self.selecting.clear();
+        if let Some(shift) = moved {
+            self.eyes.landed(Part::ALL[shift.part], shift.columns, shift.rows);
+        }
         self.error = self.save_error.is_some().then(|| self.error.take()).flatten();
         self.schedule_save(cx);
         cx.notify();

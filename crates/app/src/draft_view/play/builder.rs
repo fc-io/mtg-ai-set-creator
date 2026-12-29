@@ -7,6 +7,7 @@
 use super::{menu::Target, *};
 use crate::deck_sections::{self, At, Eyes, Look, OneCopy, Pointed, Sections, Selecting, Under, ghost, select, under};
 use card::draft::layout::{self, Drawn, Layout, Slot, Sort, Spot};
+use card::steps::Shift;
 use gpui_kit::component::menu::ContextMenuExt;
 use std::borrow::Cow;
 
@@ -65,6 +66,23 @@ impl DraftView {
         if !self.current.as_ref().is_some_and(|d| d.id == drag.owner) {
             return Ok(());
         }
+        let shift = match at {
+            Spot::Cell(cell) => cell.before(),
+            Spot::Flat(..) => return self.put_down(drag, main, at, cx),
+        };
+        let shift = Shift { part: usize::from(!main), columns: shift.0 as i32, rows: shift.1 as i32 };
+        // The view stays with the cards that lie there, now and when it is
+        // undone.
+        let steps = self.steps.entry(drag.owner.clone()).or_default();
+        steps.making(Some(shift));
+        let result = self.put_down(drag, main, at, cx);
+        self.steps.entry(drag.owner.clone()).or_default().making(None);
+        if result.is_ok() {
+            self.eyes.landed(main, shift.columns, shift.rows);
+        }
+        result
+    }
+    fn put_down(&mut self, drag: &Drag, main: bool, at: Spot, cx: &mut Context<Self>) -> Result<()> {
         let group = drag.group();
         if let (Slot::Basic(i), true) = (drag.slot, group.is_empty()) {
             // A land icon: one more.
@@ -149,6 +167,11 @@ impl DraftView {
         let count = |main| deck_sections::columns_needed(&area(main).columns, area(main).rows.as_ref());
         let n = count(true).max(count(false)).max(6);
         (self.section_room(window, cx) / n as f32 - 8. * z).floor().clamp(76., 165.)
+    }
+    /// The same, but as wide as they were after a drop.
+    fn card_width(&self, layout: &Layout, window: &Window, cx: &App) -> f32 {
+        let room = (self.section_room(window, cx), crate::zoom::get(cx));
+        self.eyes.card_width(room, || self.column_width(layout, window, cx))
     }
     /// A section: its top row, its columns.
     fn area(
@@ -315,7 +338,7 @@ impl DraftView {
         let Some(d) = &self.current else { return div().into_any_element() };
         let c = theme::colors(cx);
         let layout = d.layout.shown(d);
-        let width = self.column_width(&layout, window, cx);
+        let width = self.card_width(&layout, window, cx);
         let section = self.area(d, &layout, main, width, window, cx);
         let mut lines = stack().flex_none().px_4().text_size(theme::TEXT_UI_SM_SIZE);
         if let Some(error) = &self.error {
@@ -329,7 +352,7 @@ impl DraftView {
     }
     pub(super) fn builder(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let layout = d.layout.shown(d);
-        let width = self.column_width(&layout, window, cx);
+        let width = self.card_width(&layout, window, cx);
         // While cards are still picked, neither the count to 40 nor a sample
         // hand says anything.
         let summary = d.complete().then(|| self.summary(d, cx));
@@ -460,7 +483,7 @@ impl Sections for DraftView {
     fn drop_drag(&mut self, drag: &Drag, main: bool, at: &At, _: &Window, cx: &mut Context<Self>) -> Result<()> {
         let at = match at {
             At::Cell(cell) => Spot::Cell(*cell),
-            At::Section => {
+            At::Section | At::Slots(_) => {
                 let fallback = self
                     .current
                     .as_ref()

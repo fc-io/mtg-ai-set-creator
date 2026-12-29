@@ -427,7 +427,7 @@ fn everything_hits_the_card_where_it_is_drawn(cx: &mut TestAppContext) {
         drag(cx, copy("main", BOLT, 3), "main-new");
         let layout = open(window, cx).layout.main.clone();
         assert_eq!((layout.sort, layout.rows), (Sort::Custom, Some(vec![6])));
-        assert_eq!(eye(window, cx, Part::Main), Eye::default(), "another layout, seen as at first");
+        assert_eq!(eye(window, cx, Part::Main), Eye { pan: (70., 25.), zoom }, "a drag leaves the view as it is");
         press(cx, "secondary-z");
         assert!(open(window, cx).cards() == before.cards());
     }

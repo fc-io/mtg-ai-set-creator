@@ -16,14 +16,24 @@ pub const MAX_ROWS: usize = 32;
 
 /// A place in the rows, as drawn: before card `index` of column `column` of
 /// row `row` (past the end: at the bottom), either of them empty or not
-/// there yet. An area without rows is drawn with `per_row` to a row, and
-/// keeps those.
+/// there yet: below 0, so many columns left of the first or rows above it
+/// ([`Cell::before`]). An area without rows is drawn with `per_row` to a
+/// row, and keeps those.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cell {
-    pub row: usize,
-    pub column: usize,
+    pub row: i32,
+    pub column: i32,
     pub index: usize,
     pub per_row: usize,
+}
+
+impl Cell {
+    /// How many columns and rows come before the first ones for there to be
+    /// this place: everything else is that much further on.
+    pub fn before(&self) -> (usize, usize) {
+        let before = |at: i32| if at < 0 { at.unsigned_abs() as usize } else { 0 };
+        (before(self.column), before(self.row))
+    }
 }
 
 /// A place in an area's columns.
@@ -124,7 +134,9 @@ pub fn open<S>(columns: &mut Vec<Vec<S>>, rows: &mut Option<Vec<usize>>, spot: S
         Spot::Cell(cell) => cell,
     };
     let rows = rows.get_or_insert_with(|| wrapped(columns.len(), cell.per_row));
-    let (row, column) = (cell.row.min(MAX_ROWS - 1), cell.column.min(MAX_PER_ROW - 1));
+    let same = put_before(columns, rows, cell.before());
+    let place = |at: i32, most: usize| (at.max(0) as usize).min(most - 1);
+    let (row, column) = (place(cell.row, MAX_ROWS), place(cell.column, MAX_PER_ROW));
     // An area drawn high has several empty rows: those above stay empty.
     if row >= rows.len() {
         rows.resize(row + 1, 0);
@@ -134,6 +146,27 @@ pub fn open<S>(columns: &mut Vec<Vec<S>>, rows: &mut Option<Vec<usize>>, spot: S
     rows[row] += more;
     columns.splice(end..end, (0..more).map(|_| Vec::new()));
     (start + column, cell.index, same.into_iter().map(|c: usize| if c < end { c } else { c + more }).collect())
+}
+
+/// Puts `left` empty columns first in every row with columns, so that all stay
+/// in line, and `above` empty rows over them, no more than there is room
+/// for; where each column there was is now.
+fn put_before<S>(columns: &mut Vec<Vec<S>>, rows: &mut Vec<usize>, (left, above): (usize, usize)) -> Vec<usize> {
+    let longest = rows.iter().max().copied().unwrap_or(0);
+    let left = left.min(MAX_PER_ROW.saturating_sub(longest));
+    let above = above.min(MAX_ROWS.saturating_sub(rows.len()));
+    let mut now = Vec::with_capacity(columns.len());
+    let mut old = std::mem::take(columns).into_iter();
+    for row in rows.iter_mut().filter(|row| **row > 0) {
+        columns.extend((0..left).map(|_| Vec::new()));
+        for column in old.by_ref().take(*row) {
+            now.push(columns.len());
+            columns.push(column);
+        }
+        *row += left;
+    }
+    rows.splice(0..0, std::iter::repeat_n(0, above));
+    now
 }
 
 /// Takes the empty columns after each row's last card out, but those that
@@ -211,6 +244,35 @@ mod tests {
         let (mut cards, mut rows) = (columns(&["a", "b", "c", "d", "e"]), None);
         let (at, ..) = open(&mut cards, &mut rows, Spot::Cell(Cell { row: 1, column: 0, index: 1, per_row: 3 }));
         assert_eq!((at, rows), (3, Some(vec![3, 2])));
+    }
+
+    #[test]
+    fn a_place_before_the_first_moves_all_others_alike() {
+        let cell = |row, column| Spot::Cell(Cell { row, column, index: 0, per_row: 2 });
+        // Two columns left of the first, in the second row; all rows stay in line.
+        let (mut cards, mut rows) = (columns(&["a", "b", "c"]), None);
+        let (at, _, now) = open(&mut cards, &mut rows, cell(1, -2));
+        assert_eq!((cards, rows), (columns(&["", "", "a", "b", "", "", "c"]), Some(vec![4, 3])));
+        assert_eq!((at, now), (4, vec![2, 3, 6]));
+        // Above, and both; an empty row between stays empty.
+        let (mut cards, mut rows) = (columns(&["a", "b"]), Some(vec![1, 0, 1]));
+        let (at, _, now) = open(&mut cards, &mut rows, cell(-2, -1));
+        assert_eq!((cards, rows), (columns(&["", "", "a", "", "b"]), Some(vec![1, 0, 2, 0, 2])));
+        assert_eq!((at, now), (0, vec![2, 4]));
+        let (mut cards, mut rows) = (columns(&["a"]), Some(vec![1]));
+        assert_eq!(open(&mut cards, &mut rows, cell(-1, 3)).0, 3);
+        assert_eq!((cards, rows), (columns(&["", "", "", "", "a"]), Some(vec![4, 1])));
+        // In an area with nothing in it.
+        let (mut cards, mut rows) = (columns(&[]), None);
+        assert_eq!(open(&mut cards, &mut rows, cell(-1, -1)).0, 0);
+        assert_eq!((cards.len(), rows), (1, Some(vec![1])));
+        // No more than there is room for, and no card is lost.
+        let (mut cards, mut rows) = (columns(&["a", "b"]), Some(vec![1, 1]));
+        open(&mut cards, &mut rows, cell(i32::MIN, i32::MIN));
+        let rows = rows.unwrap();
+        assert_eq!((rows.len(), rows.iter().max()), (MAX_ROWS, Some(&MAX_PER_ROW)));
+        assert_eq!(cards.iter().flatten().collect::<String>(), "ab");
+        assert_eq!(rows.iter().sum::<usize>(), cards.len());
     }
 
     #[test]

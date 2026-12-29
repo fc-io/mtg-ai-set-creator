@@ -329,8 +329,8 @@ of overlapping cards: every card's title shows, a copy's too, the last one
 whole. Each one's **Sort** dropdown lays it out: by **Mana value** in columns 0 to
 6+ with lands last, or by **Color** in white, blue, black, red, green,
 multicolor, colorless and lands ([in piles of eight](#piles-of-eight)). Drag a card to move it up or down its column, into another column,
-into an empty column (there is always one at the end, and a column you
-empty stays until you sort again) or between the main deck and the
+into an empty place ([they go on in every direction](#the-grid), and a column
+you empty stays until you sort again) or between the main deck and the
 sideboard; a line or a highlight shows where it will land. Any drag makes
 its order **Custom order**, as the dropdown then says. Double-click a card to move it between the
 main deck and the sideboard. New picks go where the area's sort puts them,
@@ -936,12 +936,12 @@ played nor sideboarded). Each section:
 - has a **Layout** dropdown: in **Columns** a card dropped goes into a
   column, and **Free** has none, so each card stays wherever you put it. Any
   sort goes with either ([below](#columns-and-free));
-- has empty columns ready to its right edge, and an empty row under the last:
-  faint, and clearer while you drag a card. One dropped in the fifth column
-  or the second row stays there, the empty places between with it, whatever
-  the window's width: a row wider than the window goes on past its edge
-  ([below](#moving-around-in-a-section)). A sorted section wraps to the width
-  instead;
+- in columns, lies on a [grid of empty places](#the-grid) that goes on in
+  every direction: faint, and clearer while you drag a card. One dropped in
+  the fifth column or the second row stays there, the empty places between
+  with it, whatever the window's width: a row wider than the window goes on
+  past its edge ([below](#moving-around-in-a-section)). A sorted section wraps
+  to the width instead;
 - shows every copy as a card of its own: four Lightning Bolts are four
   cards on top of each other. Every covered card shows its whole name line,
   a copy too, so all lie as far apart however many they are: a column just
@@ -992,6 +992,22 @@ each is a step to [undo](#undo-in-a-deck).
   they were columns come back as exactly those columns.
 
 A sorted section stays sorted whichever layout you pick.
+
+#### The grid
+
+Wherever a section in columns is panned and zoomed to, empty places fill it,
+in line with its cards, left of and above them too. A card dropped in any of
+them lies there, and nothing else moves on the screen: neither the other
+cards nor their size, until the window, the sort or the layout is another.
+Undo takes it back the same way.
+
+- An empty row is as high as one with a card. Several cards dropped above the
+  others make their row higher, upward.
+- The deck keeps the empty columns and rows between, before the others too.
+  Opened again, it begins with its leftmost column and its top row.
+- A section has room for 64 columns in a row and 32 rows. A card dropped
+  farther out stays where it was, and a line says why.
+- A **Free** section has no grid: a card lies exactly where you let it go.
 
 #### Piles of eight
 
@@ -1082,7 +1098,8 @@ there, the part outside cut off; pan to see it whole.
 
 A deck opens in the normal view: pan and zoom are kept while its tab is
 open, not in its file, and undo doesn't take them back. Another sort or
-layout starts in the normal view too.
+layout from the dropdowns starts in the normal view too; a drag that makes a
+sorted section Custom leaves the view as it is.
 
 #### A section that fills the window
 
@@ -1096,8 +1113,8 @@ Limited's deck builder.
 - The deck's name and collection stand on a line over the section, and there
   too is what the status bar would say. The section's own top row is as
   always.
-- It starts with every card in sight, never larger than at 100%. Empty columns
-  and rows fill the rest, and a card can be dropped on any of them.
+- It starts with every card in sight, never larger than at 100%. In columns
+  [the grid](#the-grid) fills the rest.
 - A plain scroll, with the wheel or two fingers, moves the cards along, up,
   down and sideways (`⇧` and a wheel), as far as a drag with Space does.
 - Everything works as in the page. While a card is dragged, the other sections

@@ -34,6 +34,7 @@ pub(crate) mod expand;
 pub(crate) mod eye;
 mod free;
 pub(crate) mod ghost;
+mod grid;
 pub(crate) mod header;
 pub(crate) mod hover;
 mod lands;
@@ -120,12 +121,15 @@ impl<S: Clone + PartialEq, P: Copy + PartialEq> Drag<S, P> {
 }
 
 /// Where a stack was dropped: at a place in the section's rows of columns,
-/// one with cards or an empty one, on the section itself, or anywhere in a free section ([`Field::place`]).
+/// one with cards or an empty one, on the section itself, anywhere in a free
+/// section ([`Field::place`]), or wherever in the empty places of one in
+/// columns the pointer is, which [`At::now`] makes one of the others.
 #[derive(Clone)]
 pub(crate) enum At {
     Cell(Spot),
     Section,
     Free(Field),
+    Slots(grid::Slots),
 }
 
 /// How a builder's sections look where the two builders differ.

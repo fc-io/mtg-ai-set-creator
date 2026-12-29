@@ -583,6 +583,9 @@ impl DraftView {
                 if let Some(d) = &self.current {
                     taken.rebase(d.arranged(), |_| ());
                 }
+                if let Some(shift) = taken.moved() {
+                    self.eyes.landed(shift.part == 0, shift.columns, shift.rows);
+                }
                 self.steps.insert(id, taken);
             }
             Err(e) => self.error = Some(format!("{e:#}")),

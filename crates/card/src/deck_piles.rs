@@ -249,7 +249,7 @@ fn put<S: Stack>(
     while left > 0 && row < MAX_ROWS {
         for column in column..(column + left).min(across) {
             let Some(pile) = piles.next() else { break };
-            let cell = Spot::Cell(Cell { row, column, index: 0, per_row });
+            let cell = Spot::Cell(Cell { row: row as i32, column: column as i32, index: 0, per_row });
             let (at, _, moved) = deck_rows::open(entries, rows, cell);
             now.iter_mut().for_each(|c| *c = moved.get(*c).copied().unwrap_or(*c));
             entries[at].extend(pile);
