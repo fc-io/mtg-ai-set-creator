@@ -25,6 +25,8 @@ mod art_batch_tests;
 mod art_batch_view;
 mod art_jobs;
 mod art_styles;
+#[cfg(test)]
+mod art_version_menu_tests;
 mod card_commands;
 mod closed_tabs;
 #[cfg(test)]

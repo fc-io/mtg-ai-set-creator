@@ -4,6 +4,8 @@
 //! each tile's "print" box puts it in `printed_art` or takes it out;
 //! "+ Add version" makes a new one. A tile's × (on hover) asks
 //! "Delete v3?" under the tiles, and "Move to Archive" moves the file to the set's archive (Set ▸ Archive…).
+//! A right-click on a tile has the same, with Open and Show in Finder
+//! (`art_version_menu.rs`).
 //! The card parts section uses the same button and question.
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
@@ -16,6 +18,7 @@ use crate::zoom::pt;
 use std::time::Duration;
 
 use card::art_versions::{self, ArtVersion};
+use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
@@ -226,10 +229,36 @@ impl CardTab {
             .cursor_pointer()
             .on_click(cx.listener(move |tab, _, _, cx| {
                 cx.stop_propagation();
-                tab.confirm_delete = Some((path.clone(), label.clone()));
-                cx.notify();
+                tab.ask_delete(path.clone(), label.clone(), cx);
             }))
             .child("×")
+    }
+
+    /// Asks whether to move the version at `path` to the archive, under the
+    /// tiles, scrolled into view.
+    pub(super) fn ask_delete(&mut self, path: String, label: SharedString, cx: &mut Context<Self>) {
+        self.confirm_delete = Some((path, label));
+        self.show_confirm.set(true);
+        cx.notify();
+    }
+
+    /// Scrolls the sidebar down to the question it lies over, once: when
+    /// it was just asked and is below what shows.
+    fn show_confirm(&self) -> impl IntoElement {
+        let (asked, scroll) = (self.show_confirm.clone(), self.sidebar_scroll.clone());
+        canvas(
+            move |bounds, window, cx| {
+                let below = bounds.bottom() + px(8.) - scroll.bounds().bottom();
+                if asked.take() && below > px(0.) {
+                    let offset = scroll.offset();
+                    scroll.set_offset(point(offset.x, offset.y - below));
+                    window.defer(cx, |window, _| window.refresh());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .inset_0()
     }
 
     /// "Delete v3? Move to Archive · Cancel", when one of `paths` awaits it.
@@ -253,6 +282,7 @@ impl CardTab {
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .cursor_pointer()
                 .child(text)
+                .test_support()
         };
         Some(
             div()
@@ -269,6 +299,8 @@ impl CardTab {
                 .bg(colors.element_background)
                 .text_size(theme::TEXT_UI_SM_SIZE)
                 .text_color(colors.text)
+                .relative()
+                .child(self.show_confirm())
                 .child(format!("Delete {label}?"))
                 .child(
                     button("confirm-delete", "Move to Archive")
@@ -403,6 +435,7 @@ impl CardTab {
             let is_printed = printed.contains(&number);
             let command = CardCommand::UseArt(path.clone());
             let file = path.rsplit('/').next().unwrap_or(path).to_string();
+            let (tab, image) = (cx.weak_entity(), path.clone());
             div()
                 .id(SharedString::from(format!("art-version-{path}")))
                 .group("art-tile")
@@ -437,7 +470,9 @@ impl CardTab {
                 )
                 .child(self.printed_toggle(number, is_printed, cx))
                 .child(self.delete_button("art-tile", path, format!("v{number}").into(), cx))
-                .tooltip(move |window, cx| Tooltip::new(file.clone()).build(window, cx))
+                .tooltip(crate::deck_sections::tip(file))
+                .test_support()
+                .context_menu(move |menu, _, _| super::art_version_menu::version_menu(menu, &tab, number, &image))
                 .into_any_element()
         });
         let thumbs: Vec<AnyElement> = thumbs.collect();

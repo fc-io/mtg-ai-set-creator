@@ -120,6 +120,24 @@ Where the photo goes (`art/photo.rs`, `workspace/photo_art.rs`):
   crashes, the next launch deletes it.
 - What OpenAI keeps is up to its own terms and your settings there.
 
+### A version's right-click menu
+
+Right-click a version's thumbnail in the sidebar for:
+
+- **Open**: the image in a tab of its own (the viewer the file tree
+  opens images in);
+- **Show in Finder** (**Show in Explorer** on Windows, **Show in File
+  Manager** on Linux): the file, selected in its folder;
+- **Move to Archive…**: asks "Delete v3?" under the thumbnails, as the
+  thumbnail's × does, then moves the file to the set's archive. A card
+  that showed or printed it moves to the next version left, or shows no
+  art when there is none, and drops its number from `printed_art`.
+  Restoring it from **Set ▸ Archive…** undoes both
+  ([card-format.md](card-format.md#deleting-a-version)).
+
+There is no Delete for good here: files are only deleted from the archive
+itself (Delete for Good, Empty Archive…).
+
 ## Art for every card without art
 
 **Generate Art for Cards Without Art…** (Set menu, the set overview's

@@ -92,6 +92,9 @@ pub enum CardCommand {
     /// Moves an art version or a part override (a path in the project) to
     /// the archive, fixing the cards that used it.
     DeleteFile(String),
+    /// Shows an art version (a path in the project) in the system's file
+    /// manager.
+    RevealFile(String),
     /// Adds or removes a lore page's `Agent: always` line
     /// ([`card::lore::set_always`]).
     ToggleAlwaysForAgent,
@@ -215,6 +218,7 @@ impl CardTab {
         let balance = Row::new("Balance check", "", CardCommand::BalanceCheck).needs(Need::Text, cx);
         let agent = [fix, flavor, art_prompt, art, balance, variant];
         frame("card-sidebar", cx)
+            .track_scroll(&self.sidebar_scroll)
             .children(self.render_flag(cx))
             .child(self.render_lints(cx))
             .child(self.section("View", view, cx))

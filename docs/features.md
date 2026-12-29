@@ -369,6 +369,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   picks the one shown, a "print" box per version picks the ones printed
   (a card's copies cycle through them), "+ Add version" adds the next
   ([card-format.md](card-format.md#art-versions)).
+- Right-click a version to open its image in a tab, show the file in
+  Finder (Explorer, File Manager) or move it to the archive
+  ([art.md](art.md#a-versions-right-click-menu)).
 - Delete a version with its tile's × (after "Delete v3? Move to
   Archive") or from the file tree: the file goes to the archive, and
   cards that showed or printed it move to the next version and drop its

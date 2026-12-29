@@ -567,8 +567,9 @@ template parts: `template/cards/landsymbol-Island.png`,
 #### Deleting a version
 
 A version is deleted from the file tree (right-click ▸ Move to Archive,
-or the row's 🗑 on hover) or from the sidebar (a tile's × on hover, then
-"Delete v3? Move to Archive"). The file goes to the set's archive
+or the row's 🗑 on hover) or from the sidebar (a tile's × on hover, or
+Move to Archive… in its right-click menu, then "Delete v3? Move to
+Archive"). The file goes to the set's archive
 (`<set>/.mtg/archive/`, Set ▸ Archive…; [development.md](development.md#the-archive)),
 never for good, and every card that used it is fixed (`card::deleted`),
 changing only these lines:

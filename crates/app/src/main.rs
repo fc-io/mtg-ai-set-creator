@@ -85,6 +85,7 @@ mod print_page;
 mod project;
 mod recent;
 mod render;
+mod reveal;
 mod runs_cli;
 mod sample_dialog;
 #[cfg(feature = "screenshot")]

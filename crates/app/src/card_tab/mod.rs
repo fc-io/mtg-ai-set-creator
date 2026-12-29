@@ -8,7 +8,9 @@
 //! keeps the last image until the new one is ready).
 
 use crate::zoom::pt;
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::time::Duration;
 
 use card::{Card, project};
@@ -23,6 +25,7 @@ use card::platform::Text;
 use editor::render_code_editor;
 
 mod art_style_menu;
+mod art_version_menu;
 mod art_versions;
 mod card_parts;
 mod completion;
@@ -190,6 +193,10 @@ pub struct CardTab {
     /// The art or part version (a path in the project) whose delete
     /// button was clicked, awaiting "Move to Archive", and its label.
     confirm_delete: Option<(String, SharedString)>,
+    /// The sidebar's scrolling, and whether that question was just asked
+    /// and is still to be scrolled into view.
+    sidebar_scroll: ScrollHandle,
+    show_confirm: Rc<Cell<bool>>,
     /// A print run as last parsed ([`run_state`]).
     run: Option<run_state::RunState>,
     /// Its reads in the background ([`run_read`]).
@@ -340,6 +347,8 @@ impl CardTab {
             art_prompt_pick: (0, 0),
             parts: Default::default(),
             confirm_delete: None,
+            sidebar_scroll: ScrollHandle::new(),
+            show_confirm: Default::default(),
             run: None,
             run_reads: Default::default(),
             run_notes: Vec::new(),

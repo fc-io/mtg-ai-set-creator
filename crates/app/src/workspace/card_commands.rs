@@ -63,6 +63,10 @@ impl Workspace {
                 let file = self.root(cx).join(file);
                 self.delete_project_file(file, window, cx)
             }
+            CardCommand::RevealFile(file) => {
+                let file = self.root(cx).join(file);
+                crate::reveal::reveal(&file, cx)
+            }
             CardCommand::Open(card) => self.open_path(card.clone(), window, cx),
             CardCommand::ArtStyle(event) => self.run_art_styles_event(event, window, cx),
             CardCommand::Keyword(event) => self.run_keywords_event(event, window, cx),
