@@ -50,7 +50,7 @@ left goes back to the two choices.
   format needs and **Start** ([choose a format](#choose-a-format)).
   **Home** has the set and its draft history.
 - **Constructed:** **← Home** (back to the start) · **Decks** (the
-  collections and their decks) · **Games** (the Play library's games).
+  collections and their decks) · **Active Games** · **Game Lobby**.
 
 ## Choosing sets
 
@@ -618,8 +618,9 @@ The title bar says **Constructed ▾** where the editor has the set's name,
 with the open tab's collection beside it. Its menu and the **Play Mode**
 menu offer **Constructed Games**, **Limited** and **Play Mode Start**.
 
-Below the collections, **Games** opens a new [Games](#games) tab each
-time. Set up several games, pin tabs or split the workspace to keep a
+**Game Lobby** sits directly below the **Active Games** folder in the project
+root, so it stays visible when the folder is collapsed. Each click opens a
+new [Games](#games) tab. Set up several games, pin tabs or split the workspace to keep a
 table beside a deck. A bot stops when its table is no longer visible;
 an interrupted AI opponent waits for **Resume**.
 

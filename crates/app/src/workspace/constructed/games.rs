@@ -6,6 +6,7 @@ use card::play::ACTIVE_GAMES;
 use std::borrow::Cow;
 
 pub(in crate::workspace) const GAMES: &str = ".mtg/Games";
+const LOBBY_LABEL: &str = "Game Lobby";
 
 fn resume_id(path: &Path) -> Option<&str> {
     path.file_name()?.to_str()?.strip_suffix(".resume")
@@ -20,12 +21,6 @@ impl Workspace {
         let Some(c) = &self.constructed else { return (rows, count) };
         let root = c.library.root();
         let hits = |name: &str| query.is_none_or(|q| q.matches_game(name));
-        if hits("Games") {
-            rows.to_mut().push(Entry { path: root.join(GAMES), depth: 0, is_dir: false });
-            if let Some(n) = &mut count {
-                *n += 1;
-            }
-        }
         let dir = root.join(ACTIVE_GAMES);
         let all = hits("Active Games");
         let matches = || c.active_games.iter().rev().filter(|(_, name)| all || hits(name));
@@ -41,6 +36,12 @@ impl Workspace {
                 }
             }
         }
+        if hits(LOBBY_LABEL) || hits("Games") {
+            rows.to_mut().push(Entry { path: root.join(GAMES), depth: 0, is_dir: false });
+            if let Some(n) = &mut count {
+                *n += 1;
+            }
+        }
         (rows, count)
     }
 
@@ -48,7 +49,7 @@ impl Workspace {
         let c = self.constructed.as_ref()?;
         let root = c.library.root();
         if path == root.join(GAMES) {
-            Some(("Games".into(), "▶"))
+            Some((LOBBY_LABEL.into(), "⚔︎"))
         } else if path == root.join(ACTIVE_GAMES) {
             Some((format!("Active Games ({})", c.active_games.len()), if open { "▾" } else { "▸" }))
         } else if path.parent()? == root.join(ACTIVE_GAMES) {
@@ -265,6 +266,38 @@ mod tests {
     }
 
     #[gpui_kit::test]
+    fn game_lobby_follows_the_entire_active_games_folder_and_is_searchable(cx: &mut TestAppContext) {
+        let (_dir, library) = library();
+        let (view, cx) = window(cx, &library);
+        let lobby = library.root().join(GAMES);
+        let folder = library.root().join(ACTIVE_GAMES);
+        let saved = folder.join("example.resume");
+        view.update(cx, |ws, _| {
+            ws.constructed.as_mut().unwrap().active_games.insert("example".into(), "Match".into());
+            assert_eq!(ws.game_row(&lobby, false), Some(("Game Lobby".into(), "⚔︎")));
+            for expanded in [true, false] {
+                if expanded {
+                    ws.expanded.insert(folder.clone());
+                } else {
+                    ws.expanded.remove(&folder);
+                }
+                let (rows, _) = ws.project_rows(None);
+                let mut end = rows.iter().rev().map(|e| (&e.path, e.depth, e.is_dir));
+                assert_eq!(end.next(), Some((&lobby, 0, false)));
+                if expanded {
+                    assert_eq!(end.next(), Some((&saved, 1, false)));
+                }
+                assert_eq!(end.next(), Some((&folder, 0, true)));
+            }
+            for term in ["lobby", "games"] {
+                let query = crate::workspace::tree_filter::Query::parse(term).unwrap();
+                let (rows, _) = ws.project_rows(Some(&query));
+                assert_eq!(rows.last().unwrap().path, lobby);
+            }
+        });
+    }
+
+    #[gpui_kit::test]
     fn new_tabs_below_collections_keep_separate_setups_and_pause_when_hidden(cx: &mut TestAppContext) {
         let (_dir, library) = library();
         two_decks(&library);
@@ -274,7 +307,7 @@ mod tests {
         view.update_in(cx, |ws, window, cx| {
             let (rows, _) = ws.project_rows(None);
             let root: Vec<_> = rows.iter().filter(|e| e.depth == 0).map(|e| e.path.clone()).collect();
-            assert_eq!(root, [library.collection_dir("ALP"), games.clone(), folder]);
+            assert_eq!(root, [library.collection_dir("ALP"), folder, games.clone()]);
             ws.click_row(games.clone(), false, 1, window, cx);
         });
         draw(cx);
