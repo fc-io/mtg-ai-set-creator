@@ -233,8 +233,8 @@ impl DeckView {
             .bg(c.panel_background)
             .child(canvas(measure, |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .child(input)
-            // Neither a box's start nor the end of typing.
-            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            // Neither a box's start nor the end of typing, by its icon too.
+            .on_mouse_down(MouseButton::Left, crate::deck_sections::header::stay_in(&field.input))
             .capture_action(cx.listener(move |v, _: &Enter, window, cx| {
                 cx.stop_propagation();
                 v.quick_add(part, part, window, cx);

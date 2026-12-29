@@ -17,7 +17,7 @@ use std::sync::Arc;
 /// Around an icon's image: its padding and border, in points at 100%.
 const PADDING: f32 = 1.;
 /// Between the icons, in points at 100%.
-const GAP: f32 = 2.;
+pub(super) const GAP: f32 = 2.;
 
 /// How wide the row of icons is, each `size` points at 100%.
 pub(super) fn row_width(size: f32, zoom: f32) -> f32 {
