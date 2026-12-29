@@ -145,7 +145,7 @@ impl Generated {
 }
 
 pub trait ArtBackend: Send + Sync + 'static {
-    /// Shown in the card sidebar ("OpenAI gpt-image-1").
+    /// Shown in the card sidebar ("OpenAI gpt-image-2.6-sunburst").
     fn name(&self) -> &str;
 
     /// Draws `request.n` images. Runs off the main thread; dropping the
@@ -203,9 +203,10 @@ pub fn write_art(root: &std::path::Path, rel: &str, bytes: &[u8]) -> std::io::Re
 
 /// The backend to use: the art backend setting (`openai`, `fal`, `codex`,
 /// `mflux` or `placeholder`; `MTG_ART` overrides it, [`crate::settings`])
-/// forces one; otherwise (`auto`) the first available of OpenAI (an
-/// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), Codex (signed in, with image
-/// generation on), `mflux-generate`, and the placeholder. Keys come from
+/// forces one; otherwise (`auto`) the first available of Codex (signed in,
+/// with image generation on: a ChatGPT plan, no key), OpenAI (an
+/// `OPENAI_API_KEY`), fal.ai (a `FAL_KEY`), `mflux-generate`, and the
+/// placeholder. Keys come from
 /// the environment or the Keychain ([`keys`]); a forced backend that can't
 /// run falls back to the placeholder, with a note on stderr. Unit tests
 /// always get the placeholder: they run no one's CLIs.
@@ -228,7 +229,7 @@ pub fn choose_backend() -> Arc<dyn ArtBackend> {
             if !other.is_empty() && other != "auto" {
                 eprintln!("art backend {other} isn't openai, fal, codex, mflux or placeholder; picking one");
             }
-            openai().or_else(fal).or_else(codex).or_else(mflux)
+            codex().or_else(openai).or_else(fal).or_else(mflux)
         }
     };
     if found.is_none() && ["openai", "fal", "codex", "mflux"].contains(&wanted.as_str()) {

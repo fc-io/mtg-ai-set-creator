@@ -1,11 +1,16 @@
-//! The OpenAI Images API: `POST /v1/images/generations` with `gpt-image-1`
-//! (the OpenAI model setting, `MTG_OPENAI_IMAGE_MODEL`, picks another, such as `gpt-image-1-mini`), at
-//! the size nearest the art window (1536 × 1024 for M15 cards), quality
-//! setting (`MTG_ART_QUALITY`) (`low`, `medium`, the default, or `high`). Needs
+//! The OpenAI Images API: `POST /v1/images/generations` with
+//! `gpt-image-2.6-sunburst` (the OpenAI model setting,
+//! `MTG_OPENAI_IMAGE_MODEL`, picks another, such as the faster
+//! `gpt-image-2.6-flare`), at the size nearest the art window (1536 × 1024
+//! for M15 cards) and the OpenAI quality setting (`MTG_ART_QUALITY`: `low`,
+//! `medium`, the default, `high`, `xhigh` or `max`). Needs
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
 //! A style with reference images goes to `POST /v1/images/edits` instead,
 //! the images attached as `image[]` with a note that they show the style;
 //! so does a photo (Generate with Reference), first and with its own note.
+//! Those requests are forms, not JSON, on purpose: OpenAI may keep a first
+//! edit sent to Sunburst as JSON for 30 days ("stored edits", on by
+//! default), and a person's photo shouldn't be.
 //! Images with different prompts (each framed its own way) go in calls of
 //! their own, at the same time ([`ArtRequest::by_prompt`]).
 
@@ -147,10 +152,10 @@ mod tests {
 
     #[test]
     fn asks_for_the_landscape_size() {
-        let body = body("gpt-image-1", "medium", &request());
+        let body = body("gpt-image-2.6-sunburst", "medium", &request());
         assert_eq!(body["size"], "1536x1024");
         assert_eq!(body["n"], 2);
-        assert_eq!(body["model"], "gpt-image-1");
+        assert_eq!(body["model"], "gpt-image-2.6-sunburst");
         assert_eq!(size(0.7), "1024x1536");
         assert_eq!(size(1.0), "1024x1024");
         // The thresholds themselves are square.
@@ -163,7 +168,7 @@ mod tests {
     #[test]
     fn references_add_the_style_note() {
         let styled = ArtRequest { references: vec!["/set/style.jpg".into()], ..request() };
-        let fields = form("gpt-image-1", "low", &styled);
+        let fields = form("gpt-image-2.6-sunburst", "low", &styled);
         let prompt = &fields.iter().find(|(name, _)| *name == "prompt").unwrap().1;
         assert!(prompt.starts_with(crate::art::prompt::REFERENCES_NOTE) && prompt.ends_with("A red dragon"));
         assert!(fields.contains(&("size", "1536x1024".into())));
@@ -198,13 +203,18 @@ mod tests {
             stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
             got
         });
-        let fields = form("gpt-image-1", "low", &request);
+        let fields = form("gpt-image-2.6-sunburst", "low", &request);
         assert_eq!(futures::executor::block_on(edit(&url, &[], &fields, &request)).unwrap(), b"{}");
         let got = serving.join().unwrap();
         let has = |bytes: &[u8]| got.windows(bytes.len()).any(|window| window == bytes);
         let jpeg = request.photo.as_ref().unwrap().jpeg();
         assert!(has(jpeg) && has(b"name=\"image[]\"; filename=\"photo.jpg\""));
         assert!(has(crate::art::prompt::PHOTO_NOTE.as_bytes()));
+        // Not kept by OpenAI's stored edits, which are JSON's.
+        assert!(has(b"multipart/form-data") && !has(b"application/json"));
+        // What the 2.6 models take; `input_fidelity` is for older ones.
+        let names: Vec<&str> = fields.iter().map(|(name, _)| *name).collect();
+        assert_eq!(names, ["model", "prompt", "n", "size", "quality", "output_format"]);
         assert!(!super::super::photo::tests::in_temp(jpeg), "its file is gone");
     }
 

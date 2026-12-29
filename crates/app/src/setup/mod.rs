@@ -168,7 +168,8 @@ impl AiOption {
     pub fn blurb(self) -> &'static str {
         match self {
             AiOption::Codex => {
-                "Uses your ChatGPT plan: the agent writes and edits cards, and Codex draws art with its image tool."
+                "Suggested. Uses your ChatGPT plan, with no API key: the agent writes and edits cards, and Codex \
+                 draws art with its image tool."
             }
             AiOption::Claude => "Uses your Claude plan (Pro or Max) or an Anthropic key for the agent.",
             AiOption::ApiKeys => "Pay per image: OpenAI's Images API or fal.ai's FLUX. Art only, not the agent.",
@@ -205,12 +206,13 @@ impl AiOption {
         }
     }
 
-    /// The settings "Use this" writes.
-    pub fn use_settings(self, openai_key: bool) -> Vec<(Key, &'static str)> {
+    /// The settings "Use this" writes, with these keys set (OpenAI's and
+    /// fal.ai's).
+    pub fn use_settings(self, (openai, fal): (bool, bool)) -> Vec<(Key, &'static str)> {
         match self {
             AiOption::Codex => vec![(Key::AgentBackend, "codex"), (Key::ArtBackend, "codex")],
             AiOption::Claude => vec![(Key::AgentBackend, "claude")],
-            AiOption::ApiKeys => vec![(Key::ArtBackend, if openai_key { "openai" } else { "fal" })],
+            AiOption::ApiKeys => vec![(Key::ArtBackend, if fal && !openai { "fal" } else { "openai" })],
             AiOption::Mflux => vec![(Key::ArtBackend, "mflux")],
         }
     }
@@ -334,7 +336,7 @@ impl SetupView {
     /// Writes `option`'s settings.
     fn use_option(&mut self, option: AiOption, cx: &mut Context<Self>) {
         let mut error = None;
-        for (key, value) in option.use_settings(self.keys.0) {
+        for (key, value) in option.use_settings(self.keys) {
             if let Err(err) = settings::set(key, Some(value)) {
                 error = Some(err.to_string());
             }

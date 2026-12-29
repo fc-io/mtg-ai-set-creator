@@ -134,7 +134,7 @@ const AGENTS: &[Choice] = &[
 ];
 
 const ARTISTS: &[Choice] = &[
-    choice("auto", "Automatic (OpenAI, fal.ai, Codex, mflux, placeholder)"),
+    choice("auto", "Automatic (Codex, OpenAI, fal.ai, mflux, placeholder)"),
     choice("codex", "Codex (ChatGPT sign-in)"),
     choice("openai", "OpenAI Images API"),
     choice("fal", "fal.ai Flux"),
@@ -147,7 +147,34 @@ const UPDATE_CHANNELS: &[Choice] = &[choice("stable", "Stable"), choice("beta", 
 /// Settings ▸ Appearance ▸ Card names ([`crate::card_names`]).
 const CARD_NAMES: &[Choice] = &[choice("set", "The set's language"), choice("english", "English")];
 
-const QUALITIES: &[Choice] = &[choice("low", "Low"), choice("medium", "Medium"), choice("high", "High")];
+const QUALITIES: &[Choice] = &[
+    choice("low", "Low"),
+    choice("medium", "Medium"),
+    choice("high", "High"),
+    choice("xhigh", "Very high"),
+    choice("max", "Max"),
+];
+
+/// The OpenAI Images API's model, unless the settings name another.
+const IMAGE_MODEL: &str = "gpt-image-2.6-sunburst";
+const FAST_IMAGE_MODEL: &str = "gpt-image-2.6-flare";
+
+/// The image models OpenAI has shut down (its deprecations page, December
+/// 2026), each with what a settings file naming it means now
+/// ([`super::migrate_image_model`]). Only those the page lists as shut
+/// down, not merely deprecated: `gpt-image-2` works until February 2027.
+const SHUT_DOWN_IMAGE_MODELS: [(&str, &str); 5] = [
+    ("gpt-image-1", IMAGE_MODEL),
+    ("gpt-image-1-mini", FAST_IMAGE_MODEL),
+    ("gpt-image-1.5", IMAGE_MODEL),
+    ("gpt-image-1.5-2025-12-16", IMAGE_MODEL),
+    ("chatgpt-image-latest", IMAGE_MODEL),
+];
+
+/// What replaces the OpenAI image model `name`, if it is shut down.
+pub(super) fn image_model_after(name: &str) -> Option<&'static str> {
+    SHUT_DOWN_IMAGE_MODELS.iter().find(|(old, _)| *old == name.trim()).map(|(_, new)| *new)
+}
 
 impl Key {
     pub const ALL: [Key; 34] = [
@@ -301,7 +328,7 @@ impl Key {
             CodexModel | CodexArtModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
             ArtParallel => "2",
-            OpenAiImageModel => "gpt-image-1",
+            OpenAiImageModel => IMAGE_MODEL,
             ArtQuality => "medium",
             FalModel => "fal-ai/flux/dev",
             MfluxModel => "schnell",
@@ -428,10 +455,16 @@ impl Key {
                  rarity and cost on Scryfall and give them to the agent as examples. Needs the internet; without \
                  it, requests go without them."
             }
-            ArtBackend => "Who draws “Generate art”. Automatic picks the first that can run.",
+            ArtBackend => {
+                "Who draws “Generate art”. Automatic uses Codex when it is signed in to ChatGPT, else the first that can run."
+            }
             ArtParallel => "How many images draw at once: a batch’s cards, and Codex runs for several images.",
-            OpenAiImageModel => "gpt-image-1, or gpt-image-1-mini (cheaper).",
-            ArtQuality => "The OpenAI Images API's quality: cost against detail.",
+            OpenAiImageModel => {
+                "gpt-image-2.6-sunburst (fine detail), or gpt-image-2.6-flare (faster, at the same price)."
+            }
+            ArtQuality => {
+                "The OpenAI Images API's quality: cost against detail. Very high and Max need a 2.5 or 2.6 model."
+            }
             FalModel => "fal-ai/flux/dev, or fal-ai/flux/schnell (cheaper, faster).",
             CodexArtModel => "The model that calls Codex's image tool. Empty: Codex's default.",
             MfluxModel => "schnell (fast) or dev.",

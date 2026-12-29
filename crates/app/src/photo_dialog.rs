@@ -181,6 +181,6 @@ mod tests {
     #[test]
     fn says_who_gets_the_photo() {
         assert_eq!(super::recipient("Codex (ChatGPT)"), "OpenAI, through Codex (ChatGPT),");
-        assert_eq!(super::recipient("OpenAI gpt-image-1"), "OpenAI gpt-image-1");
+        assert_eq!(super::recipient("OpenAI gpt-image-2.6-sunburst"), "OpenAI gpt-image-2.6-sunburst");
     }
 }

@@ -307,6 +307,7 @@ fn main() {
         return;
     }
     setup::note_launch();
+    let model_note = settings::migrate_image_model();
     // Whether there's a git to run, asked beside the start so that the
     // window's first git command finds the answer (`card::git_check`).
     std::thread::spawn(card::git_check::installed);
@@ -349,9 +350,12 @@ fn main() {
         })
         .detach();
 
-        let (_window, _workspace) = open_set_window(root, cx).expect("failed to open the window");
+        let (_window, workspace) = open_set_window(root, cx).expect("failed to open the window");
+        if let Some(note) = model_note {
+            workspace.update(cx, |workspace, cx| workspace.say(note, cx));
+        }
         #[cfg(feature = "screenshot")]
-        screenshot::run_script(_window, _workspace, cx);
+        screenshot::run_script(_window, workspace, cx);
         cx.activate(true);
     });
 }

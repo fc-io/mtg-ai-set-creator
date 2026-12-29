@@ -425,16 +425,24 @@ asked to draw. The backend setting (`MTG_ART` overrides it):
 
 | Art backend | Backend |
 | --- | --- |
-| `auto` (default) | OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else Codex if `codex` is installed, signed in and has `image_generation` on, else mflux if `mflux-generate` is installed, else the placeholder |
+| `auto` (default) | Codex if `codex` is installed, signed in (a ChatGPT plan is enough) and has `image_generation` on, else OpenAI if there is an `OPENAI_API_KEY`, else fal.ai if there is a `FAL_KEY`, else mflux if `mflux-generate` is installed, else the placeholder |
 | `openai` / `fal` / `codex` / `mflux` | That one (the placeholder, with a note on stderr, if it can't run) |
 | `placeholder` | The placeholder |
 
 - **OpenAI** (`art/openai.rs`): `POST https://api.openai.com/v1/images/generations`
-  with `gpt-image-1` (the OpenAI model setting, e.g. `gpt-image-1-mini`),
+  with `gpt-image-2.6-sunburst` (the OpenAI model setting; `gpt-image-2.6-flare`
+  is faster, at the same price),
   `size` `1536x1024` for M15 and planeswalker cards, the OpenAI quality
-  setting (`low`, `medium` by default, `high`), PNG, `n` images in
-  one request for each different prompt ([Framing](#framing)). At OpenAI's published prices a medium 1536 × 1024 image is
-  about $0.06 (low about $0.02, high about $0.25).
+  setting (`low`, `medium` by default, `high`, `xhigh`, `max`), PNG, `n` images in
+  one request for each different prompt ([Framing](#framing)). At OpenAI's published prices (December 2026) a medium 1536 × 1024 image is
+  about $0.034 (low $0.020, high $0.041, xhigh $0.074, max $0.165), plus
+  the prompt and any reference images. Settings that name a model OpenAI
+  has shut down (`gpt-image-1`, `gpt-image-1-mini`, `gpt-image-1.5`) move to
+  the matching 2.6 model at launch, with a note in the status bar; a name in
+  `MTG_OPENAI_IMAGE_MODEL` is used as it is. Reference images and photos
+  are sent as a form, which OpenAI's stored edits (JSON only) don't keep;
+  its [abuse logs](https://developers.openai.com/api/docs/guides/your-data)
+  still apply, for up to 30 days.
 - **fal.ai** (`art/fal.rs`): `POST https://fal.run/fal-ai/flux/dev`
   (the fal.ai model setting, e.g. `fal-ai/flux/schnell`) with `image_size` 1216 × 896
   (M15), `num_images` n (a request for each different prompt), PNG, the

@@ -61,6 +61,37 @@ fn edits_round_trip_and_keep_comments() {
     assert_eq!(Settings::parse(&text).get(Key::AgentBackend), None);
 }
 
+/// Only the models OpenAI has shut down are replaced, once; any other
+/// name, and the environment's, stays.
+#[test]
+fn shut_down_image_models_are_replaced_once() {
+    let key = Key::OpenAiImageModel;
+    assert_eq!(key.default(), "gpt-image-2.6-sunburst");
+    for (old, new) in [
+        ("gpt-image-1", "gpt-image-2.6-sunburst"),
+        ("gpt-image-1-mini", "gpt-image-2.6-flare"),
+        ("gpt-image-1.5", "gpt-image-2.6-sunburst"),
+    ] {
+        let text = format!("# mine\n[art]\nbackend = \"openai\"\n# the model\nopenai_model = \"{old}\"\n");
+        // Used from the first request on, whether or not the file changes.
+        let value = resolve_in(key, &Settings::parse(&text), no_env);
+        assert_eq!(value, Value { value: new.into(), source: Source::File });
+        let (text, note) = migrated_image_model(&text).unwrap();
+        assert_eq!(text, format!("# mine\n[art]\nbackend = \"openai\"\n# the model\nopenai_model = \"{new}\"\n"));
+        assert!(note.contains(&format!("shut down {old}:")) && note.contains(new), "{note}");
+        assert_eq!(migrated_image_model(&text), None, "told once");
+    }
+    for kept in ["gpt-image-2", "gpt-image-2.5-flare", "gpt-image-2.6-flare", "gpt-image-3", "my-proxy/gpt-image-1"] {
+        let text = format!("[art]\nopenai_model = \"{kept}\"\n");
+        assert_eq!(migrated_image_model(&text), None, "{kept}");
+        assert_eq!(resolve_in(key, &Settings::parse(&text), no_env).value, kept);
+    }
+    assert_eq!(migrated_image_model(""), None);
+    assert_eq!(migrated_image_model("[art\nopenai_model = \"gpt-image-1\""), None, "a broken file is left alone");
+    let env = |name: &str| (name == "MTG_OPENAI_IMAGE_MODEL").then(|| "gpt-image-1".to_string());
+    assert_eq!(resolve_in(key, &Settings::default(), env).value, "gpt-image-1");
+}
+
 #[test]
 fn bad_values_are_refused() {
     assert!(Settings::edit("", Key::AgentBackend, Some("gpt")).is_err());

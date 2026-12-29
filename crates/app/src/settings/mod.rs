@@ -146,6 +146,12 @@ pub fn resolve_in(key: Key, settings: &Settings, env: impl Fn(&str) -> Option<St
         return Value { value, source: Source::Env };
     }
     if let Some(value) = settings.get(key) {
+        // Also before the file is migrated, or when it can't be written.
+        if key == Key::OpenAiImageModel
+            && let Some(new) = values::image_model_after(value)
+        {
+            return Value { value: new.to_string(), source: Source::File };
+        }
         return Value { value: value.to_string(), source: Source::File };
     }
     Value { value: key.default().to_string(), source: Source::Default }
@@ -224,6 +230,35 @@ pub fn set(key: Key, value: Option<&str>) -> anyhow::Result<()> {
     card::project::atomic_write(&path, &text)?;
     reload();
     Ok(())
+}
+
+/// At launch: a settings file naming an OpenAI image model that is shut
+/// down names its replacement from now on. What to tell the person, once
+/// (the next launch finds nothing to change). `MTG_OPENAI_IMAGE_MODEL` is
+/// left as it is, for anyone who still has access to an old model.
+pub fn migrate_image_model() -> Option<String> {
+    let path = settings_file()?;
+    let _one = WRITING.lock().unwrap_or_else(|e| e.into_inner());
+    let (text, note) = migrated_image_model(&std::fs::read_to_string(&path).ok()?)?;
+    if let Err(err) = card::project::atomic_write(&path, &text) {
+        // The new model is used all the same (`resolve_in`).
+        eprintln!("mtg-ai-set-creator: couldn't update the OpenAI model in settings.toml: {err}");
+        return None;
+    }
+    reload();
+    Some(note)
+}
+
+/// [`migrate_image_model`] on a settings file's `text`: its new text and
+/// the note, if there is anything to change.
+fn migrated_image_model(text: &str) -> Option<(String, String)> {
+    let key = Key::OpenAiImageModel;
+    let settings = Settings::parse(text);
+    let old = settings.get(key)?;
+    let new = values::image_model_after(old)?;
+    let text = Settings::edit(text, key, Some(new)).ok()?;
+    let old = old.trim();
+    Some((text, format!("OpenAI has shut down {old}: its art now uses {new} (Settings ▸ Art)")))
 }
 
 /// Makes the settings file if there is none (with a comment pointing at

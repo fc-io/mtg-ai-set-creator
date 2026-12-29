@@ -22,6 +22,12 @@ pub(super) fn fingerprint(affects: fn(Key) -> bool, with_keys: bool) -> String {
 }
 
 impl Workspace {
+    /// Says `note` in the status bar.
+    pub fn say(&mut self, note: String, cx: &mut Context<Self>) {
+        self.notice = Some(note.into());
+        cx.notify();
+    }
+
     /// Shows the Settings tab, opening it if it isn't open.
     pub(super) fn open_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.show_existing(|tab, _| matches!(tab, TabItem::Settings(_)), window, cx) {

@@ -12,7 +12,7 @@ use crate::agent::models;
 use crate::settings::Key;
 
 /// Which backend a name ([`ArtBackend::name`]) is: "Codex (ChatGPT)",
-/// "OpenAI gpt-image-1", "fal.ai flux/dev", "mflux schnell (local)",
+/// "OpenAI gpt-image-2.6-sunburst", "fal.ai flux/dev", "mflux schnell (local)",
 /// "Placeholder (no AI)".
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -121,7 +121,10 @@ mod tests {
             Key::MfluxSteps => Some("4".to_string()),
             _ => None,
         };
-        assert_eq!(line("OpenAI gpt-image-1", setting, Some(CONFIG)), "OpenAI gpt-image-1 · medium quality");
+        assert_eq!(
+            line("OpenAI gpt-image-2.6-sunburst", setting, Some(CONFIG)),
+            "OpenAI gpt-image-2.6-sunburst · medium quality"
+        );
         assert_eq!(line("mflux schnell (local)", setting, None), "mflux schnell (local) · 4 steps");
         assert_eq!(line("fal.ai flux/dev", setting, None), "fal.ai flux/dev");
         assert_eq!(line("Placeholder (no AI)", setting, Some(CONFIG)), "Placeholder (no AI)");
@@ -130,7 +133,7 @@ mod tests {
     #[test]
     fn kinds_follow_the_backends_names() {
         assert_eq!(Kind::of("Codex (ChatGPT)"), Kind::Codex);
-        assert_eq!(Kind::of("OpenAI gpt-image-1-mini"), Kind::OpenAi);
+        assert_eq!(Kind::of("OpenAI gpt-image-2.6-flare"), Kind::OpenAi);
         assert_eq!(Kind::of("fal.ai flux/schnell"), Kind::Fal);
         assert_eq!(Kind::of("mflux dev (local)"), Kind::Mflux);
         assert_eq!(Kind::of(crate::art::placeholder::PlaceholderBackend.name()), Kind::Other);

@@ -62,11 +62,16 @@ fn a_live_codex_failure_clears_the_cached_signed_in_tick(cx: &mut TestAppContext
 fn options_have_steps_and_settings() {
     for option in AiOption::ALL {
         assert!(!option.steps().is_empty(), "{option:?}");
-        assert!(!option.use_settings(false).is_empty(), "{option:?}");
+        assert!(!option.use_settings((false, false)).is_empty(), "{option:?}");
     }
-    assert_eq!(AiOption::ApiKeys.use_settings(true), vec![(Key::ArtBackend, "openai")]);
-    assert_eq!(AiOption::ApiKeys.use_settings(false), vec![(Key::ArtBackend, "fal")]);
-    assert!(AiOption::Codex.use_settings(false).contains(&(Key::AgentBackend, "codex")));
+    for (keys, art) in [((false, false), "openai"), ((true, true), "openai"), ((false, true), "fal")] {
+        assert_eq!(AiOption::ApiKeys.use_settings(keys), vec![(Key::ArtBackend, art)], "{keys:?}");
+    }
+    // The ChatGPT sign-in comes first, and draws the art whatever keys
+    // there are.
+    assert_eq!(AiOption::ALL[0], AiOption::Codex);
+    let codex = vec![(Key::AgentBackend, "codex"), (Key::ArtBackend, "codex")];
+    assert_eq!(AiOption::Codex.use_settings((true, true)), codex);
     assert_eq!(AiOption::ApiKeys.status(None, (false, false)), Some((false, "No key set".into())));
     assert_eq!(AiOption::ApiKeys.status(None, (true, true)), Some((true, "OpenAI and fal.ai key set".into())));
     assert_eq!(AiOption::Codex.status(None, (false, false)), None, "unknown until looked up");

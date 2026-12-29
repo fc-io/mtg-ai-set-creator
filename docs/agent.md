@@ -276,7 +276,7 @@ Prompt: Make a white flyer for the common slot
   last `turn_context`; `agent/ran.rs`). When the CLI doesn't say, it is
   the model asked for (or Codex's configured one), and the `Tool`
   trailer still makes it traceable. For art it is the image model
-  (`gpt-image-1`). For Codex art it is the model Codex runs with: Codex
+  (`gpt-image-2.6-sunburst`). For Codex art it is the model Codex runs with: Codex
   doesn't report which image model its image tool uses.
 - **Reasoning**: the thinking level the run used: Codex's effort from
   the rollout (the one picked in the chat's header, else Codex's

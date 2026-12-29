@@ -44,9 +44,10 @@ opens a friendlier page for the Agent and Art backends: what an AI
 harness is, then the Codex CLI, the Claude Code CLI, API keys for art
 (OpenAI or fal.ai) and mflux, each with the same detection as the
 Settings tab, its steps and **Copy install command**. **Use this** writes
-the settings (Codex: `agent.backend` and `art.backend` = `codex`; Claude:
-`agent.backend = "claude"`; API keys: `art.backend` = `openai` if that key
-is set, else `fal`; mflux: `art.backend = "mflux"`), applied live like any
+the settings (Codex, the suggested one: `agent.backend` and
+`art.backend` = `codex`; Claude:
+`agent.backend = "claude"`; API keys: `art.backend` = `openai`, or `fal` if
+that is the only key set; mflux: `art.backend = "mflux"`), applied live like any
 change here; an `MTG_*` override still wins. The page never runs an
 installer: **Open Terminal** opens Terminal to run the steps, then
 **Check Again**. Code: `crates/app/src/setup/`.
@@ -93,8 +94,8 @@ lists them as developer overrides.
 | `agent` | `real_card_examples` | `true` | `MTG_AGENT_EXAMPLES` | Show the agent real cards as examples: a request to design or rework cards gets 3–5 real Magic cards of the same colors, type, rarity and cost from Scryfall (cached; at most 4 seconds, none offline) ([agent.md](agent.md#real-cards-as-examples)) |
 | `art` | `backend` | `auto` | `MTG_ART` | `auto`, `codex`, `openai`, `fal`, `mflux` or `placeholder` ([art.md](art.md#backends)) |
 | `art` | `parallel` | `2` | `MTG_ART_PARALLEL` | Images drawn at once: a batch's cards ("Generate art for cards without art"), and Codex runs for several images (1–8; Codex uses at most 3, [art.md](art.md#codex)) |
-| `art` | `openai_model` | `gpt-image-1` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model |
-| `art` | `openai_quality` | `medium` | `MTG_ART_QUALITY` | `low`, `medium` or `high` |
+| `art` | `openai_model` | `gpt-image-2.6-sunburst` | `MTG_OPENAI_IMAGE_MODEL` | The OpenAI Images API's model; `gpt-image-2.6-flare` is faster. Models OpenAI has shut down are replaced at launch ([art.md](art.md#backends)) |
+| `art` | `openai_quality` | `medium` | `MTG_ART_QUALITY` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `art` | `fal_model` | `fal-ai/flux/dev` | `MTG_FAL_MODEL` | The fal.ai model |
 | `art` | `codex_model` | (Codex's own) | `MTG_CODEX_ART_MODEL` | The model that calls Codex's image tool |
 | `art` | `mflux_model` | `schnell` | `MTG_MFLUX_MODEL` | mflux's model |

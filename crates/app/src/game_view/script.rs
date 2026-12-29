@@ -138,10 +138,6 @@ impl GameView {
                 }
             }
             "mid" => self.mid_game(cx),
-            "home" => {
-                self.show_home();
-                Ok(())
-            }
             "turn" => self.play_turn(cx),
             "reasoning" => {
                 self.reasoning = !self.reasoning;
