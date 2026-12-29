@@ -128,7 +128,7 @@ impl Workspace {
     fn nav_rows(&self, cx: &App) -> (Vec<NavRow>, bool) {
         let query = self.filter_query(cx);
         let filtering = query.is_some();
-        let (entries, _) = self.visible_entries(query.as_ref());
+        let (entries, _) = self.project_rows(query.as_ref());
         let rows = entries
             .iter()
             .map(|entry| NavRow {
@@ -147,6 +147,9 @@ impl Workspace {
     pub(super) fn active_tree_path(&self, cx: &App) -> Option<PathBuf> {
         let root = self.root(cx);
         let path = self.active_item()?.path(cx);
+        if self.is_game_path(path) {
+            return Some(self.game_tree_path(path));
+        }
         if super::set_views::Virtual::of(&root, path).is_some() {
             return Some(path.to_path_buf());
         }
@@ -198,7 +201,7 @@ impl Workspace {
             changed |= opened;
         }
         // A file the tree hasn't listed yet: tried again as the next frame draws.
-        if !self.entries.iter().any(|entry| entry.path == path) {
+        if !self.is_game_path(&path) && !self.entries.iter().any(|entry| entry.path == path) {
             return changed;
         }
         self.revealed = Some(path.clone());

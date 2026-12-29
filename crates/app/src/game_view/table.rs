@@ -39,9 +39,7 @@ pub(super) fn inspector_text(card: &card::Card, set: &card::SetMeta) -> Vec<(Str
 
 impl GameView {
     pub(super) fn dims(&self, open_top: bool, window: &Window, cx: &App) -> Dims {
-        let z = crate::zoom::get(cx);
-        let size = window.viewport_size();
-        let (vw, vh) = (f32::from(size.width) / z, f32::from(size.height) / z);
+        let (vw, vh) = self.game_room(window, cx);
         let rail = (vw * 0.24).clamp(240., 340.);
         // The simulator's navigation, the game bar, the turn strip, the
         // seat's buttons and the gaps between rows; a line for an error or
@@ -185,7 +183,8 @@ impl GameView {
         let c = theme::colors(cx);
         let who = |seat: usize| game.players.get(seat).map_or("?", |p| p.name.as_str());
         let mut strip = row()
-            .flex_nowrap()
+            .when(self.tab.is_none() || !narrow, |el| el.flex_nowrap())
+            .flex_none()
             .px_2()
             .py_1()
             .border_t_1()
@@ -340,9 +339,7 @@ impl GameView {
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let c = theme::colors(cx);
-        let z = crate::zoom::get(cx);
-        let size = window.viewport_size();
-        let tall = (f32::from(size.height) / z * 0.36).max(180.);
+        let tall = (self.game_room(window, cx).1 * 0.36).max(180.);
         let width = (d.rail - 24.).min(tall / ratio()).min(240.);
         let height = width * ratio() + 160.;
         let shown = self
@@ -423,7 +420,8 @@ impl GameView {
         let c = theme::colors(cx);
         let names = game.players.iter().map(|p| p.name.as_str()).collect::<Vec<_>>().join(" vs ");
         let mut bar = row()
-            .flex_nowrap()
+            .when(self.tab.is_none() || !narrow, |el| el.flex_nowrap())
+            .flex_none()
             .px_3()
             .py_1()
             .border_b_1()

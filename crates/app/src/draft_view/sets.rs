@@ -272,7 +272,9 @@ impl DraftView {
         } else {
             self.play.stale = true;
         }
-        if let Some(games) = &self.constructed {
+        if self.constructed_view.is_none()
+            && let Some(games) = &self.constructed
+        {
             games.update(cx, |games, cx| games.files_changed(paths, None, cx));
         }
         self.look_at_decks(cx);
@@ -313,7 +315,10 @@ impl DraftView {
 
     /// Stops both tables' bots, as leaving the Games page does.
     pub(super) fn leave_games(&mut self, cx: &mut Context<Self>) {
-        for games in self.game.iter().chain(&self.constructed) {
+        if let Some(view) = &self.constructed_view {
+            view.update(cx, |view, cx| view.sync_game_visibility(false, cx));
+        }
+        for games in self.game.iter().chain(self.constructed.iter().filter(|_| self.constructed_view.is_none())) {
             games.update(cx, |games, _| games.stop());
         }
     }
@@ -335,6 +340,23 @@ impl DraftView {
 
     /// The constructed games' home: the library's games and a new one.
     pub(crate) fn open_constructed_games(&mut self, cx: &mut Context<Self>) {
+        if let (Some(view), Some(window), Some(library)) =
+            (self.constructed_view.clone(), self.window, self.library().cloned())
+        {
+            self.open_constructed_mode(cx);
+            let games = cx.new(|cx| GameView::constructed(library, cx));
+            self._constructed = None;
+            self.constructed = Some(games.clone());
+            // A menu or deck action may already be updating the window.
+            cx.defer(move |cx| {
+                window
+                    .update(cx, |_, window, cx| {
+                        view.update(cx, |view, cx| view.open_games_tab(games, window, cx));
+                    })
+                    .ok();
+            });
+            return;
+        }
         let Some(games) = self.constructed.clone() else { return };
         self.show_games(Games::Constructed, cx);
         games.update(cx, |games, _| games.show_home());

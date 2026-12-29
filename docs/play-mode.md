@@ -615,10 +615,21 @@ zoom and keys ([shortcuts](shortcuts.md)). Choose **Constructed** on Play
 Mode's start, or **Play Mode ▸ Constructed** in the menu bar.
 
 The title bar says **Constructed ▾** where the editor has the set's name,
-with the open tab's collection beside it. Click it for Play Mode's other
-pages: **Constructed Games** (on the [Games](#games) page), **Limited** and
-**Play Mode Start**. The **Play Mode** menu has them too. From the games,
-**Decks** at the top comes back.
+with the open tab's collection beside it. Its menu and the **Play Mode**
+menu offer **Constructed Games**, **Limited** and **Play Mode Start**.
+
+Below the collections, **Games** opens a new [Games](#games) tab each
+time. Set up several games, pin tabs or split the workspace to keep a
+table beside a deck. A bot stops when its table is no longer visible;
+an interrupted AI opponent waits for **Resume**.
+
+**Active Games** lists unfinished games across all collections by start
+time, matchup and turn. Select one to return to its table, even after restarting the app.
+Closing a tab leaves the game in this folder. **Close Game** instead sets
+the game aside without a result; **Reopen** brings it back. Completed
+games remain available in **Games** for replay and statistics. The folder
+holds local resume entries rebuilt from the saved games, not extra copies
+of the decks or log.
 
 What only a set has is left out: the Card, Set and Print menus and the
 card filters in the sidebar. A **Decks** menu takes their place, and the
@@ -1193,7 +1204,7 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has, from the t
   set the decks name;
 - **Deck**: **Draw Seven** (or H) shows a sample hand from the main deck, a
   new one each time (Escape puts it away); **Play This Deck** opens the
-  constructed Games page's New Game with the deck in seat 1: pick the
+  setup in a new **Games** tab with the deck in seat 1: pick the
   opponent's deck, from any collection, and who plays it, and start;
   **Duplicate Deck…**, **Rename Deck…**, **Copy Deck List** and **Export to
   Cockatrice (.cod)…**.
@@ -1336,6 +1347,7 @@ play/
 │       │   └── Aggro/Burn.toml   a deck in a folder
 │       └── .mtg/history.git      its history (.git once it is shared)
 ├── games/<id>.json               constructed games
+├── .mtg/Active Games/<id>.resume local links to unfinished games
 └── .mtg/                         the library's own history, the archive, deleted collections
 ```
 

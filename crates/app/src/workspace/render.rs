@@ -498,6 +498,7 @@ impl Render for Workspace {
         // A deck's section that fills the window.
         let expanded = self.expanded_deck(cx);
         let whole = expanded.is_some();
+        self.update_game_panes(!whole, cx);
         // What every workspace does, and what only a set's or Constructed does.
         let root = self.search_action(self.picker_actions(div().id("workspace"), cx), cx);
         let root = self.window_actions(self.pane_actions(root, cx), cx);

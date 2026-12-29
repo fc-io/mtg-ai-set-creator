@@ -42,6 +42,7 @@
 //! [`Library::commit`] records them. Only [`Library::commit`] itself
 //! reports a failed commit, so the UI can say so.
 
+mod active;
 mod carry;
 mod collections;
 mod decks;
@@ -49,6 +50,7 @@ mod edits;
 mod files;
 mod folders;
 mod format;
+pub use active::ACTIVE_GAMES;
 mod games;
 mod layout;
 mod merge;

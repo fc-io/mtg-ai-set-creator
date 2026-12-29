@@ -82,6 +82,10 @@ impl Query {
             .all(|(word, word_key)| text.contains(word) || (!word_key.is_empty() && key.contains(word_key)))
     }
 
+    pub(super) fn matches_game(&self, name: &str) -> bool {
+        self.scope == Scope::All && self.matches(&name.to_lowercase(), &normalize(name))
+    }
+
     /// The words, for the cards' filter (`CardFilter::text`).
     pub fn card_words(&self) -> String {
         self.words.iter().map(|(word, _)| word.as_str()).collect::<Vec<_>>().join(" ")

@@ -288,6 +288,7 @@ pub enum TabItem {
     /// A collection's card overview, in Constructed ([`constructed`]).
     FormatCards(Entity<crate::constructed_view::FormatCards>),
     Decks(Entity<crate::constructed_view::DecksOverview>),
+    Games(Entity<crate::game_view::GameView>),
 }
 
 impl TabItem {
@@ -321,6 +322,7 @@ impl TabItem {
             TabItem::Setup(view) => view.read(cx).path(),
             TabItem::FormatCards(view) => view.read(cx).path(),
             TabItem::Decks(view) => view.read(cx).path(),
+            TabItem::Games(view) => view.read(cx).tab_path(),
         }
     }
 }

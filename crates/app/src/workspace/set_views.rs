@@ -202,6 +202,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<TabItem> {
+        if self.is_game_path(path) {
+            return self.new_games_item(path, window, cx);
+        }
         Some(match Virtual::of(&self.root(cx), path)? {
             Virtual::Overview => self.new_overview(window, cx),
             Virtual::Cards => self.new_cards_view(window, cx),

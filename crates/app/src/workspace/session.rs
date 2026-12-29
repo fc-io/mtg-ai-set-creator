@@ -334,7 +334,7 @@ impl Workspace {
             // The set's, or a collection's (`collections/<folder>/`).
             let root = if at.is_empty() { self.root(cx) } else { self.root(cx).join(at.trim_end_matches('/')) };
             self.restore_resolve(&root, window, cx)?
-        } else if path.is_file() || self.collection_view_there(&path, cx) {
+        } else if self.is_game_path(&path) || path.is_file() || self.collection_view_there(&path, cx) {
             self.new_file_item(path, window, cx)?
         } else {
             return None;

@@ -115,6 +115,13 @@ impl Workspace {
         let colors = theme::colors(cx);
         let path = entry.path.clone();
         let open = frame.query.is_some() || self.expanded.contains(&path);
+        if let Some((name, icon)) = self.game_row(&path, open) {
+            return self
+                .tree_row_base(frame, ix, entry, false, window, cx)
+                .child(div().w(px(12.)).flex_none().text_color(colors.icon_muted).child(icon))
+                .child(self.tree_row_label(name, frame.query.as_ref(), cx))
+                .into_any_element();
+        }
         let deck = self.deck_key_of(&path);
         let folder = self.collection_of(&path).unwrap_or_default();
         let is_collection = entry.is_dir && entry.depth == 0;

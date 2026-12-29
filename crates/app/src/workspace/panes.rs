@@ -246,6 +246,7 @@ impl Workspace {
                     deck.focus_handle(cx).focus(window, cx);
                 }
             }
+            Some(TabItem::Games(view)) => view.focus_handle(cx).focus(window, cx),
             Some(TabItem::FormatCards(view)) => view.focus_handle(cx).focus(window, cx),
             _ => self.focus_handle.focus(window, cx),
         }
@@ -480,6 +481,7 @@ impl Workspace {
                 let folder = view.read(cx).folder().to_owned();
                 self.new_format_cards(&folder, window, cx)?
             }
+            TabItem::Games(view) => self.split_games(view, window, cx)?,
             TabItem::Decks(view) => {
                 let folder = view.read(cx).folder().to_owned();
                 self.new_decks_overview(&folder, window, cx)?

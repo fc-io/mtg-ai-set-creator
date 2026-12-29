@@ -20,6 +20,7 @@ impl DraftView {
         let view = cx.new(|cx| Workspace::constructed(library, backend, window, cx));
         cx.subscribe_in(&view, window, |this, _, event: &ConstructedEvent, window, cx| match event {
             ConstructedEvent::Open(path) => cx.emit(DraftEvent::Open(path.clone())),
+            ConstructedEvent::Editor(task) => cx.emit(DraftEvent::Editor(None, task.clone())),
             ConstructedEvent::Library => {
                 // Home reads the decks again as it opens; the window
                 // commits the library's changes with the rest.
@@ -61,7 +62,10 @@ impl DraftView {
         match page {
             PlayPage::Start => self.open_start(cx),
             PlayPage::Limited => self.open_limited(cx),
-            PlayPage::Games => self.open_constructed_games(cx),
+            PlayPage::Games => {
+                self.open_constructed_games(cx);
+                return;
+            }
         }
         self.keys.focus(window, cx);
         cx.notify();
@@ -79,8 +83,11 @@ impl DraftView {
         self.constructed_view.clone().filter(|_| self.page == Page::Decks)
     }
 
-    /// The Decks page without a workspace: why there is none.
+    /// Constructed when the view is drawn directly rather than by the simulator.
     pub(super) fn decks_page(&self, cx: &Context<Self>) -> AnyElement {
+        if let Some(view) = self.shown_constructed() {
+            return view.into_any_element();
+        }
         let why = self.play.error.clone().unwrap_or_else(|| sets::NO_LIBRARY.into());
         pages::stack()
             .p_4()

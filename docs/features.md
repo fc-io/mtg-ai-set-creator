@@ -1215,7 +1215,9 @@ another person at the same keyboard, the scripted Non-LLM bot or an LLM bot whos
 about a play, the coach what it would do, and for a review once the game
 is over (one request each, never sent unasked); replay any game, and read
 the Statistics of a set's games. Limited games are saved in the set's
-`games/<id>.json`, constructed ones in the Play library.
+`games/<id>.json`, constructed ones in the Play library. Below the collections,
+**Games** opens a new tab and **Active Games** lets you [resume an unfinished
+game](play-mode.md#constructed) after closing its tab or restarting.
 Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 [Games](play-mode.md#games).
 

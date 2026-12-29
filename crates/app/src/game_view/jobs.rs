@@ -13,7 +13,7 @@ pub(crate) const STEP: Duration = Duration::from_millis(350);
 impl GameView {
     /// Let a bot act if it holds priority. Idempotent.
     pub(crate) fn drive(&mut self, cx: &mut Context<Self>) {
-        if self.busy || self.paused || self.page != Page::Table {
+        if self.busy || self.paused || self.page != Page::Table || self.tab_hidden() {
             return;
         }
         let Some(game) = &self.game else { return };

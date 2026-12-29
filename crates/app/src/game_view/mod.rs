@@ -10,6 +10,8 @@ use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::*;
 use std::path::PathBuf;
 
+mod tabs;
+pub(crate) use tabs::ResumeGame;
 mod ai_bar;
 #[cfg(test)]
 pub(crate) use ai_bar::{editor_window, open_set_up_ai};
@@ -169,6 +171,7 @@ pub(crate) enum Prompt {
 
 pub struct GameView {
     root: PathBuf,
+    tab: Option<tabs::Tab>,
     keys: FocusHandle,
     set: card::SetMeta,
     /// Where the open game's cards are drawn from ([`frozen`]).
@@ -302,6 +305,7 @@ pub(crate) fn file(id: &str) -> String {
 impl GameView {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let mut view = Self {
+            tab: None,
             keys: cx.focus_handle(),
             set: card::project::load_set(&root).unwrap_or_default(),
             frozen: Default::default(),
@@ -441,6 +445,7 @@ impl GameView {
         self.assist.drop_all();
         self.ai.reset(false);
         self.game = None;
+        self.update_tab_path();
         self.state = State::default();
         self.lines.clear();
         self.page = Page::Home;
@@ -577,6 +582,7 @@ impl GameView {
         self.lines = self.narrate(&game, Some(self.viewer));
         self.state = state;
         self.game = Some(game);
+        self.update_tab_path();
         self.study();
         self.page = Page::Table;
         self.scroll_log = true;
@@ -918,7 +924,7 @@ impl Render for GameView {
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .bg(colors.editor_background)
-            .child(body)
+            .child(self.in_pane(body, cx))
             .child(div().h(pt(0.)))
     }
 }

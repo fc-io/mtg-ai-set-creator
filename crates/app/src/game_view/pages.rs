@@ -359,6 +359,10 @@ impl GameView {
                     .child(
                         row()
                             .child(button(cx, ("resume", i), "Resume", true, move |v, cx| {
+                                if v.tab.is_some() {
+                                    cx.emit(ResumeGame(id.clone()));
+                                    return Ok(());
+                                }
                                 let game = store::read(&v.root, &id)?;
                                 v.open(game, cx)
                             }))

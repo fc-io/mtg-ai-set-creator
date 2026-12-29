@@ -429,7 +429,7 @@ impl Workspace {
         let keywords_dir = card::folders::keywords_dir(&root);
         let active_path = self.active_tree_path(cx);
         let query = self.filter_query(cx);
-        let (entries, matches) = self.visible_entries(query.as_ref());
+        let (entries, matches) = self.project_rows(query.as_ref());
         let card_counts = {
             let state = self.filters.read(cx);
             (!state.filter().active_groups().is_empty()).then(|| state.counts())

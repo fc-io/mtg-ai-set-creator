@@ -48,6 +48,7 @@ mod expand_tests;
 #[cfg(test)]
 mod folder_tests;
 mod folders;
+mod games;
 #[cfg(all(test, unix))]
 mod git_tests;
 mod import;
@@ -107,6 +108,7 @@ pub(crate) enum ConstructedEvent {
     Show,
     /// Another page of Play Mode, from the title bar or the menus.
     Go(PlayPage),
+    Editor(crate::draft_view::EditorTask),
 }
 
 /// Play Mode's pages Constructed leads to.
@@ -124,6 +126,9 @@ impl EventEmitter<ConstructedEvent> for Workspace {}
 /// What a workspace on the Play library keeps beside the editor's state.
 pub(super) struct Constructed {
     pub(super) library: Library,
+    active_games: std::collections::BTreeMap<String, String>,
+    shown_games: Vec<WeakEntity<crate::game_view::GameView>>,
+    games_suspended: bool,
     pub(super) sets: Sets,
     pub(super) collections: Vec<Collection>,
     /// Each collection's decks, by folder, summed up against its cards.
@@ -186,6 +191,9 @@ impl Workspace {
         let library = Library::open(&root).unwrap_or(library);
         let (sets, collections, decks, set_choices) = read_library(&library);
         let constructed = Constructed {
+            active_games: library.active_games(),
+            shown_games: Vec::new(),
+            games_suspended: false,
             library,
             sets,
             collections,
@@ -617,6 +625,7 @@ impl Workspace {
     /// a hand edit): the tree and the tabs follow; open decks look for
     /// themselves; a shared collection syncs once edits stop.
     pub(crate) fn library_changed(&mut self, paths: &HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
+        self.games_changed(paths, None, cx);
         for root in self.sync_roots(cx) {
             if paths.iter().any(|path| path.starts_with(&root)) {
                 self.github_edited(&root, cx);

@@ -74,6 +74,9 @@ impl DraftView {
         if self.page != Page::Decks {
             self.leave_games(cx);
             self.navigate(Page::Decks);
+            if let Some(view) = &self.constructed_view {
+                view.update(cx, |ws, cx| ws.sync_game_visibility(true, cx));
+            }
             // The keys go to its workspace.
             if let (Some(view), Some(window)) = (self.constructed_view.clone(), self.window) {
                 cx.defer(move |cx| {

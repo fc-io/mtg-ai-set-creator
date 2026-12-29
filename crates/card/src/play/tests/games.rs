@@ -182,3 +182,43 @@ fn a_deleted_game_goes_to_the_archive_and_comes_back_under_its_own_id() {
         assert!(library.restore_game(bad).is_err(), "{bad:?}");
     }
 }
+
+#[test]
+fn active_games_rebuild_from_logs_and_follow_close_reopen_delete_and_restore() {
+    let (_dir, library) = library();
+    let mut game = forest_game(&library, 1);
+    let other = forest_game(&library, 2);
+    let index = library.root().join(crate::play::ACTIVE_GAMES);
+    let entry = index.join(format!("{}.resume", game.id));
+    let active = library.active_games();
+    assert_eq!(active.len(), 2);
+    assert!(active[&game.id].starts_with("Ann vs Bo · Turn "));
+    assert!(std::fs::read_to_string(&entry).unwrap().starts_with(&format!("games/{}.json\n", game.id)));
+    game.close().unwrap();
+    library.save_game(&game).unwrap();
+    assert!(library.update_active_game(&game.id).is_none());
+    assert!(!entry.exists());
+    game.reopen().unwrap();
+    library.save_game(&game).unwrap();
+    assert!(library.update_active_game(&game.id).is_some());
+    let archived = library.delete_game(&game.id).unwrap();
+    assert_eq!(library.active_games().keys().collect::<Vec<_>>(), [&other.id]);
+    assert!(!entry.exists());
+    library.restore_game(&archived).unwrap();
+    assert_eq!(library.active_games(), active);
+    std::fs::remove_file(&entry).unwrap();
+    assert_eq!(Library::open(library.root()).unwrap().active_games(), active);
+    assert_eq!(library.game(&game.id).unwrap(), game);
+    assert!(library.update_active_game("../../outside").is_none());
+}
+
+#[test]
+fn finished_games_leave_active_games_but_keep_their_replay() {
+    let (_dir, library) = library();
+    let mut game = forest_game(&library, 9);
+    assert!(library.active_games().contains_key(&game.id));
+    game.act(0, Source::Human, Action::Concede, 2_000).unwrap();
+    library.save_game(&game).unwrap();
+    assert!(library.active_games().is_empty());
+    assert_eq!(library.game(&game.id).unwrap(), game);
+}

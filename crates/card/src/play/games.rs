@@ -240,7 +240,7 @@ impl Library {
 
 /// Whether `id` names a game file as [`store`] names them: never a
 /// Windows device ([`crate::platform::is_device_name`]).
-fn is_game_id(id: &str) -> bool {
+pub(super) fn is_game_id(id: &str) -> bool {
     (1..=96).contains(&id.len())
         && id.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
         && !crate::platform::is_device_name(id)
