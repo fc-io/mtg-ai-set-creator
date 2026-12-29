@@ -392,24 +392,8 @@ impl Sections for DeckView {
         }
     }
 
-    /// The set's code, muted, under the card's name, when the pool has
-    /// several sets.
-    fn marks(&self, _: Part, slot: &Slot, (width, zoom): (f32, f32), cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let c = theme::colors(cx);
-        let tag = self.set_tag(slot).map(|code| {
-            div()
-                .absolute()
-                .top(px(name_line(width, zoom) + 1.))
-                .left(px(width * 0.03))
-                .px_1()
-                .rounded(pt(4.))
-                .bg(c.editor_background)
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(c.text_muted)
-                .child(code.to_owned())
-                .into_any_element()
-        });
-        tag.into_iter().collect()
+    fn marks(&self, _: Part, _: &Slot, _: (f32, f32), _: &mut Context<Self>) -> Vec<AnyElement> {
+        Vec::new()
     }
 
     fn ghost_card(&self, slot: &Slot) -> Option<ghost::Look> {

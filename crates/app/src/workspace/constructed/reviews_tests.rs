@@ -417,8 +417,15 @@ fn the_card_hovered_tops_a_decks_sidebar(cx: &mut TestAppContext) {
     hover(cx, "deck-tile-main-ALP:bolt");
     let (_, bolt) = in_order(cx);
     assert!(bolt.size.height > empty.size.height + px(200.), "the card, large: {bolt:?}");
+    let image_only = |cx: &mut VisualTestContext| {
+        let card = bounds(cx, "deck-side-card");
+        let images = cx.debug_bounds("deck-preview-images").expect("the card images");
+        assert!(card.bottom() - images.bottom() <= px(5.), "only padding below the images: {card:?} {images:?}");
+    };
+    image_only(cx);
     hover(cx, "deck-tile-main-ALP:delver");
     let (_, delver) = in_order(cx);
+    image_only(cx);
     assert!(delver.size.height > bolt.size.height, "both sides, one over the other: {delver:?}");
     // In a low window the end of the sidebar is under the edge until scrolled to.
     cx.simulate_resize(size(px(1200.), px(500.)));

@@ -389,8 +389,12 @@ impl DeckView {
         if same.count() < 2 {
             return None;
         }
-        let (code, _) = card::decks::split_key(key)?;
-        let name = self.look(code).meta.name;
+        // A single set can also have several printings of one card.
+        let (code, look) = match self.set_tag(&found.slot) {
+            Some(code) => self.looks.get_key_value(code)?,
+            None => self.looks.iter().next()?,
+        };
+        let name = &look.meta.name;
         let number = card.collector_number.as_deref().filter(|n| !n.trim().is_empty());
         let number = number.map(|n| format!(" {n}")).unwrap_or_default();
         Some(if name.is_empty() { format!("{code}{number}") } else { format!("{name} ({code}{number})") })

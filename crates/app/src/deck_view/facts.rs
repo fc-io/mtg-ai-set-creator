@@ -1,6 +1,5 @@
 //! What goes with the deck preview's sections: in the sidebar right of it,
-//! where a card's tab has its commands, the last card hovered, large, with
-//! its type line, rules text, set and how many the deck holds
+//! where a card's tab has its commands, a large image of the last card hovered
 //! ([`DeckView::render_side_card`]), and under it ([`DeckView::render_side`])
 //! the legality and the usual limits as quiet hints that never block
 //! anything, and the deck's commands; above the sections, what became of the
@@ -30,21 +29,6 @@ pub(crate) struct DeckFacts {
 
 /// The most hints listed; the rest are counted.
 const HINTS: usize = 4;
-
-/// A card's sides' type lines and rules text as the card is drawn: in
-/// the set's language, keyword reminders added.
-fn card_text(card: &card::Card, set: &card::SetMeta) -> Vec<(String, String)> {
-    let shown = card::lang::shown::with_shown_rules(card, set);
-    let shown = card::keywords::with_reminders(&shown, &set.keywords);
-    shown
-        .face_cards()
-        .iter()
-        .map(|face| {
-            let cost = face.mana_cost.as_deref().unwrap_or_default();
-            (format!("{cost}  {}", set.locale.type_line(face)), set.locale.rules(face).to_owned())
-        })
-        .collect()
-}
 
 impl DeckFacts {
     /// Those of `deck`, saved as the key `key`, its cards read from `pool`
@@ -374,14 +358,13 @@ impl DeckView {
             .child(cards)
     }
 
-    /// The card `shown`, `width` wide (both sides of a double-faced card),
-    /// with its name, its text and set, and how many copies the deck holds.
+    /// Just the image of `shown`, `width` wide (both sides of a double-faced card).
     fn card_preview(&self, shown: &Shown, width: f32, window: &mut Window, cx: &mut App) -> Option<Div> {
         let slot = shown.slot();
         let (card, look) = self.slot_card(&slot)?;
         let sides = card.sides().clamp(1, 2);
         // Two sides side by side, or one above the other when that draws
-        // them larger and both still fit the window's height with the text.
+        // them larger and leave room for the deck's checks and commands.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
         let room = f32::from(window.viewport_size().height) - 330.;
         let above = (room / 2. / 1.4).floor().min(width);
@@ -401,32 +384,7 @@ impl DeckView {
                 cx,
             ));
         }
-        let names = crate::card_names::locale(&look.meta);
-        let mut info = stack().gap_1().child(heading(names.full_name(&card)));
-        for (types, rules) in card_text(&card, &look.meta) {
-            info = info.child(note(types, cx)).child(rules);
-        }
-        let set = match &slot {
-            Slot::Card(key) if card::decks::name_of(key).is_some() => {
-                "Only a name: not in any of the format's sets".to_owned()
-            }
-            Slot::Card(key) => card::decks::split_key(key)
-                .and_then(|(code, _)| self.sets.get(code))
-                .map_or_else(|| self.why_missing(key), |set| set.label()),
-            Slot::Basic(_) => "Basic land, added".to_owned(),
-        };
-        info = info.child(note(set, cx));
-        if let Some(open) = &self.open {
-            let held: Vec<String> = Part::ALL
-                .into_iter()
-                .map(|part| (part, open.counts.stack(part, &slot)))
-                .filter(|(_, n)| *n > 0)
-                .map(|(part, n)| format!("{n} in {}", part.title()))
-                .collect();
-            let held = if held.is_empty() { "Not in this deck".to_owned() } else { held.join(" · ") };
-            info = info.child(note(held, cx));
-        }
-        Some(stack().gap_3().child(images).child(info))
+        Some(images.debug_selector(|| "deck-preview-images".into()))
     }
 
     /// Without the sidebar, the card under the pointer shows beside it,

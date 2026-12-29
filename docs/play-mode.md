@@ -1185,7 +1185,7 @@ has its own undo, of the text.
 
 The sidebar right of the preview (**◨ Commands**, as a card's) has, from the top:
 
-- the card last hovered, large, with its text and how many the deck holds;
+- a large image of the last card hovered, showing both sides of double-faced cards;
 - the deck's flag and its last comments, if it is flagged for review;
 - **Checks**: a card that isn't **legal** in the collection (in red: its set
   isn't one of its format's), more than four copies of a card, a main deck

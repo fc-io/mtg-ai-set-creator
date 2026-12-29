@@ -251,6 +251,24 @@ fn a_cards_set_code_shows_only_while_the_pool_has_several_sets(cx: &mut TestAppC
 }
 
 #[gpui_kit::test]
+fn deck_areas_do_not_cover_cards_with_set_codes(cx: &mut TestAppContext) {
+    use crate::deck_sections::Sections;
+
+    let fixture = Fixture::new();
+    fixture.library.set_format_sets("Mixed", &["ALP".to_owned(), "BET".to_owned()]).unwrap();
+    let (view, _) = building(cx, &fixture, "Birds");
+    view.update(cx, |v, cx| {
+        for key in ["ALP:bolt", "BET:owl"] {
+            let slot = Slot::Card(key.into());
+            assert!(v.set_tag(&slot).is_some(), "the two sets are loaded");
+            for part in Part::ALL {
+                assert!(v.marks(part, &slot, (120., 1.), cx).is_empty(), "{part:?}: {key}");
+            }
+        }
+    });
+}
+
+#[gpui_kit::test]
 fn draw_seven_draws_from_the_main_deck_only(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (view, _) = building(cx, &fixture, "Burn");
