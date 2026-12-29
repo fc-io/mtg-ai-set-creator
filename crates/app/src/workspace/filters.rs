@@ -64,7 +64,7 @@ impl Workspace {
             if codes.len() != matches.portions.len()
                 || !matches.portions.iter().all(|p| {
                     p.source.code.as_ref().is_some_and(|code| {
-                        codes.contains(code) && play.sets.get(code).is_some_and(|set| set.path == p.source.root)
+                        codes.contains(code) && play.sets.get(code).is_some_and(|set| p.source.is(&set.path))
                     })
                 })
             {
@@ -72,7 +72,7 @@ impl Workspace {
             }
             self.open_format_cards(&folder, window, cx);
         } else {
-            if !self.is_set_editor() || matches.portions.first().is_none_or(|p| p.source.root != self.root(cx)) {
+            if !self.is_set_editor() || matches.portions.first().is_none_or(|p| !p.source.is(&self.root(cx))) {
                 return false;
             }
             self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx);

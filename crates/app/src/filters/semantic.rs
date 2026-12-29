@@ -29,17 +29,17 @@ impl FilterState {
             .iter()
             .filter(|part| {
                 part.source.code.as_ref().is_none_or(|code| {
-                    !codes.contains(code) || sets.get(code).is_none_or(|set| set.path != part.source.root)
+                    !codes.contains(code) || sets.get(code).is_none_or(|set| !part.source.is(&set.path))
                 })
             })
-            .map(|part| part.source.root.clone())
+            .map(|part| part.source.root().to_path_buf())
             .collect::<Vec<_>>();
         let missing: Vec<_> = codes
             .iter()
             .filter(|code| {
-                !ai.portions
-                    .iter()
-                    .any(|part| part.source.code.as_ref() == Some(code) && !removed.contains(&part.source.root))
+                !ai.portions.iter().any(|part| {
+                    part.source.code.as_ref() == Some(code) && !removed.iter().any(|root| root == part.source.root())
+                })
             })
             .cloned()
             .collect();

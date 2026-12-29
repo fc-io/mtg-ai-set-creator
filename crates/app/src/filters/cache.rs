@@ -11,11 +11,12 @@ use anyhow::{Context as _, Result, ensure};
 use card::{Card, card_ids::CardId};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Source {
-    pub root: PathBuf,
+    /// Resolved ([`Source::new`]); compare folders with [`Source::is`].
+    root: PathBuf,
     pub code: Option<String>,
 }
 
@@ -26,6 +27,21 @@ struct Input {
 }
 
 impl Source {
+    /// The set in `root`, however that is spelled: through a link, or with
+    /// Windows' short names (`RUNNER~1`).
+    pub fn new(root: &Path, code: Option<String>) -> Self {
+        Self { root: card::platform::canonical_or_same(root), code }
+    }
+
+    /// Whether `folder`, however it is spelled, is this set's.
+    pub fn is(&self, folder: &Path) -> bool {
+        self.root == folder || self.root == card::platform::canonical_or_same(folder)
+    }
+
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn read(&self) -> Result<Input> {
         let mut set = linked::load_set(&self.root)?;
         let mut ids = card::card_ids::ids(&self.root);
@@ -96,7 +112,7 @@ impl Matches {
 
     pub fn invalidate(&mut self, roots: &[PathBuf]) {
         self.portions.retain(|part| {
-            if !roots.contains(&part.source.root) {
+            if !roots.iter().any(|root| part.source.is(root)) {
                 return true;
             }
             self.stale.push(part.source.code.clone().unwrap_or_else(|| "Set".into()));
@@ -150,8 +166,7 @@ impl Store {
     }
 
     fn path(&self, source: &Source, query: &str, offline: bool) -> Option<PathBuf> {
-        let root = card::platform::canonical_or_same(&source.root);
-        let folder = blake3::hash(root.as_os_str().as_encoded_bytes()).to_hex();
+        let folder = blake3::hash(source.root.as_os_str().as_encoded_bytes()).to_hex();
         let definition = key(&format!("v1:{offline}:{query}"));
         Some(self.0.as_ref()?.join("results").join(definition).join(format!("{folder}.json")))
     }
@@ -212,9 +227,9 @@ impl Store {
                 let codes = &collection.format.sets;
                 let roots = play.sets.roots_of(codes);
                 ensure!(roots.len() == codes.len(), "Some sets are unavailable. Relink them before searching.");
-                roots.into_iter().map(|(code, root)| Source { root, code: Some(code) }).collect()
+                roots.into_iter().map(|(code, root)| Source::new(&root, Some(code))).collect()
             }
-            None => vec![Source { root: context.root.clone(), code: None }],
+            None => vec![Source::new(&context.root, None)],
         };
         ensure!(!sources.is_empty(), "No sets to search.");
         let mut portions = Vec::new();
@@ -289,7 +304,7 @@ mod tests {
         assert!(!run(&collection, "burn spells", false).1.contains("Reused"));
         fs::write(sets[1].path.join("card/twin.toml"), "name='Twin'\ntype_line='Instant'").unwrap();
         let invalid = both.invalid();
-        assert_eq!(invalid, [sets[1].path.clone()]);
+        assert_eq!(invalid, [card::platform::canonical(&sets[1].path).unwrap()]);
         both.invalidate(&invalid);
         assert!(!both.compatible());
         assert_eq!(both.stale, ["TWO"]);
@@ -301,5 +316,38 @@ mod tests {
         assert!(!run(&collection, "creatures", true).1.contains("Reused"));
         store.save("creatures", false).unwrap();
         assert!(store.saved().is_empty());
+    }
+
+    /// A set reached through a link is the same set, as one spelled with
+    /// Windows' short names (`RUNNER~1`) is.
+    #[cfg(unix)]
+    #[test]
+    fn a_set_spelled_two_ways_shares_its_result_and_is_invalidated() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = card::platform::canonical(dir.path()).unwrap().join("ONE");
+        fs::create_dir_all(real.join("card")).unwrap();
+        fs::write(real.join("set.toml"), "name='One'\ncode='ONE'").unwrap();
+        fs::write(real.join("card/elf.toml"), "name='Elf'\ntype_line='Creature — Elf'").unwrap();
+        let link = dir.path().join("link");
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        let store = Store(Some(dir.path().join("filters")));
+        let choice = Choice::new(Engine::Stub, "");
+        let run = |root: &Path| {
+            let context = AgentContext { root: root.to_path_buf(), ..Default::default() };
+            let request = Request { query: "creatures".into(), refresh: false };
+            futures::executor::block_on(store.search(&context, request, &choice)).unwrap()
+        };
+        assert!(!run(&link).1.contains("cached"));
+        let (found, report) = run(&real);
+        assert!(report.contains("Used the cached result"));
+        let (mut linked, report) = run(&link);
+        assert!(report.contains("Used the cached result"));
+        // The hits are named as the editor names its cards.
+        assert!(linked.paths.contains_key(&real.join("card/elf.toml")));
+        assert_eq!(linked.paths.len(), found.paths.len());
+        assert!(linked.portions[0].source.is(&link) && linked.portions[0].source.is(&real));
+        assert!(!linked.portions[0].source.is(dir.path()));
+        linked.invalidate(std::slice::from_ref(&link));
+        assert!(linked.portions.is_empty() && linked.paths.is_empty());
     }
 }

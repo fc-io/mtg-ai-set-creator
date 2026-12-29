@@ -104,16 +104,39 @@ fn numbering_keeps_original_but_an_external_rules_edit_reveals_preview(cx: &mut 
 fn missing_and_corrupt_originals_can_still_switch_to_preview(cx: &mut TestAppContext) {
     let dir = set_folder("name='Demo'", &[("one", FIRST), ("two", SECOND)]);
     fs::write(dir.path().join("other.png"), b"broken").unwrap();
+    unavailable_originals_switch_to_preview(dir.path(), cx);
+}
+
+/// As Windows' short names (`RUNNER~1`) are: the folder opened isn't
+/// spelled as the workspace names its root.
+#[cfg(unix)]
+#[gpui_kit::test]
+fn unavailable_originals_in_a_set_opened_through_a_link_switch_to_preview(cx: &mut TestAppContext) {
+    let dir = set_folder("name='Demo'", &[("one", FIRST), ("two", SECOND)]);
+    fs::write(dir.path().join("other.png"), b"broken").unwrap();
+    let links = tempfile::tempdir().unwrap();
+    let link = links.path().join("set");
+    std::os::unix::fs::symlink(dir.path(), &link).unwrap();
+    unavailable_originals_switch_to_preview(&link, cx);
+}
+
+/// Opens the set in `folder`, whose card "one" names no file and "two" a
+/// corrupt one.
+fn unavailable_originals_switch_to_preview(folder: &std::path::Path, cx: &mut TestAppContext) {
     cx.update(crate::live_image::init);
-    let (ws, cx) = open_on(dir.path(), cx);
+    let (ws, cx) = open_on(folder, cx);
     cx.simulate_resize(size(px(1500.), px(980.)));
+    // The app names a set's files from its resolved root.
+    let root = ws.read_with(cx, |ws, cx| ws.root(cx));
+    assert_eq!(root, card::platform::canonical(folder).unwrap());
     for name in ["one", "two"] {
         let tab = open(&ws, name, cx);
         tab.update_in(cx, |v, w, cx| v.set_view(CardView::Original, w, cx));
         cx.run_until_parked();
         assert_eq!(view(&tab, cx), CardView::Original);
-        let path = tab.read_with(cx, |t, _| dir.path().join(t.card().unwrap().card_image.as_ref().unwrap()));
+        let path = tab.read_with(cx, |t, _| root.join(t.card().unwrap().card_image.as_ref().unwrap()));
         assert!(tab.read_with(cx, |_, cx| crate::live_image::unavailable(&path, cx)));
+        assert!(cx.debug_bounds("original-unavailable").is_some(), "{name}: says so");
         cx.update(|window, cx| window.click("view-preview", cx));
         assert_eq!(view(&tab, cx), CardView::Preview);
     }
