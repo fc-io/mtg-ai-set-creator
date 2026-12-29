@@ -355,7 +355,7 @@ impl Simulator {
             DraftEvent::Open(path) => self.open_card(path.clone(), cx),
             DraftEvent::Editor(root, task) => self.editor_task(root.clone(), task.clone(), cx),
             // Only from a pane, which Limited's workspace has.
-            DraftEvent::Games(_) => {}
+            DraftEvent::Games(_) | DraftEvent::Close(_) | DraftEvent::SamePacks(_) => {}
         }
     }
 }

@@ -13,6 +13,7 @@
 //! can't fork it, and no bot is asked twice. Opening an event again finds
 //! its desk ([`open_desk`]). The last pane to leave lets go of the desk,
 //! which stops its bots.
+use super::event_tab::EventView;
 use super::*;
 
 /// A part of Limited: what a page of the old window shows, or a pane.
@@ -22,7 +23,8 @@ pub(crate) enum Part {
     Lobby,
     /// The set's events, saved in its `drafts/`.
     Events,
-    /// The pack to pick from, the deck area under it.
+    /// The pack to pick from, the deck area under it. An event opened here
+    /// that is further on opens where it is ([`EventView::of`]).
     Table,
     /// The deck builder: also while picking, with the cards picked so far.
     Deck,
@@ -52,13 +54,15 @@ impl Part {
 
 /// What a view in a pane has besides a window's.
 pub(super) struct Pane {
-    /// The part it was opened as.
+    /// The part it was opened as, or an event's view since.
     part: Part,
     /// Names its card images: another pane draws the same cards at another
     /// size.
     id: EntityId,
     /// The pane's size, once laid out.
-    room: Option<Size<Pixels>>,
+    pub(super) room: Option<Size<Pixels>>,
+    /// The Commands sidebar was asked for though the pane is too narrow.
+    pub(super) commands_forced: bool,
     desk: Option<Desk>,
 }
 
@@ -154,7 +158,9 @@ impl DraftView {
         Ok(cx.new(|cx| {
             // Those of an event have no use for the set's others.
             let mut v = if of_event { Self::bare(root, cx) } else { Self::new(root, cx) };
-            v.pane = Some(Pane { part, id: cx.entity_id(), room: None, desk: None });
+            let at = desk.as_ref().and_then(|desk| desk.read(cx).current.as_ref()).map(EventView::of);
+            let part = at.filter(|_| part == Part::Table).map_or(part, EventView::part);
+            v.pane = Some(Pane { part, id: cx.entity_id(), room: None, commands_forced: false, desk: None });
             v.navigate(part.page());
             if let Some(desk) = desk {
                 v.follow_desk(desk, cx);
@@ -170,7 +176,7 @@ impl DraftView {
         let set = self.limited().is_some();
         Some(match (self.page, &self.current) {
             (Page::Start | Page::Decks, _) => return None,
-            (Page::Table, Some(d)) if d.complete() || self.deck_only() => Part::Deck,
+            (Page::Table, Some(d)) if self.deck_only() || (d.complete() && !self.event_tab()) => Part::Deck,
             (Page::Table, Some(_)) => Part::Table,
             (Page::Results, Some(_)) => Part::Results,
             (Page::Replay, Some(_)) => Part::Replay,
@@ -186,11 +192,15 @@ impl DraftView {
     /// ([`Self::pick_order_page`]) fill the room themselves.
     pub(super) fn part(&self, part: Part, window: &mut Window, cx: &mut Context<Self>) -> Div {
         match (part, &self.current) {
+            (Part::Table, Some(d)) if d.complete() => self.pool_page(d, window, cx),
             (Part::Table, Some(d)) => self.table(d, window, cx),
             (Part::Deck, Some(d)) => self.deck(d, window, cx),
             // The other seats' cards are nobody's to see before.
-            (Part::Results | Part::Replay, Some(d)) if !d.revealed => {
-                pages::stack().child(pages::note("Reveal the table in the deck builder to see this.", cx))
+            (Part::Results, Some(d)) if let Some(why) = EventView::Results.off(d) => {
+                pages::stack().child(pages::note(format!("{why}."), cx))
+            }
+            (Part::Replay, Some(d)) if let Some(why) = EventView::Replay.off(d) => {
+                pages::stack().child(pages::note(format!("{why}."), cx))
             }
             (Part::Results, Some(d)) => self.results(d, cx),
             (Part::Replay, Some(d)) => self.replay(d, window, cx),
@@ -217,7 +227,7 @@ impl DraftView {
 
     /// Whether the event's page shows the deck area, not hidden with D.
     pub(super) fn deck_shown(&self) -> bool {
-        self.current.as_ref().is_some_and(|d| d.complete() || self.deck_only() || !self.collapsed)
+        !self.shows_pool() && self.current.as_ref().is_some_and(|d| d.complete() || self.deck_only() || !self.collapsed)
     }
 
     /// The room the view is laid out in: its pane's, or the window's when
@@ -262,7 +272,29 @@ impl DraftView {
         }
     }
 
-    fn desk(&self) -> Option<&Entity<DraftView>> {
+    /// The event's file changed outside the app: shows it as it is now, in
+    /// the view the tab is in, unless that has nothing to show any more.
+    pub(crate) fn read_again(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let (Some(view), Some(d)) = (self.event_view(), &self.current) else { return Ok(()) };
+        open_desk(&self.root, &d.id.clone(), cx)?;
+        self.pull(cx);
+        if let Some(d) = &self.current {
+            let view = if view.off(d).is_none() { view } else { EventView::of(d) };
+            self.go_view(view, cx);
+        }
+        cx.notify();
+        Ok(())
+    }
+
+    /// Shows `part` of the same event.
+    pub(super) fn show_part(&mut self, part: Part) {
+        if let Some(pane) = &mut self.pane {
+            pane.part = part;
+        }
+        self.navigate(part.page());
+    }
+
+    pub(super) fn desk(&self) -> Option<&Entity<DraftView>> {
         Some(&self.pane.as_ref()?.desk.as_ref()?.view)
     }
 
@@ -320,6 +352,10 @@ impl DraftView {
             self.error = error;
         }
         let (Some(old), Some(now)) = (old, &self.current) else { return };
+        // The last card is picked: on to the deck.
+        if !old.complete() && now.complete() && self.event_view() == Some(EventView::Draft) {
+            return self.go_view(EventView::Deck, cx);
+        }
         if old.arranged() != now.arranged() {
             self.selecting.clear();
         }
@@ -345,8 +381,8 @@ impl DraftView {
     /// Shows the event `desk` has, in this pane.
     fn take_up(&mut self, desk: Entity<DraftView>, cx: &mut Context<Self>) {
         (self.collapsed, self.seat, self.compare, self.pos) = (false, 0, 1, 0);
-        let revealed = desk.read(cx).current.as_ref().is_some_and(|d| d.revealed);
-        self.navigate(if revealed { Page::Results } else { Page::Table });
+        let at = desk.read(cx).current.as_ref().map_or(EventView::Draft, EventView::of);
+        self.show_part(at.part());
         self.follow_desk(desk, cx);
     }
 

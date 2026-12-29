@@ -19,6 +19,8 @@
 //! without a library it is a temporary one, and nothing is remembered.
 
 mod actions;
+#[cfg(test)]
+mod event_tests;
 mod finder;
 mod page;
 #[cfg(feature = "screenshot")]

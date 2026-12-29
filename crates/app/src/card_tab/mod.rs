@@ -30,7 +30,7 @@ mod art_versions;
 mod card_parts;
 mod completion;
 mod editor;
-mod fit;
+pub(crate) mod fit;
 mod flag;
 mod goals_preview;
 mod history_view;
@@ -61,7 +61,7 @@ pub mod sheet_zoom;
 pub mod sidebar;
 mod sides;
 mod style_preview;
-mod toolbar;
+pub(crate) mod toolbar;
 pub mod zoom;
 
 pub use art_style_menu::ArtStyleChoices;

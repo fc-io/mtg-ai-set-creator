@@ -228,15 +228,15 @@ fn a_part_is_laid_out_in_its_pane_not_the_window(cx: &mut TestAppContext) {
         widths.into_iter().fold(0., f32::max)
     };
     // The window is 1,500 wide: laid out by it, the pack would leave the
-    // pane, beside a rail with no room.
+    // pane, beside a sidebar with no room.
     let narrow = widest(&mut shown, 480.);
-    assert!(shown.bounds("draft-rail").is_none());
+    assert!(shown.bounds("event-commands").is_none());
     let card = shown.bounds(tile(true, first)).unwrap();
     assert!(card.right() <= px(480.), "{card:?}");
-    // The pane made wide: larger cards, and the rail beside them.
+    // The pane made wide: larger cards, and the Commands sidebar beside them.
     shown.resize(1400.);
     assert!(widest(&mut shown, 1400.) > narrow);
-    let rail = shown.bounds("draft-rail").expect("the preview's rail");
+    let rail = shown.bounds("event-commands").expect("the sidebar");
     assert!(rail.right() <= px(1400.) && rail.left() > px(900.), "{rail:?}");
     shown.resize(480.);
     assert_eq!(widest(&mut shown, 480.), narrow);
@@ -287,7 +287,7 @@ fn nothing_of_the_other_seats_shows_before_the_table_is_revealed(cx: &mut TestAp
     assert!(results.bounds(("seat", 1usize)).is_none() && replay.bounds(("seat", 1usize)).is_none());
     // Revealed in the deck's pane, both show it.
     let mut deck = Shown::new(part(Part::Deck, folder.path(), &d.id, cx), 900., cx);
-    deck.click("reveal");
+    deck.click("Reveal Table");
     results.draw();
     replay.draw();
     assert!(results.bounds(("seat", 1usize)).is_some() && replay.bounds(("seek", 0usize)).is_some());

@@ -49,6 +49,7 @@ impl Workspace {
                     matches!(tab.kind(), crate::card_tab::TabKind::Collection | crate::card_tab::TabKind::Format)
                 }),
                 limited_set: self.active_limited_set(cx).is_some_and(|set| !set.missing),
+                event: self.active_event(cx).map(|event| event.read(cx).event_can()).unwrap_or_default(),
                 collection: self.is_constructed() && self.active_collection(cx).is_some(),
                 imported: self.can_undo_import(),
                 transferred: self.can_undo_transfer(),

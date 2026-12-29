@@ -22,6 +22,7 @@ use gpui_kit::*;
 
 use card::fresh::FreshField;
 
+use crate::draft_view::EventCommand;
 use crate::workspace::*;
 use MenuBar::{
     App as AppMenu, Card as CardMenu, Decks as DecksMenu, Edit, File, GitHub, Help, Limited as LimitedMenu,
@@ -741,7 +742,7 @@ pub static COMMANDS: &[Command] = &[
         .menu(ViewMenu, 90)
         .label("Actual Size ({zoom})")
         .everywhere(),
-    command("View: Toggle Card Sidebar", When::Sidebar, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50).both(),
+    command("View: Toggle Card Sidebar", When::Sidebar, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50).everywhere(),
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)
         .separated()
@@ -1005,6 +1006,62 @@ pub static COMMANDS: &[Command] = &[
         .menu(LimitedMenu, 60)
         .separated()
         .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
+    // The active tab's event (draft_view/commands.rs).
+    command("Event: Pick to Main Deck", When::Always, || Box::new(EventAction(EventCommand::PickMain)))
+        .menu(LimitedMenu, 70)
+        .separated()
+        .enabled_if(|s| s.scope.event.can(EventCommand::PickMain))
+        .only_limited(),
+    command("Event: Pick to Sideboard", When::Always, || Box::new(EventAction(EventCommand::PickSide)))
+        .menu(LimitedMenu, 71)
+        .enabled_if(|s| s.scope.event.can(EventCommand::PickSide))
+        .only_limited(),
+    command("Event: Pause Bots", When::Always, || Box::new(EventAction(EventCommand::PauseBots)))
+        .menu(LimitedMenu, 72)
+        .enabled_if(|s| s.scope.event.can(EventCommand::PauseBots))
+        .only_limited(),
+    command("Event: Resume Bots", When::Always, || Box::new(EventAction(EventCommand::ResumeBots)))
+        .menu(LimitedMenu, 73)
+        .enabled_if(|s| s.scope.event.can(EventCommand::ResumeBots))
+        .only_limited(),
+    command("Event: Suggest Deck", When::Always, || Box::new(EventAction(EventCommand::SuggestDeck)))
+        .menu(LimitedMenu, 80)
+        .separated()
+        .enabled_if(|s| s.scope.event.can(EventCommand::SuggestDeck))
+        .only_limited(),
+    command("Event: Suggest Lands", When::Always, || Box::new(EventAction(EventCommand::SuggestLands)))
+        .menu(LimitedMenu, 81)
+        .enabled_if(|s| s.scope.event.can(EventCommand::SuggestLands))
+        .only_limited(),
+    command("Event: Draw Seven", When::Always, || Box::new(EventAction(EventCommand::DrawSeven)))
+        .menu(LimitedMenu, 82)
+        .enabled_if(|s| s.scope.event.can(EventCommand::DrawSeven))
+        .only_limited(),
+    command("Event: Save Build", When::Always, || Box::new(EventAction(EventCommand::SaveBuild)))
+        .menu(LimitedMenu, 83)
+        .enabled_if(|s| s.scope.event.can(EventCommand::SaveBuild))
+        .only_limited(),
+    command("Event: Play This Deck", When::Always, || Box::new(EventAction(EventCommand::PlayDeck)))
+        .menu(LimitedMenu, 84)
+        .enabled_if(|s| s.scope.event.can(EventCommand::PlayDeck))
+        .only_limited(),
+    command("Event: Reveal Table", When::Always, || Box::new(EventAction(EventCommand::RevealTable)))
+        .menu(LimitedMenu, 85)
+        .enabled_if(|s| s.scope.event.can(EventCommand::RevealTable))
+        .only_limited(),
+    command("Event: Copy Deck List", When::Always, || Box::new(EventAction(EventCommand::CopyDeckList)))
+        .menu(LimitedMenu, 86)
+        .enabled_if(|s| s.scope.event.can(EventCommand::CopyDeckList))
+        .only_limited(),
+    command("Event: Same Packs", When::Always, || Box::new(EventAction(EventCommand::SamePacks)))
+        .menu(LimitedMenu, 90)
+        .separated()
+        .enabled_if(|s| s.scope.event.can(EventCommand::SamePacks))
+        .only_limited(),
+    command("Event: Close Event", When::Always, || Box::new(EventAction(EventCommand::Close)))
+        .menu(LimitedMenu, 91)
+        .enabled_if(|s| s.scope.event.can(EventCommand::Close))
         .only_limited(),
     command("View: Enter Full Screen", When::Always, || Box::new(ToggleDraftFullscreen))
         .menu(ViewMenu, 140)

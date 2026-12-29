@@ -9,7 +9,8 @@ pub enum When {
     /// The active tab is a card file or, in Constructed, a deck or a
     /// `format.toml`: a file with a Preview and its TOML.
     Views,
-    /// The active tab is a card file or a deck: its Preview has a sidebar.
+    /// The active tab is a card file or a deck, whose Preview has a sidebar,
+    /// or one of Limited's events.
     Sidebar,
     /// The set still has the older `cards/` or `art/` folder.
     LegacyFolders,
@@ -38,6 +39,8 @@ pub struct Scope {
     /// In Limited: there is a set to act on (the active tab's, the tree's
     /// selected one or the only one).
     pub limited_set: bool,
+    /// In Limited: what the active tab's event allows.
+    pub event: crate::draft_view::EventCan,
 }
 
 impl When {
@@ -46,7 +49,7 @@ impl When {
             When::Always => true,
             When::Card => scope.card,
             When::Views => scope.card || scope.deck || scope.collection_file,
-            When::Sidebar => scope.card || scope.deck,
+            When::Sidebar => scope.card || scope.deck || scope.event.is_event(),
             When::LegacyFolders => scope.legacy_folders,
             When::MenuOnly => false,
         }

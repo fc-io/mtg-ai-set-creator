@@ -1,15 +1,21 @@
 //! What Limited's menu does: on the set of the active tab, else of the
 //! tree's selected row, else the only one ([`Workspace::active_limited_set`]).
-//! And Add Set…, which picks from the sets Play Mode knows, or a folder.
+//! On the active tab's event, [`EventAction`]. And Add Set…, which picks from the sets Play Mode knows, or a folder.
 
 use super::super::palette::PaletteKind;
 use super::*;
+use crate::draft_view::EventCommand;
 use crate::palette::{Palette, PaletteItem};
 
 actions!(
     workspace,
     [AddLimitedSet, RemoveLimitedSet, OpenDraftLobby, OpenLimitedGames, OpenPickOrder, OpenSetAnalytics]
 );
+
+/// Does this with the active tab's event, as its Commands sidebar would.
+#[derive(Clone, Copy, Debug, PartialEq, Action)]
+#[action(namespace = workspace, no_json)]
+pub struct EventAction(pub EventCommand);
 
 impl Workspace {
     /// The handlers only Limited has.
@@ -20,6 +26,11 @@ impl Workspace {
             }))
             .on_action(cx.listener(|this, _: &OpenLimitedGames, window, cx| {
                 this.on_limited_set(cx, |this, root, cx| this.open_set_lobby(&root, None, window, cx))
+            }))
+            .on_action(cx.listener(|this, action: &EventAction, _, cx| {
+                if let Some(event) = this.active_event(cx) {
+                    event.update(cx, |event, cx| event.run_command(action.0, cx));
+                }
             }))
             .on_action(cx.listener(|this, _: &OpenDraftLobby, window, cx| this.open_page(Spot::Lobby, window, cx)))
             .on_action(cx.listener(|this, _: &OpenPickOrder, window, cx| this.open_page(Spot::PickOrder, window, cx)))

@@ -1,10 +1,13 @@
 //! Screenshot steps on Limited's tabs (`limited:<command>`,
 //! [`crate::screenshot`]): `lobby=<code>`, `pick-order=<code>`,
-//! `analytics=<code>`, `games=<code>`, `event=<code>` (its latest event),
-//! `add=<code>` (a set Play Mode knows), `remove=<code>`, `expand=<code>`
-//! (its folder, Events and Active Games), `fold=<code>`, `split`, `ask-add`
-//! and, on the game or lobby in the active tab, `game=<step>` (a `game:` one:
-//! `game=quick`, `game=mid`).
+//! `analytics=<code>`, `games=<code>`, `event=<code>` (its latest event;
+//! `event=<code>:1` the one before), `view=<name>` (the active event's
+//! `draft`, `deck`, `results` or `replay`), `build=<code>:<n>` (that build
+//! of its latest event), `step=<step>` (a `draft:` step on the active page),
+//! `commands` (`⌘⇧K`), `add=<code>` (a set Play Mode knows),
+//! `remove=<code>`, `expand=<code>` (its folder, Events and Active Games),
+//! `fold=<code>`, `split`, `ask-add` and, on the game or lobby in the active
+//! tab, `game=<step>` (a `game:` one: `game=quick`, `game=mid`).
 use anyhow::{Context as _, Result, bail};
 
 use super::super::pane_group::SplitDirection;
@@ -25,6 +28,31 @@ impl Workspace {
                 self.split(SplitDirection::Right, window, cx);
                 return Ok(());
             }
+            "commands" => {
+                window.dispatch_action(Box::new(ToggleCardSidebar), cx);
+                return Ok(());
+            }
+            "step" => {
+                let page = match self.active_item() {
+                    Some(TabItem::Limited(page)) => page.read(cx).view().cloned(),
+                    _ => None,
+                };
+                page.context("No page is open.")?.update(cx, |view, cx| view.screenshot_draft(code, cx));
+                return Ok(());
+            }
+            "view" => {
+                use crate::draft_view::EventView;
+                let view = match code {
+                    "draft" => EventView::Draft,
+                    "deck" => EventView::Deck,
+                    "results" => EventView::Results,
+                    "replay" => EventView::Replay,
+                    _ => bail!("no such view"),
+                };
+                let event = self.active_event(cx).context("No event is open.")?;
+                event.update(cx, |event, cx| event.go_view(view, cx));
+                return Ok(());
+            }
             "ask-add" => {
                 self.ask_add_set(window, cx);
                 return Ok(());
@@ -41,6 +69,7 @@ impl Workspace {
             }
             _ => {}
         }
+        let (code, build) = code.split_once(':').unwrap_or((code, ""));
         let root = self.limited_sets().iter().find(|set| set.code == code).context("No such set.")?.root.clone();
         let spot = match name {
             "lobby" => Spot::Lobby,
@@ -48,7 +77,14 @@ impl Workspace {
             "analytics" => Spot::Analytics,
             "games" => return self.open_set_lobby(&root, None, window, cx),
             "remove" => return self.remove_limited_set(&root, window, cx),
-            "event" => Spot::Event(card::draft::store::ids(&root)?.pop().context("It has no events.")?),
+            "event" => {
+                let back = build.parse().unwrap_or(0);
+                Spot::Event(card::draft::store::ids(&root)?.into_iter().rev().nth(back).context("No such event.")?)
+            }
+            "build" => Spot::Build(
+                card::draft::store::ids(&root)?.pop().context("It has no events.")?,
+                build.parse().context("build=<code>:<n>")?,
+            ),
             "expand" => {
                 let games = root.join(card::play::ACTIVE_GAMES);
                 self.expanded.extend([root.clone(), Spot::Events.path(&root), games]);

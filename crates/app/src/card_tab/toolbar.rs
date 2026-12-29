@@ -16,6 +16,83 @@ use super::fit::ToolbarFit;
 use super::{CardTab, CardView, SaveState};
 use crate::{dropdown, keys, theme};
 
+/// The bar over a tab's page: a file's here, an event's in Limited
+/// (`draft_view/event_tab.rs`).
+pub(crate) fn bar(cx: &App) -> Div {
+    let colors = theme::colors(cx);
+    div()
+        .flex()
+        .flex_row()
+        .flex_none()
+        .items_center()
+        .gap_2()
+        .h(pt(32.))
+        .px_2()
+        .border_b_1()
+        .border_color(colors.border_variant)
+        .bg(colors.editor_background)
+        .overflow_hidden()
+}
+
+/// The box its views' [`segment`]s are in.
+pub(crate) fn segments(cx: &App) -> Div {
+    let colors = theme::colors(cx);
+    div()
+        .flex()
+        .flex_none()
+        .flex_row()
+        .gap(pt(2.))
+        .p(pt(2.))
+        .rounded(pt(6.))
+        .bg(colors.element_background)
+        .border_1()
+        .border_color(colors.border_variant)
+}
+
+/// One view's segment, without its label; one not `enabled` is grayed out.
+pub(crate) fn segment(id: &'static str, selected: bool, enabled: bool, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id(id)
+        .flex_none()
+        .whitespace_nowrap()
+        .px_2()
+        .py(px(1.))
+        .rounded(pt(4.))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(if selected {
+            colors.text
+        } else if enabled {
+            colors.text_muted
+        } else {
+            colors.text_placeholder
+        })
+        .when(selected, |el| el.bg(colors.ghost_element_selected))
+        .when(enabled && !selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
+}
+
+/// The button that shows or hides the sidebar, "◨ Commands": its icon alone
+/// where the bar is narrow.
+pub(crate) fn sidebar_toggle(label: &'static str, open: bool, fit: ToolbarFit, cx: &App) -> Stateful<Div> {
+    let colors = theme::colors(cx);
+    div()
+        .id("toggle-sidebar")
+        .flex_none()
+        .whitespace_nowrap()
+        .px_1p5()
+        .py(px(1.))
+        .rounded(pt(4.))
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(if open { colors.text } else { colors.text_muted })
+        .when(open, |el| el.bg(colors.ghost_element_selected))
+        .hover(|el| el.bg(colors.ghost_element_hover))
+        .cursor_pointer()
+        .tooltip(|window, cx| {
+            Tooltip::new(format!("Toggle the sidebar ({})", keys::label("secondary-shift-k"))).build(window, cx)
+        })
+        .child(if fit == ToolbarFit::Full { format!("◨ {label}") } else { "◨".to_owned() })
+}
+
 impl CardTab {
     /// The views as a menu, "Preview ▾", for a tab too narrow for the
     /// segmented control.
@@ -80,23 +157,7 @@ impl CardTab {
                 _ => label.into(),
             };
             let tip = history.then(|| history_tip.clone());
-            div()
-                .id(id)
-                .flex_none()
-                .whitespace_nowrap()
-                .px_2()
-                .py(px(1.))
-                .rounded(pt(4.))
-                .text_size(theme::TEXT_UI_SM_SIZE)
-                .text_color(if selected {
-                    colors.text
-                } else if enabled {
-                    colors.text_muted
-                } else {
-                    colors.text_placeholder
-                })
-                .when(selected, |el| el.bg(colors.ghost_element_selected))
-                .when(enabled && !selected, |el| el.hover(|el| el.bg(colors.ghost_element_hover)).cursor_pointer())
+            self::segment(id, selected, enabled, cx)
                 .when(enabled, |el| {
                     el.on_click(cx.listener(move |this, _, window, cx| this.set_view(view, window, cx)))
                 })
@@ -113,46 +174,24 @@ impl CardTab {
             (None, SaveState::Failed(err)) => div().text_color(colors.error).child(format!("Couldn't save: {err}")),
             (None, SaveState::Pending | SaveState::Saved) => div(),
         };
-        div()
-            .flex()
-            .flex_row()
-            .items_center()
-            .gap_2()
-            .h(pt(32.))
-            .px_2()
-            .border_b_1()
-            .border_color(colors.border_variant)
-            .bg(colors.editor_background)
-            .overflow_hidden()
+        bar(cx)
             .children(view_menu)
             .when(fit < ToolbarFit::Tiny, |el| {
-                el.child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .flex_row()
-                        .gap(pt(2.))
-                        .p(pt(2.))
-                        .rounded(pt(6.))
-                        .bg(colors.element_background)
-                        .border_1()
-                        .border_color(colors.border_variant)
-                        .children(views.iter().enumerate().filter(|(_, (_, _, enabled))| *enabled).map(
-                            |(ix, &(label, view, enabled))| {
-                                segment(
-                                    if view == CardView::Original {
-                                        "view-original"
-                                    } else {
-                                        ["view-preview", "view-sheet", "view-toml", "view-history", "view-review"]
-                                            [ix - usize::from(self.has_original())]
-                                    },
-                                    label,
-                                    view,
-                                    enabled,
-                                )
+                el.child(segments(cx).children(views.iter().enumerate().filter(|(_, (_, _, enabled))| *enabled).map(
+                    |(ix, &(label, view, enabled))| {
+                        segment(
+                            if view == CardView::Original {
+                                "view-original"
+                            } else {
+                                ["view-preview", "view-sheet", "view-toml", "view-history", "view-review"]
+                                    [ix - usize::from(self.has_original())]
                             },
-                        )),
-                )
+                            label,
+                            view,
+                            enabled,
+                        )
+                    },
+                )))
             })
             .child(div().flex_1())
             .when(self.view == CardView::Preview && self.is_card() && self.sides() > 1, |el| {
@@ -219,34 +258,12 @@ impl CardTab {
             })
             .when(self.has_sidebar(cx), |el| {
                 let open = self.shows_sidebar(cx);
-                el.child(
-                    div()
-                        .id("toggle-sidebar")
-                        .flex_none()
-                        .whitespace_nowrap()
-                        .px_1p5()
-                        .py(px(1.))
-                        .rounded(pt(4.))
-                        .text_size(theme::TEXT_UI_SM_SIZE)
-                        .text_color(if open { colors.text } else { colors.text_muted })
-                        .when(open, |el| el.bg(colors.ghost_element_selected))
-                        .hover(|el| el.bg(colors.ghost_element_hover))
-                        .cursor_pointer()
-                        .tooltip(|window, cx| {
-                            Tooltip::new(format!("Toggle the sidebar ({})", keys::label("secondary-shift-k")))
-                                .build(window, cx)
-                        })
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.toggle_sidebar(cx);
-                            // Other card tabs show it or not too.
-                            window.refresh();
-                        }))
-                        .child(match (fit, self.is_card() || self.deck().is_some()) {
-                            (ToolbarFit::Full, true) => "◨ Commands",
-                            (ToolbarFit::Full, false) => "◨ References",
-                            _ => "◨",
-                        }),
-                )
+                let label = if self.is_card() || self.deck().is_some() { "Commands" } else { "References" };
+                el.child(sidebar_toggle(label, open, fit, cx).on_click(cx.listener(|this, _, window, cx| {
+                    this.toggle_sidebar(cx);
+                    // Other card tabs show it or not too.
+                    window.refresh();
+                })))
             })
             .child(
                 div()

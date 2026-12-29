@@ -426,8 +426,9 @@ impl Row {
     }
 }
 
-/// The sidebar's column: a card's, and a deck's in Constructed.
-pub(super) fn frame(id: &'static str, cx: &App) -> Stateful<Div> {
+/// The sidebar's column: a card's, a deck's in Constructed and an event's in
+/// Limited.
+pub(crate) fn frame(id: &'static str, cx: &App) -> Stateful<Div> {
     let colors = theme::colors(cx);
     div()
         .id(id)

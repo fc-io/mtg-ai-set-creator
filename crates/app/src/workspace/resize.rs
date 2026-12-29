@@ -113,6 +113,33 @@ pub fn set_shown_sidebar_width(width: f32, cx: &mut App) {
     set_sidebar_width(width / crate::zoom::get(cx), cx);
 }
 
+/// The handle on the left edge of a tab's sidebar; the body both are in
+/// follows it with [`sidebar_dragged`].
+pub fn sidebar_handle(cx: &App) -> impl IntoElement {
+    handle(
+        "card-sidebar-handle",
+        Axis::Horizontal,
+        Drag::CardSidebar,
+        |window, cx| {
+            set_sidebar_width(CARD_SIDEBAR_DEFAULT, cx);
+            window.dispatch_action(Box::new(super::SaveWidths), cx);
+            window.refresh();
+        },
+        cx,
+    )
+}
+
+/// Follows the sidebar's border as it is dragged.
+pub fn sidebar_dragged(event: &DragMoveEvent<Drag>, window: &mut Window, cx: &mut App) {
+    if *event.drag(cx) != Drag::CardSidebar {
+        return;
+    }
+    let wanted = f32::from(event.bounds.right() - event.event.position.x);
+    let room = f32::from(event.bounds.size.width);
+    set_shown_sidebar_width(clamp_width(wanted, room, 0.), cx);
+    window.refresh();
+}
+
 /// A border's drag handle: put it in a `relative` parent at the edge it
 /// sits on (`axis` is the direction it moves: Horizontal for a vertical
 /// border). It grabs a few points either side of the border, drawn over

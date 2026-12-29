@@ -20,8 +20,10 @@ mod batch;
 mod blocked;
 mod bot_options;
 pub(crate) mod bots;
+mod commands;
 mod constructed_mode;
 mod event;
+mod event_tab;
 mod frozen;
 mod home;
 mod insights;
@@ -38,7 +40,10 @@ mod start;
 mod table;
 
 pub(crate) use blocked::{EditorTask, cant_start, save_problem, unavailable};
+pub(crate) use commands::{EventCan, EventCommand, exclude_label, same_label};
 pub(crate) use event::{EventSummary, change_event, close_event};
+#[cfg(any(test, feature = "screenshot"))]
+pub(crate) use event_tab::EventView;
 pub(crate) use pane::Part;
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
@@ -62,6 +67,10 @@ pub enum DraftEvent {
     /// this event in seat 1. Its games are tabs of the workspace's own, so
     /// that a game has one table however many panes the set is in.
     Games(Option<String>),
+    /// From an event's tab: close this unfinished event, and its tabs.
+    Close(String),
+    /// From an event's tab: the set's Draft Lobby, with this event's deal.
+    SamePacks(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,6 +165,9 @@ pub struct DraftView {
     compare: usize,
     pos: usize,
     version: Option<usize>,
+    /// Your saved build an event's tab was asked to open, while the deck
+    /// has changes no build has ([`event_tab`]).
+    wants_build: Option<usize>,
     hand: Vec<play::Draw>,
     /// The deck area's card under the pointer.
     pointed: crate::deck_sections::Pointed<bool, card::draft::layout::Slot>,
@@ -288,6 +300,7 @@ impl DraftView {
             compare: 1,
             pos: 0,
             version: None,
+            wants_build: None,
             hand: vec![],
             pointed: Default::default(),
             eyes: Default::default(),
@@ -423,6 +436,7 @@ impl DraftView {
         self.error = None;
         self.hand.clear();
         self.version = None;
+        self.wants_build = None;
         if matches!(
             page,
             Page::Start | Page::History | Page::Lobby | Page::Rank | Page::Analytics | Page::Game | Page::Decks

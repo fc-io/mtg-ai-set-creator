@@ -84,29 +84,10 @@ impl Render for CardTab {
                     .relative()
                     .child(self.measure(cx))
                     .id("card-tab-body")
-                    .on_drag_move(cx.listener(|_, event: &DragMoveEvent<resize::Drag>, window, cx| {
-                        if *event.drag(cx) != resize::Drag::CardSidebar {
-                            return;
-                        }
-                        let wanted = f32::from(event.bounds.right() - event.event.position.x);
-                        let room = f32::from(event.bounds.size.width);
-                        resize::set_shown_sidebar_width(resize::clamp_width(wanted, room, 0.), cx);
-                        window.refresh();
-                    }))
+                    .on_drag_move(resize::sidebar_dragged)
                     .child(div().flex_1().min_w_0().h_full().child(content))
                     .when(sidebar, |el| {
-                        el.child(resize::handle(
-                            "card-sidebar-handle",
-                            Axis::Horizontal,
-                            resize::Drag::CardSidebar,
-                            |window, cx| {
-                                resize::set_sidebar_width(resize::CARD_SIDEBAR_DEFAULT, cx);
-                                window.dispatch_action(Box::new(crate::workspace::SaveWidths), cx);
-                                window.refresh();
-                            },
-                            cx,
-                        ))
-                        .child(if let Some(deck) = self.deck().cloned() {
+                        el.child(resize::sidebar_handle(cx)).child(if let Some(deck) = self.deck().cloned() {
                             self.render_deck_sidebar(&deck, window, cx)
                         } else if self.is_card() {
                             self.render_sidebar(cx).into_any_element()

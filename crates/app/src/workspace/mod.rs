@@ -196,7 +196,9 @@ pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewCardType, NewKeyword, OpenKeywords};
 pub use kind::WorkspaceKind;
 pub use licenses::OpenLicenses;
-pub use limited::{AddLimitedSet, OpenDraftLobby, OpenLimitedGames, OpenPickOrder, OpenSetAnalytics, RemoveLimitedSet};
+pub use limited::{
+    AddLimitedSet, EventAction, OpenDraftLobby, OpenLimitedGames, OpenPickOrder, OpenSetAnalytics, RemoveLimitedSet,
+};
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
     AgentSuggestRelatedLore, DraftLore, NewCreatureType, NewLorePage, ToggleLoreAlwaysForAgent,
@@ -851,10 +853,10 @@ impl Workspace {
         if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
             return self.open_drafts(window, cx);
         }
-        let path = self.limited_target(path);
+        let (path, build) = self.limited_target(path);
         self.project.update(cx, |project, _| project.touch_file(&path));
         if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
-            return;
+            return self.show_build(build, cx);
         }
         let Some(item) = self.new_file_item(path.clone(), window, cx) else {
             self.notice = Some(format!("Can't open {} here", path.display()).into());
@@ -862,6 +864,7 @@ impl Workspace {
             return;
         };
         self.add_tab(item, window, cx);
+        self.show_build(build, cx);
     }
 
     /// Opens a tab on the file at `path` as [`Self::open_path`] would, not

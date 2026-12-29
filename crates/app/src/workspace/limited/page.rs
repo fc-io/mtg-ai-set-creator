@@ -4,8 +4,11 @@
 //! event's tab. One whose set or event isn't there says so, and shows it
 //! once it is back.
 //!
-//! An event opens at its draft table or, once picked, its deck; the four
-//! views in one tab come with step 7 ([`Workspace::part_of`]).
+//! An event is one tab with four views, Draft, Deck, Results and Replay
+//! (`draft_view/event_tab.rs`), and opens where you are in it. Its bots work
+//! while a tab has it open, also behind another; closing the last one stops
+//! them ([`crate::draft_view`]'s desks), and opening it again goes on from
+//! the file. LLM bots wait for Resume Bots then, as they cost.
 
 use std::collections::HashSet;
 
@@ -225,14 +228,13 @@ impl Workspace {
         Some(TabItem::Limited(page))
     }
 
-    /// The part of [`DraftView`] a tab opens. Step 7's hook: an event's four
-    /// views in one tab.
+    /// The part of [`DraftView`] a tab opens.
     fn part_of(spot: &Spot) -> Option<Part> {
         Some(match spot {
             Spot::Lobby => Part::Lobby,
             Spot::PickOrder => Part::PickOrder,
             Spot::Analytics => Part::Analytics,
-            // The deck builder once every card is picked.
+            // Or further on, where the event is.
             Spot::Event(_) => Part::Table,
             Spot::Set | Spot::Events | Spot::Closed | Spot::Build(..) => return None,
         })
@@ -274,6 +276,15 @@ impl Workspace {
                 });
             }
             id = Some(event.id);
+        }
+        // An event open already is read again where it is: its tab keeps its
+        // view, its place in it and the keys.
+        let open = page.read(cx).view().filter(|view| view.read(cx).event_view().is_some()).cloned();
+        if let Some(view) = open {
+            if let Err(err) = view.update(cx, |view, cx| view.read_again(cx)) {
+                page.update(cx, |page, _| page.say(format!("{err:#}"), false));
+            }
+            return page.update(cx, |_, cx| cx.notify());
         }
         let view = match DraftView::open_part(part, &root, id.as_deref(), cx) {
             Ok(view) => view,
@@ -350,6 +361,14 @@ impl Workspace {
                 let result = self.open_set_lobby(root, event.as_deref(), window, cx);
                 self.say_error(result, cx);
             }
+            DraftEvent::Close(id) => {
+                let result = self.close_limited_event(root, id, window, cx);
+                self.say_error(result, cx);
+            }
+            DraftEvent::SamePacks(id) => {
+                let result = self.same_packs(root, id, window, cx);
+                self.say_error(result, cx);
+            }
             // Play Mode's old window's own.
             DraftEvent::Library | DraftEvent::Limited(_) => {}
         }
@@ -369,6 +388,44 @@ impl Workspace {
         self.close_path(&Spot::Event(id.to_owned()).path(root), window, cx);
         self.event_written(root, &format!("drafts/{id}.json"), cx);
         Ok(())
+    }
+
+    /// The set's Draft Lobby, with the deal of the event `id`.
+    pub(super) fn same_packs(
+        &mut self,
+        root: &Path,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        let path = Spot::Lobby.path(root);
+        self.open_path(path.clone(), window, cx);
+        let lobby = self.limited_pages().into_iter().find(|page| page.read(cx).path() == path);
+        let view = lobby.and_then(|page| page.read(cx).view().cloned()).context("The Draft Lobby can't open.")?;
+        view.update(cx, |view, cx| view.same_packs(id, cx))
+    }
+
+    /// The tab the row or file `path` opens, and, for a saved build, which of
+    /// its event's to show there ([`Self::show_build`]).
+    pub(in crate::workspace) fn limited_target(&self, path: PathBuf) -> (PathBuf, Option<usize>) {
+        match self.limited_spot(&path) {
+            Some((set, Spot::Build(id, n))) => (Spot::Event(id).path(&set.root), Some(n)),
+            _ => (path, None),
+        }
+    }
+
+    /// Shows saved build `n` in the active tab, which was opened for it: its
+    /// event's Deck view.
+    pub(in crate::workspace) fn show_build(&mut self, n: Option<usize>, cx: &mut Context<Self>) {
+        if let (Some(n), Some(event)) = (n, self.active_event(cx)) {
+            event.update(cx, |event, cx| event.open_build(n, cx));
+        }
+    }
+
+    /// The event of the active tab.
+    pub(in crate::workspace) fn active_event(&self, cx: &App) -> Option<Entity<DraftView>> {
+        let Some(TabItem::Limited(page)) = self.active_item() else { return None };
+        page.read(cx).view().filter(|view| view.read(cx).event_view().is_some()).cloned()
     }
 
     pub(super) fn reopen_event(&mut self, root: &Path, id: &str, cx: &mut Context<Self>) -> anyhow::Result<()> {

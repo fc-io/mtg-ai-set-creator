@@ -19,6 +19,9 @@ pub(crate) struct EventSummary {
     pub facts: String,
     pub unfinished: bool,
     pub closed: bool,
+    /// Every card is picked.
+    pub complete: bool,
+    pub format: Format,
     pub excluded: bool,
     /// Something was picked or dealt to rank by.
     pub ranks: bool,
@@ -88,6 +91,8 @@ impl EventSummary {
             facts: facts.join("\n"),
             unfinished: d.unfinished(),
             closed: d.closed,
+            complete: d.complete(),
+            format: d.deal.format,
             excluded: d.excluded,
             ranks: d.complete() || !d.picks.is_empty(),
             builds,
@@ -124,6 +129,17 @@ impl DraftView {
     }
 }
 
+impl DraftView {
+    /// The lobby of a pane, with the deal of the saved event `id`: Same
+    /// Packs.
+    pub(crate) fn same_packs(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
+        let d = store::read(&self.root, id).map_err(|_| anyhow::anyhow!("That event is gone."))?;
+        self.deal_again(&d.deal);
+        cx.notify();
+        Ok(())
+    }
+}
+
 /// What the workspace's tests press and see in a pane.
 #[cfg(test)]
 impl DraftView {
@@ -138,6 +154,23 @@ impl DraftView {
     pub(crate) fn go_on_with_event(&mut self, id: &str, cx: &mut Context<Self>) {
         self.open_saved(id, cx).unwrap();
         cx.notify();
+    }
+
+    /// What answers the LLM bots of the event in this pane.
+    pub(crate) fn script_bots(&mut self, script: bots::Script, cx: &mut Context<Self>) {
+        self.on_desk(cx, |v, _| v.script = Some(script));
+    }
+
+    pub(crate) fn bots_paused(&self) -> bool {
+        self.paused
+    }
+
+    pub(crate) fn page_error(&self) -> Option<&str> {
+        self.error.as_deref()
+    }
+
+    pub(crate) fn lobby_deal(&self) -> Option<&Deal> {
+        self.preview.as_ref()
     }
 
     pub(crate) fn events_listed(&self) -> usize {

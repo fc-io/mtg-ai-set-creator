@@ -68,10 +68,10 @@ pub(super) fn tie_breaks(r: &ranking::Row, filter: Filter) -> Vec<String> {
     said
 }
 impl DraftView {
-    fn seats(&self, cx: &Context<Self>, compare: bool) -> Div {
+    fn seats(&self, d: &Draft, cx: &Context<Self>, compare: bool) -> Div {
         let prefix = if compare { "compare" } else { "seat" };
         let chosen = if compare { self.compare } else { self.seat };
-        row().child(note(if compare { "Compare" } else { "Player" }, cx)).children((0..SEATS).map(|s| {
+        row().child(note(if compare { "Compare" } else { "Player" }, cx)).children((0..d.seats()).map(|s| {
             button(cx, (prefix, s), seat_name(s), chosen == s, move |v, _| {
                 if compare {
                     v.compare = s;
@@ -120,30 +120,26 @@ impl DraftView {
                 v.notice = "Deck and sideboard copied.".into();
                 Ok(())
             }));
-        if primary && seat == 0 {
-            let mut work = b.clone();
-            work.assessment.clear();
-            work.strategy_review.clear();
-            actions = actions.child(button(cx, "restore", "Edit this build", false, move |v, cx| {
-                v.change(cx, |d| {
-                    d.working = work.clone();
+        // In an event's tab the Commands sidebar has them, while it shows.
+        let here = primary && !self.commands_shown(cx);
+        if here && seat == 0 {
+            let work = b.clone();
+            actions = actions.child(
+                button(cx, "restore", "Edit this build", false, move |v, cx| {
+                    v.edit_build(work.clone(), cx)?;
+                    v.go_deck(cx);
                     Ok(())
-                })?;
-                v.navigate(Page::Table);
-                Ok(())
-            }));
-        } else if primary && !self.busy && !self.paused && seat != 0 {
-            actions = actions.child(button(
-                cx,
-                "rebuild",
-                if d.local { "Rebuild" } else { "Rebuild · 1 AI call" },
-                false,
-                move |v, cx| {
-                    v.version = None;
-                    v.on_desk(cx, |v, cx| v.run(vec![seat], cx));
+                })
+                .test_support(),
+            );
+        } else if here && !self.busy && !self.paused && seat != 0 {
+            actions = actions.child(
+                button(cx, "rebuild", if d.local { "Rebuild" } else { "Rebuild · 1 AI call" }, false, |v, cx| {
+                    v.rebuild(cx);
                     Ok(())
-                },
-            ));
+                })
+                .test_support(),
+            );
         }
         pane = pane
             .child(note(owner(&b.source), cx))
@@ -159,27 +155,42 @@ impl DraftView {
         }
         pane.child(note(text, cx))
     }
+    /// The saved build the results show of the player chosen.
+    pub(super) fn shown_build<'a>(&self, d: &'a Draft) -> Option<&'a Build> {
+        let mut builds = d.builds.iter().filter(|b| b.seat == self.seat);
+        match self.version {
+            Some(ix) => builds.nth(ix),
+            None => builds.next_back(),
+        }
+    }
+    /// The bot chosen builds its deck again.
+    pub(super) fn rebuild(&mut self, cx: &mut Context<Self>) {
+        self.version = None;
+        let seat = self.seat;
+        self.on_desk(cx, |v, cx| v.run(vec![seat], cx));
+    }
     pub(super) fn results(&self, d: &Draft, cx: &Context<Self>) -> Div {
         let done = (0..d.seats()).filter(|&s| d.latest(s).is_some()).count();
         stack()
             .gap_3()
             .child(
                 row()
-                    .child(heading(format!("{} · {done} of 8 decks", d.deal.name)))
+                    .child(heading(format!("{} · {done} of {} decks", d.deal.name, d.seats())))
                     .child(self.controls(d, cx))
                     .children(
                         d.latest(0)
                             .map(|_| button(cx, "play-deck", "Play this deck →", true, |v, cx| v.play_deck(cx))),
                     ),
             )
-            .child(self.seats(cx, false))
-            .child(self.seats(cx, true))
-            .child(row().items_start().child(self.deck_panel(d, self.seat, true, cx)).child(self.deck_panel(
-                d,
-                self.compare,
-                false,
-                cx,
-            )))
+            .children(d.has_opponents().then(|| self.seats(d, cx, false)))
+            .children(d.has_opponents().then(|| self.seats(d, cx, true)))
+            .child(
+                row()
+                    .items_start()
+                    .child(self.deck_panel(d, self.seat, true, cx))
+                    // Nobody to compare with in an event you play alone.
+                    .children(d.has_opponents().then(|| self.deck_panel(d, self.compare, false, cx))),
+            )
     }
     pub(super) fn follow(&mut self, id: Id) {
         if let Some(d) = &self.current
@@ -202,7 +213,7 @@ impl DraftView {
         }
     }
     pub(super) fn replay(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let mut page = stack().gap_3().child(self.seats(cx, false));
+        let mut page = stack().gap_3().children(d.has_opponents().then(|| self.seats(d, cx, false)));
         let picks = d.picks.iter().filter(|p| p.seat == self.seat).collect::<Vec<_>>();
         let Some(p) = picks.get(self.pos) else { return page };
         let mut nav = row();

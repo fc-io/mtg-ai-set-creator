@@ -258,7 +258,15 @@ holds what it adds. Where the two differ:
   its code and folder, so nothing is written in the set and collaborators
   don't see it. A row or tab is known by its path in its set (`Spot`): an
   event's is its file, the rest are only names. A tab is a `LimitedPage`
-  around a `DraftView::open_part`; a lobby's becomes the event it starts. A
+  around a `DraftView::open_part`; a lobby's becomes the event it starts. An
+  event's is one tab with four views (`draft_view/event_tab.rs`: Draft, Deck,
+  Results, Replay), its bar and sidebar those of a card's tab
+  (`card_tab/toolbar.rs`, `sidebar.rs`). What can be done with it is one
+  list, `EventCommand` (`draft_view/commands.rs`): the Commands sidebar, the
+  Limited menu and the palette all ask `can` and go through `run_command`.
+  Closing an event's last tab lets go of its desk, which stops its bots;
+  opened again, LLM bots wait for Resume Bots, so that no tab that comes back
+  costs anything. A
   set's events are read in the background once its folder is open
   (`draft_view/event.rs`, one file at a time, so a broken one is named and
   hides nothing). The session is in the library's `.mtg/limited/`, or a

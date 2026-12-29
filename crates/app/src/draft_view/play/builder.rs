@@ -247,17 +247,39 @@ impl DraftView {
             });
         }
         panel(cx)
-            .child(row().child(heading(format!("Opening hand · {}", self.hand.len()))).child(button(
-                cx,
-                "clear-hand",
-                "Close",
-                false,
-                |v, _| {
-                    v.hand.clear();
-                    Ok(())
-                },
-            )))
+            .child(
+                row().child(heading(format!("Opening hand · {}", self.hand.len()))).child(
+                    button(cx, "clear-hand", "Close", false, |v, _| {
+                        v.hand.clear();
+                        Ok(())
+                    })
+                    .test_support(),
+                ),
+            )
             .child(cards)
+    }
+    pub(in crate::draft_view) fn draw_seven(&mut self) {
+        if let Some(d) = &self.current {
+            self.hand = opening(d);
+        }
+    }
+    /// A deck from your pool, by fixed rules.
+    pub(in crate::draft_view) fn suggest_deck(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        let Some(d) = &self.current else { return Ok(()) };
+        let suggested = deck::local_build(d, 0);
+        self.edit_deck(cx, |b| {
+            b.main = suggested.main;
+            b.basics = suggested.basics;
+        })
+    }
+    /// Shows every seat's picks and decks, for good.
+    pub(in crate::draft_view) fn reveal(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.change(cx, |d| {
+            d.revealed = true;
+            Ok(())
+        })?;
+        self.navigate(Page::Results);
+        Ok(())
     }
     /// The deck once the picks are done: its count, what to do with it.
     fn summary(&self, d: &Draft, cx: &mut Context<Self>) -> Div {
@@ -265,24 +287,21 @@ impl DraftView {
         let added = b.basics.iter().sum::<usize>();
         let n = b.main.len() + added;
         let bodies = b.main.iter().filter(|&&id| card::stats::is_creature(d.deal.card(id))).count();
-        let mut controls = row().child(
-            button(cx, "hand", "Draw seven", false, |v, _| {
-                if let Some(d) = &v.current {
-                    v.hand = opening(d);
-                }
-                Ok(())
-            })
-            .test_support(),
-        );
-        if b.main.is_empty() && b.basics == [0; 5] {
-            controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| {
-                let d = v.current.as_ref().unwrap();
-                let suggested = deck::local_build(d, 0);
-                v.edit_deck(cx, |b| {
-                    b.main = suggested.main;
-                    b.basics = suggested.basics;
+        // An event's tab has the others in its Commands sidebar, while it
+        // shows.
+        let aside = self.commands_shown(cx);
+        let mut controls = row();
+        if !aside {
+            controls = controls.child(
+                button(cx, "hand", "Draw seven", false, |v, _| {
+                    v.draw_seven();
+                    Ok(())
                 })
-            }));
+                .test_support(),
+            );
+        }
+        if !aside && b.main.is_empty() && b.basics == [0; 5] {
+            controls = controls.child(button(cx, "suggest-build", "Suggest deck", false, |v, cx| v.suggest_deck(cx)));
         }
         if d.latest(0).is_some() {
             controls = controls.child(button(cx, "play-deck", "Play this deck →", false, |v, cx| v.play_deck(cx)));
@@ -290,20 +309,11 @@ impl DraftView {
             controls =
                 controls.child(unavailable("play-deck-blocked", "Play this deck →", unsaved(n), cx).test_support());
         }
-        controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)));
+        controls = controls.child(button(cx, "save-build", "Save build", true, |v, cx| v.finish(cx)).test_support());
         // A Sealed or Arena event has no table to reveal: no opponents.
-        if d.has_opponents() {
-            controls = controls.child(
-                button(cx, "reveal", "Reveal table →", false, |v, cx| {
-                    v.change(cx, |d| {
-                        d.revealed = true;
-                        Ok(())
-                    })?;
-                    v.navigate(Page::Results);
-                    Ok(())
-                })
-                .test_support(),
-            );
+        if d.has_opponents() && !aside {
+            controls =
+                controls.child(button(cx, "reveal", "Reveal table →", false, |v, cx| v.reveal(cx)).test_support());
         }
         let count = row()
             .debug_selector(|| "deck-count".into())

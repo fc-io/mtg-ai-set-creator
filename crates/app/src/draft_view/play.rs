@@ -10,6 +10,7 @@ mod builder;
 pub(super) use builder::unsaved;
 mod edited;
 mod menu;
+pub(super) use menu::{CardAction, Target};
 #[cfg(feature = "screenshot")]
 mod script;
 pub(crate) use edited::{Edited, Edits, edits};
@@ -98,9 +99,15 @@ impl DraftView {
         let names = crate::card_names::locale(self.card_set(d));
         deck::BASICS.map(|name| names.dict.type_line(name))
     }
-    pub(super) fn rail(&self, window: &Window) -> Option<f32> {
+    /// How wide what is right of the page is: an event tab's Commands
+    /// sidebar, else the preview's rail.
+    pub(super) fn rail(&self, window: &Window, cx: &App) -> Option<f32> {
         if self.eyes.expanded().is_some() {
             return None;
+        }
+        if self.event_tab() {
+            let width = crate::workspace::resize::sidebar_width(cx);
+            return self.commands_shown(cx).then(|| f32::from(width));
         }
         let width = f32::from(self.room(window).width);
         (matches!(self.page, Page::Table | Page::Replay) && width >= 930.).then(|| (width * 0.26).clamp(282., 400.))
@@ -124,19 +131,21 @@ impl DraftView {
     }
     /// What the preview shows: the card last hovered, else the selected
     /// one.
-    fn previewed(&self, d: &Draft) -> Option<Id> {
+    pub(super) fn previewed(&self, d: &Draft) -> Option<Id> {
         self.hover.or(self.focus).filter(|&id| id < d.deal.copies.len())
     }
     /// Card `id` large, both sides of a double-faced card side by side,
     /// `width` wide in all, with its name, what changed since the deal, its
     /// type lines and rules text.
-    fn card_preview(&self, d: &Draft, id: Id, width: f32, window: &mut Window, cx: &mut App) -> Div {
+    pub(super) fn card_preview(&self, d: &Draft, id: Id, width: f32, window: &mut Window, cx: &mut App) -> Div {
         let c = self.shown(d, id);
         let sides = c.sides().clamp(1, 2);
         // Two sides side by side, or one above the other when that draws
         // them larger and both still fit the room's height with the text.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        let room = f32::from(self.room(window).height) - 330.;
+        // In an event's tab the commands are under it, in view.
+        let under = if self.event_tab() { 330. + 260. * crate::zoom::get(cx) } else { 330. };
+        let room = f32::from(self.room(window).height) - under;
         let above = (room / 2. / 1.4).floor().min(width);
         let stacked = sides == 2 && above > beside + 12.;
         let each = if stacked { above } else { beside };
@@ -174,14 +183,14 @@ impl DraftView {
         let Some(id) = self.previewed(d) else {
             return panel(cx).child(note("Hover over a card to see it here.", cx));
         };
-        let width = self.rail(window).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.));
+        let width = self.rail(window, cx).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.));
         panel(cx).child(self.card_preview(d, id, width, window, cx))
     }
     /// Without a rail, the card under the pointer shows beside it, only
     /// while the pointer is on a card.
     pub(super) fn popup(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
         let d = self.current.as_ref()?;
-        let here = matches!(self.page, Page::Table | Page::Replay) && self.rail(window).is_none();
+        let here = matches!(self.page, Page::Table | Page::Replay) && self.rail(window, cx).is_none();
         let under = self.pointed.now().filter(|_| here)?;
         let card = self.slot_card(d, under.slot);
         let card = (&*card, self.card_set(d), self.card_root(d));
@@ -196,12 +205,14 @@ impl DraftView {
         cx: &mut Context<Self>,
     ) -> Div {
         let c = theme::colors(cx);
-        let arena = d.deal.format == Format::Arena;
+        // Your pool is no offer, in whatever format.
+        let pool = self.shows_pool();
+        let arena = d.deal.format == Format::Arena && !pool;
         let width = self.pack_width(window, cx, ids.len(), arena);
         let mut grid = row().gap_1().items_start().when(arena, |g| g.justify_center());
         // Keep ranks available as a reference but only draw attention to
         // a strong offer while choosing colors. Never preselect a card.
-        let nudge = if self.page == Page::Table && ids.len() > 1 && !d.guide.is_empty() {
+        let nudge = if self.page == Page::Table && !pool && ids.len() > 1 && !d.guide.is_empty() {
             let pool = if d.working.main.is_empty() { d.pool(0) } else { d.working.main.clone() };
             let usage = deck::guide_use(d, &pool);
             d.guide
@@ -295,7 +306,7 @@ impl DraftView {
             // A Sealed or Arena event: you alone, no bots to pause or name.
             return controls;
         }
-        let needs_bots = !d.complete() || (1..d.seats()).any(|s| d.latest(s).is_none());
+        let needs_bots = commands::bots_due(d);
         if self.paused && needs_bots {
             controls = controls.child(
                 button(cx, "retry", "Resume / retry", true, |v, cx| {
@@ -306,15 +317,8 @@ impl DraftView {
                 .test_support(),
             );
             if !d.local {
-                controls = controls.child(button(cx, "fallback", "Finish with Non-LLM bots", false, |v, cx| {
-                    v.change(cx, |d| {
-                        d.local = true;
-                        Ok(())
-                    })?;
-                    v.error = None;
-                    v.on_desk(cx, |v, cx| v.resume_bots(cx));
-                    Ok(())
-                }));
+                controls = controls
+                    .child(button(cx, "fallback", "Finish with Non-LLM bots", false, |v, cx| v.finish_without_llm(cx)));
             }
         } else if needs_bots {
             controls = controls.child(
@@ -330,6 +334,16 @@ impl DraftView {
                 .child(note(if d.complete() { "Building and reviewing decks…" } else { "Opponents picking…" }, cx));
         }
         controls.child(note(bots::opponents_label(d), cx))
+    }
+    /// The bots go on with fixed rules, asking no AI.
+    pub(super) fn finish_without_llm(&mut self, cx: &mut Context<Self>) -> Result<()> {
+        self.change(cx, |d| {
+            d.local = true;
+            Ok(())
+        })?;
+        self.error = None;
+        self.on_desk(cx, |v, cx| v.resume_bots(cx));
+        Ok(())
     }
     /// The draft table: the pack, and the deck area under it.
     pub(super) fn table(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -349,16 +363,20 @@ impl DraftView {
                 if n == 1 { "right →" } else { "← left" }
             )
         };
-        page = page.child(row().child(heading(progress)).child(self.controls(d, cx)).child(button(
-            cx,
-            "collapse",
-            if self.collapsed { "Show deck  ·  D" } else { "Hide deck  ·  D" },
-            false,
-            |v, _| {
-                v.collapsed = !v.collapsed;
-                Ok(())
-            },
-        )));
+        // In an event's tab the Commands sidebar has it, while it shows.
+        let collapse = (!self.commands_shown(cx)).then(|| {
+            button(
+                cx,
+                "collapse",
+                if self.collapsed { "Show deck  ·  D" } else { "Hide deck  ·  D" },
+                false,
+                |v, _| {
+                    v.collapsed = !v.collapsed;
+                    Ok(())
+                },
+            )
+        });
+        page = page.child(row().child(heading(progress).max_w_full()).child(self.controls(d, cx)).children(collapse));
         page = page.child(row().children((0..d.seats()).filter(|_| d.has_opponents()).map(|s| {
             let label = if s == 0 { "You".to_string() } else { format!("Seat {}", s + 1) };
             note(format!("{label} {}", if d.turn(s).is_some() { "…" } else { "✓" }), cx)
@@ -386,7 +404,11 @@ impl DraftView {
     /// The deck builder.
     pub(super) fn deck(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let title = format!("Build your deck   ·   {} cards in pool", d.pool(0).len());
-        let mut page = stack().gap_3().child(row().child(heading(title)).child(self.controls(d, cx)));
+        let saved = self.event_tab().then(|| self.as_saved(d)).flatten();
+        let saved = saved.map(|n| note(format!("Build {n}, as saved"), cx).id("as-saved").test_support());
+        let mut page =
+            stack().gap_3().child(row().child(heading(title).max_w_full()).children(saved).child(self.controls(d, cx)));
+        page = page.children(self.build_question(cx));
         if let Some(why) = self.frozen_note(d) {
             page = page.child(note(why.to_owned(), cx));
         }
@@ -394,7 +416,7 @@ impl DraftView {
     }
     /// `page` with the deck area, and its charts where no rail has them.
     fn with_deck_area(&self, mut page: Div, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        if self.rail(window).is_none() {
+        if self.rail(window, cx).is_none() {
             page = page.child(self.charts(d, cx));
         }
         page.child(self.builder(d, window, cx))

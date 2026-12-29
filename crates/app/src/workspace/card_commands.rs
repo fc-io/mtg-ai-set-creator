@@ -165,9 +165,10 @@ impl Workspace {
 
     pub(super) fn toggle_card_sidebar(&mut self, _: &ToggleCardSidebar, window: &mut Window, cx: &mut Context<Self>) {
         // A tab in a pane too narrow for it shows it there only.
-        match self.active_card_tab() {
-            Some(tab) => tab.update(cx, |tab, cx| tab.toggle_sidebar(cx)),
-            None => sidebar::toggle(cx),
+        match (self.active_card_tab(), self.active_event(cx)) {
+            (Some(tab), _) => tab.update(cx, |tab, cx| tab.toggle_sidebar(cx)),
+            (None, Some(event)) => event.update(cx, |event, cx| event.toggle_commands(cx)),
+            (None, None) => sidebar::toggle(cx),
         }
         window.refresh();
         cx.notify();

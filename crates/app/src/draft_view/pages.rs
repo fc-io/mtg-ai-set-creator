@@ -2,6 +2,7 @@
 use super::start::Mode;
 use super::*;
 use crate::deck_sections::{DRAFT_CONTEXT, DuplicateCards, Sections, expand, select};
+use crate::workspace::resize;
 use gpui_kit::component::input::{Copy, Redo, SelectAll, Undo};
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -196,8 +197,12 @@ impl Render for DraftView {
             let body = area.child(body).child(div().h(pt(32.)));
             content.child(select::surface(self, page, body, cx))
         };
-        if let Some(d) = &self.current
-            && let Some(width) = self.rail(window)
+        if self.commands_shown(cx)
+            && let Some(d) = &self.current
+        {
+            content = content.child(resize::sidebar_handle(cx)).children(self.commands(d, window, cx));
+        } else if let Some(d) = &self.current
+            && let Some(width) = self.rail(window, cx)
         {
             let mut rail = div().id("draft-rail").w(px(width)).flex_none().overflow_y_scroll().pt_4().pr_4().pb_4();
             let charts = self.page == Page::Table && self.deck_shown();
@@ -207,10 +212,11 @@ impl Render for DraftView {
             }
             content = content.child(rail.test_support());
         }
+        let views = if filling.is_none() { self.view_row(window, cx) } else { None };
         let view = crate::deck_sections::eye::holding(self, div().id("simulator"), window, cx);
         view.track_focus(&self.keys)
             .on_key_down(cx.listener(Self::shortcut))
-            .when(self.page == Page::Table, |el| {
+            .when(self.page == Page::Table && !self.shows_pool(), |el| {
                 el.key_context(DRAFT_CONTEXT)
                     .on_action(cx.listener(|v, _: &Undo, _, cx| v.step_back(false, cx)))
                     .on_action(cx.listener(|v, _: &Redo, _, cx| v.step_back(true, cx)))
@@ -246,7 +252,8 @@ impl Render for DraftView {
             // The start screen has nothing to go to but its two choices; a
             // pane shows its part alone.
             .children((self.page != Page::Start && filling.is_none() && !self.in_pane()).then(|| nav.flex_none()))
-            .child(content)
+            .children(views)
+            .child(content.id("draft-body").when(self.event_tab(), |el| el.on_drag_move(resize::sidebar_dragged)))
             .children(self.popup(window, cx))
             .children(self.measured(cx))
             .children(select::count_line(self, cx).filter(|_| filling.is_none() || !cx.has_active_drag()))

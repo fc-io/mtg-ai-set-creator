@@ -136,7 +136,7 @@ fn limited_has_no_set_or_deck_commands() {
     let has = |command: &&Command| command.applies(&limited) || command.menu_item_state(&limited).is_some();
     let names: BTreeSet<&str> = COMMANDS.iter().filter(has).map(|command| command.name).collect();
     let contexts: BTreeSet<&str> = names.iter().filter_map(|name| Some(name.split_once(':')?.0)).collect();
-    let expected = ["Agent", "App", "Edit", "File", "Help", "Limited", "Pane", "Tab", "View", "Window"];
+    let expected = ["Agent", "App", "Edit", "Event", "File", "Help", "Limited", "Pane", "Tab", "View", "Window"];
     assert_eq!(contexts, BTreeSet::from(expected), "{names:?}");
     for command in COMMANDS.iter().filter(has) {
         // Full screen is Play Mode's, so not a set's.

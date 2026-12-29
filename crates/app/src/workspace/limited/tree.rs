@@ -155,15 +155,6 @@ impl Workspace {
         })
     }
 
-    /// The tab `path`'s row opens: a saved build's is its event's.
-    /// (Step 7: at that build.)
-    pub(in crate::workspace) fn limited_target(&self, path: PathBuf) -> PathBuf {
-        match self.limited_spot(&path) {
-            Some((set, Spot::Build(id, _))) => Spot::Event(id).path(&set.root),
-            _ => path,
-        }
-    }
-
     /// Row `ix` of the tree, if it is a set's folder or one of
     /// [`Self::push_set_rows`]'.
     pub(in crate::workspace) fn render_limited_row(
@@ -345,14 +336,20 @@ fn event_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, path: &Path, event:
         })),
         (false, false) => menu,
     };
+    let menu = match event.complete && !event.closed {
+        false => menu,
+        true => menu.item(on_event(crate::draft_view::same_label(event.format), |this, path, window, cx| {
+            let (root, id) = this.event_at(path)?;
+            this.same_packs(&root, &id, window, cx)
+        })),
+    };
     let toggle: Act = |this, path, _, cx| {
         let (root, id) = this.event_at(path)?;
         this.change_event(&root, &id, cx, |d| d.excluded = !d.excluded)
     };
-    let menu = match (event.ranks, event.excluded) {
-        (false, _) => menu,
-        (true, true) => menu.item(on_event("Include in Rankings", toggle)),
-        (true, false) => menu.item(on_event("Exclude from Rankings", toggle)),
+    let menu = match event.ranks {
+        false => menu,
+        true => menu.item(on_event(crate::draft_view::exclude_label(event.format, event.excluded), toggle)),
     };
     menu.item(PopupMenuItem::separator()).item(copy)
 }

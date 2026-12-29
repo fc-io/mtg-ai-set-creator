@@ -23,16 +23,16 @@ mod finder;
 
 /// Two sets a draft can be dealt from, Alpha and Beta, and a library that
 /// knows both; neither is added yet.
-struct Stage {
+pub(super) struct Stage {
     _dir: tempfile::TempDir,
     _sets: [tempfile::TempDir; 2],
-    alpha: PathBuf,
+    pub(super) alpha: PathBuf,
     beta: PathBuf,
-    library: Library,
+    pub(super) library: Library,
 }
 
 impl Stage {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
         let sets = [sample_copy(&["draft-night"]), sample_copy(&["draft-night"])];
         let [alpha, beta] = [(&sets[0], "Alpha", "ALP"), (&sets[1], "Beta", "BET")].map(|(folder, name, code)| {
@@ -54,7 +54,7 @@ impl Stage {
         Stage { _dir: dir, _sets: sets, alpha, beta, library }
     }
 
-    fn add(&self, codes: &[&str]) {
+    pub(super) fn add(&self, codes: &[&str]) {
         let mut sets = self.library.sets().0;
         for code in codes {
             assert!(sets.set_in_limited(code, true));
@@ -69,7 +69,7 @@ impl Stage {
 
 /// A saved Booster draft with Non-LLM bots, just dealt; `builds` of your
 /// decks once `picked` to the end.
-fn event(root: &Path, picked: bool, builds: usize) -> String {
+pub(super) fn event(root: &Path, picked: bool, builds: usize) -> String {
     let deal = draft::supply::deal(root, "draft-night", true, Some(7), 15).unwrap();
     let mut d = Draft { id: store::new_id(), deal, local: true, model: "Local".into(), ..Draft::default() };
     while picked && !d.complete() {
@@ -99,7 +99,10 @@ fn init(cx: &mut TestAppContext) {
     });
 }
 
-fn open<'a>(library: Option<&Library>, cx: &'a mut TestAppContext) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+pub(super) fn open<'a>(
+    library: Option<&Library>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     init(cx);
     let library = library.cloned();
     let mut workspace = None;
@@ -119,7 +122,7 @@ fn open<'a>(library: Option<&Library>, cx: &'a mut TestAppContext) -> (Entity<Wo
 
 /// The rows in the tree, indented, sets by their names and games' folders by
 /// their labels.
-fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(cx, |ws, cx| {
         let (rows, _) = ws.project_rows(ws.filter_query(cx).as_ref());
         let named = rows.iter().map(|row| {
@@ -138,22 +141,22 @@ fn rows(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
 
 const IN_A_SET: [&str; 6] = ["  PickOrder", "  Analytics", "  Events", "  Active Games (0)", "  Lobby", "  Game Lobby"];
 
-fn page(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<LimitedPage> {
+pub(super) fn page(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<LimitedPage> {
     view.read_with(cx, |ws, _| match ws.active_item() {
         Some(TabItem::Limited(page)) => page.clone(),
         _ => panic!("expected one of Limited's tabs"),
     })
 }
 
-fn part(page: &Entity<LimitedPage>, cx: &mut VisualTestContext) -> Option<Part> {
+pub(super) fn part(page: &Entity<LimitedPage>, cx: &mut VisualTestContext) -> Option<Part> {
     page.read_with(cx, |page, cx| page.view().and_then(|view| view.read(cx).pane_part()))
 }
 
-fn row(path: &Path) -> String {
+pub(super) fn row(path: &Path) -> String {
     format!("tree-row {}", path.file_name().unwrap().to_string_lossy())
 }
 
-fn titles(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
+pub(super) fn titles(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Vec<String> {
     view.read_with(cx, |ws, cx| {
         let titles = ws.all_items().map(|item| match item {
             TabItem::Limited(page) => page.read(cx).title().to_string(),

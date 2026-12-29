@@ -171,13 +171,7 @@ impl DraftView {
                         move |v, _| {
                             let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
                             let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
-                            v.format = deal.format;
-                            v.navigate(Page::Lobby);
-                            v.selected = None;
-                            // An old Sealed or Arena event of eight seats
-                            // replays with your seat's packs alone.
-                            v.preview = Some(deal.only_your_seat());
-                            v.error = None;
+                            v.deal_again(&deal);
                             Ok(())
                         },
                     )
@@ -242,6 +236,17 @@ impl DraftView {
             list = list.child(self.closed_group(window, cx));
         }
         list
+    }
+
+    /// Same packs: the Draft Lobby with `deal`, dealt before.
+    pub(super) fn deal_again(&mut self, deal: &Deal) {
+        self.format = deal.format;
+        self.navigate(Page::Lobby);
+        self.selected = None;
+        // An old Sealed or Arena event of eight seats replays with your
+        // seat's packs alone.
+        self.preview = Some(deal.only_your_seat());
+        self.error = None;
     }
 
     /// Closed drafts, folded away at the bottom, each with Reopen.
