@@ -53,6 +53,8 @@
 //! - `bench:<n>` scrolls 120 points down at the mouse and draws, `n` times,
 //!   and prints the draw times (mean, 95th percentile, max),
 //! - `open:<path>` opens a file of the project, relative to its folder,
+//! - `photo:<file>` shows Generate with Reference's question for that photo
+//!   and the card open (no file dialog),
 //! - `mse-import:<file.mse-set>` shows File ▸ Import ▸ Magic Set Editor
 //!   Set's choices for that file (no file dialog),
 //! - `mse-import-to:<dir>` imports the file shown into the set at `dir`
@@ -380,6 +382,14 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                             let path = workspace.root_path(cx).join(&relative);
                             workspace.open_path(path, window, cx);
                         })
+                    })
+                    .ok();
+                }
+                ("photo", _) => {
+                    let file = std::path::PathBuf::from(arg);
+                    let workspace = workspace.clone();
+                    cx.update_window(window, |_, window, cx| {
+                        workspace.update(cx, |workspace, cx| workspace.screenshot_photo(file, window, cx))
                     })
                     .ok();
                 }

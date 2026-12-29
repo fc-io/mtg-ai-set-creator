@@ -37,8 +37,9 @@ fast_image_resize = { version = "6.2", features = ["image"] }
 futures.workspace = true
 # Completion item and edit types used by gpui-kit’s editor.
 lsp-types = "0.97"
-# Card images: the disk cache (QOI), scaling, exports (PNG).
-image = { workspace = true, features = ["jpeg", "qoi"] }
+# Card images: the disk cache (QOI), scaling, exports (PNG); a reference
+# photo for art may be WebP (src/art/photo.rs).
+image = { workspace = true, features = ["jpeg", "qoi", "webp"] }
 # TOML highlighting in the card's TOML view; test-support for rendering
 # frames offscreen (screenshots).
 gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }

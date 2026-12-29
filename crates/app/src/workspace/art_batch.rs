@@ -328,7 +328,7 @@ impl Workspace {
             let (path, face) = (run.batch.items[ix].card.clone(), run.batch.items[ix].face);
             let adopt = batch::Adopt::for_batch(run.style.is_some(), run.use_now);
             // A batch draws each face's first art prompt, its default.
-            let options = super::art_jobs::ArtOptions { adopt, style: run.style.clone(), prompt: 0 };
+            let options = super::art_jobs::ArtOptions { adopt, style: run.style.clone(), ..Default::default() };
             let started = self.generate_face_art_with(&path, face, 1, options, window, cx);
             let Some(run) = self.batch.run.as_mut() else { break };
             match started {

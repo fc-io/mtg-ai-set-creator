@@ -8,6 +8,8 @@
 //! "Generate art" and "Generate 4" ask the art backend (named under them)
 //! for new versions, which show as pulsing tiles until they are written; a
 //! click on one cancels it, and a failure shows its message in its place.
+//! "Generate with Reference" asks for a photo of the main character first;
+//! it is grayed out for a backend that takes no images.
 //! Under them, the style menus (`art_style_menu.rs`).
 
 use crate::zoom::pt;
@@ -305,12 +307,15 @@ impl CardTab {
         // tooltip.
         let images = match &command {
             CardCommand::GenerateArt(n) => Some(*n as usize),
+            CardCommand::GenerateWithReference => Some(1),
             _ => None,
         };
         let estimate = images.zip(cx.try_global::<ArtBackendInfo>()).map(|(n, info)| info.estimate(n));
         let tip = estimate.as_ref().map(|(_, tip)| SharedString::from(tip.clone()));
         let locked = images.and_then(|_| crate::ai_gate::hint(crate::ai_gate::Need::Image, cx));
         let (estimate, tip) = if locked.is_some() { (None, None) } else { (estimate, tip) };
+        // Its label leaves no room for the time: that is in the tooltip.
+        let estimate = estimate.filter(|_| !matches!(command, CardCommand::GenerateWithReference));
         div()
             .id(id)
             .flex()
@@ -332,6 +337,32 @@ impl CardTab {
             .when_some(tip, |el, tip| el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)))
             .when_some(locked, |el, hint| crate::ai_gate::lock(el, hint).child(crate::ai_gate::mark(cx)))
             .test_support()
+    }
+
+    /// "Generate with Reference": as the rows above it, but grayed out,
+    /// its tooltip saying why, when the art backend takes no images.
+    fn reference_row(&self, cx: &mut Context<Self>) -> AnyElement {
+        use crate::photo_dialog::LABEL;
+        const ID: &str = "generate-with-reference";
+        if self.takes_references || crate::ai_gate::hint(crate::ai_gate::Need::Image, cx).is_some() {
+            return self.art_row(ID, LABEL, CardCommand::GenerateWithReference, cx).into_any_element();
+        }
+        let backend = cx.try_global::<ArtBackendName>().map_or("This art backend".into(), |name| name.0.clone());
+        let why = SharedString::from(crate::photo_dialog::refusal(&backend));
+        div()
+            .id(ID)
+            .flex()
+            .items_center()
+            .h(pt(24.))
+            .px_2()
+            .text_size(theme::TEXT_UI_SIZE)
+            .text_color(theme::colors(cx).text)
+            .opacity(0.5)
+            .cursor_not_allowed()
+            .child(LABEL)
+            .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
+            .test_support()
+            .into_any_element()
     }
 
     /// Reads the versions of the card's art (and its part overrides) from
@@ -429,6 +460,7 @@ impl CardTab {
             .child(section_header("Art versions", cx))
             .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt(1), cx))
             .child(self.art_row("generate-art-4", "Generate 4", CardCommand::GenerateArt(4), cx))
+            .child(self.reference_row(cx))
             .child(
                 div()
                     .px_2()

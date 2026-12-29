@@ -604,6 +604,7 @@ impl Render for Workspace {
             .children(self.render_set_dialog(cx))
             .children(self.render_mse_dialog(cx))
             .children(self.render_about(cx))
+            .children(self.render_photo_dialog(cx))
             .children(self.render_lock_prompt(cx))
             .children(self.render_leaving(cx))
             .children(self.import_dialog())

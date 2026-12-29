@@ -255,6 +255,7 @@ pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>
         seed: card.name.clone(),
         frame: card.frame(),
         references,
+        photo: None,
     }
 }
 
@@ -262,6 +263,30 @@ pub fn request_in(card: &Card, set: &SetMeta, root: &Path, one_off: Option<&str>
 /// prompt.
 pub const REFERENCES_NOTE: &str = "The attached image(s) are style references only: match their medium, \
      technique, palette and lighting, not their subject or composition.";
+
+/// The same for a photo (Generate with Reference), which is always the
+/// first image attached. It settles beforehand what [`ONLY_NAMED`] would
+/// otherwise say of a person the scene doesn't name.
+pub const PHOTO_NOTE: &str = "The first attached image is a photo of a person: they are the main character of this \
+     illustration. Keep their likeness, so that they are recognizable: face, hair, build, skin tone and apparent \
+     age. The main figure the scene names is this person, not someone beside them; if it names none, add this \
+     person alone as its main figure. Take nothing else from the photo: the scene decides their clothes, pose and \
+     surroundings, and the art style how all of it, the face too, is drawn.";
+
+/// [`REFERENCES_NOTE`] for a style's images attached after a photo.
+pub const REFERENCES_AFTER_PHOTO_NOTE: &str = "The other attached image(s) are style references only: match their \
+     medium, technique, palette and lighting, not their subject, people or composition.";
+
+/// What is said of the images attached to `request`, before its prompt;
+/// `None` without any.
+pub fn attachments_note(request: &ArtRequest) -> Option<String> {
+    match (&request.photo, request.references.is_empty()) {
+        (None, true) => None,
+        (None, false) => Some(REFERENCES_NOTE.into()),
+        (Some(_), true) => Some(PHOTO_NOTE.into()),
+        (Some(_), false) => Some(format!("{PHOTO_NOTE} {REFERENCES_AFTER_PHOTO_NOTE}")),
+    }
+}
 
 #[cfg(test)]
 #[path = "prompt_tests.rs"]

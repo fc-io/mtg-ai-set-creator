@@ -44,6 +44,7 @@ use futures::{FutureExt as _, StreamExt as _};
 use serde_json::Value;
 
 use super::gate::ArtGate;
+use super::photo::PhotoFile;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, process};
 use crate::agent::codex_cli::{configured_mcp_servers, features_list, find_codex, isolation_args, known_features};
 
@@ -61,6 +62,14 @@ const MIN_HEIGHT: u32 = 936;
 pub const INSTRUCTIONS: &str = "You generate card art for a card-design app. Call your image generation tool exactly once, \
      with the user's message as the image prompt, at the shape it asks for. Don't run commands, read or write files, \
      or use skills. Don't ask questions. When the image is done, answer with only: done";
+
+/// Added to [`INSTRUCTIONS`] for a request with a photo.
+pub const PHOTO_INSTRUCTIONS: &str = " Give the tool the attached images as its reference images, in their order.";
+
+/// A run's developer instructions.
+fn instructions(request: &ArtRequest) -> String {
+    format!("{INSTRUCTIONS}{}", if request.photo.is_some() { PHOTO_INSTRUCTIONS } else { "" })
+}
 
 /// Turned off for art runs, besides what the agent's runs turn off: Codex
 /// needs no shell to call the image tool.
@@ -126,10 +135,9 @@ fn shape(aspect: f32) -> &'static str {
 /// What an art run is sent on stdin: the shape, then the (first) art prompt (after
 /// a note on the attached reference images, if any).
 pub fn message(request: &ArtRequest) -> String {
-    if request.references.is_empty() {
-        format!("{} {}", shape(request.aspect), request.prompt(0))
-    } else {
-        format!("{} {} {}", shape(request.aspect), super::prompt::REFERENCES_NOTE, request.prompt(0))
+    match super::prompt::attachments_note(request) {
+        None => format!("{} {}", shape(request.aspect), request.prompt(0)),
+        Some(note) => format!("{} {note} {}", shape(request.aspect), request.prompt(0)),
     }
 }
 
@@ -139,7 +147,7 @@ fn image_args(references: &[PathBuf]) -> Vec<String> {
 }
 
 /// The command line, without the prompt (which goes on stdin).
-fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>, known: &[String]) -> Vec<String> {
+fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>, known: &[String], instructions: &str) -> Vec<String> {
     let mut args: Vec<String> = [
         "exec",
         // Reference images go right after (`image_args`), before a flag,
@@ -163,7 +171,7 @@ fn args(model: Option<&str>, cwd: &Path, isolation: Vec<String>, known: &[String
     }
     args.push("-c".into());
     // A JSON string is a valid TOML basic string.
-    args.push(format!("developer_instructions={}", Value::from(INSTRUCTIONS)));
+    args.push(format!("developer_instructions={}", Value::from(instructions)));
     args.push("-C".into());
     args.push(cwd.display().to_string());
     if let Some(model) = model {
@@ -268,12 +276,20 @@ async fn run_in_turn(
 async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyhow::Result<GeneratedImage> {
     let dir = tempdir()?;
     let known = known_features(bin);
-    let mut all = args(model, &dir.0, isolation_args(&configured_mcp_servers(), &known), &known);
-    all.splice(1..1, image_args(&request.references));
+    let isolation = isolation_args(&configured_mcp_servers(), &known);
+    let mut all = args(model, &dir.0, isolation, &known, &instructions(request));
+    // A photo is a file only while this run reads it, and comes first
+    // (`PHOTO_NOTE`).
+    let photo = request.photo.as_deref().map(PhotoFile::new).transpose()?;
+    let photo_path = photo.as_ref().map(|file| file.path().to_path_buf());
+    let images: Vec<PathBuf> = photo_path.into_iter().chain(request.references.iter().cloned()).collect();
+    all.splice(1..1, image_args(&images));
     let mut command = crate::find_bin::command(bin);
     command.args(all).current_dir(&dir.0);
     let input = message(request);
-    let out = match process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await {
+    let ran = process::run_for(command, input.into_bytes(), Some(TIMEOUT)).await;
+    drop(photo);
+    let out = match ran {
         Ok(out) => out,
         Err(err) => {
             // A stopped run may have saved an image, or will no more.
@@ -435,7 +451,7 @@ mod tests {
     #[test]
     fn enables_images_and_disables_the_shell() {
         let known = ["shell_tool".to_string(), "plugins".to_string()];
-        let args = args(None, Path::new("/tmp/x"), isolation_args(&[], &known), &known);
+        let args = args(None, Path::new("/tmp/x"), isolation_args(&[], &known), &known, INSTRUCTIONS);
         assert!(args.windows(2).any(|pair| pair == ["--enable", "image_generation"]));
         assert!(args.windows(2).any(|pair| pair == ["--disable", "shell_tool"]));
         assert!(args.windows(2).any(|pair| pair == ["--disable", "plugins"]));
@@ -449,7 +465,7 @@ mod tests {
     #[test]
     fn attaches_reference_images_before_the_flags() {
         let references = vec![PathBuf::from("/set/art styles/references/a.jpg")];
-        let mut all = args(None, Path::new("/tmp/x"), Vec::new(), &[]);
+        let mut all = args(None, Path::new("/tmp/x"), Vec::new(), &[], INSTRUCTIONS);
         all.splice(1..1, image_args(&references));
         assert_eq!(all[..3], ["exec", "--image=/set/art styles/references/a.jpg", "--json"]);
         let request = ArtRequest {
@@ -459,8 +475,77 @@ mod tests {
             seed: "Myr".into(),
             frame: card::Frame::Artifact,
             references,
+            photo: None,
         };
         assert!(message(&request).starts_with("Landscape 3:2 image. The attached image(s) are style references"));
+    }
+
+    /// A fake `codex` that keeps its arguments, its input and what the
+    /// photo's file held, then fails (or waits, to be canceled).
+    #[cfg(unix)]
+    fn photo_run(dir: &Path, then: &str) -> (PathBuf, ArtRequest) {
+        let body = format!(
+            "[ \"$1\" = exec ] || exit 0\nprintf '%s\\n' \"$@\" > '{0}/args'\ncat > '{0}/input'\n\
+             cp \"${{2#--image=}}\" '{0}/seen'\n{then}",
+            dir.display()
+        );
+        let photo = super::super::photo::Photo::decode(&super::super::photo::tests::png(3, 24, 24)).unwrap();
+        let request = ArtRequest {
+            prompts: vec!["A knight.".into()],
+            aspect: 1.35,
+            n: 1,
+            seed: "Knight".into(),
+            frame: card::Frame::White,
+            references: vec![PathBuf::from("/set/style.jpg")],
+            photo: Some(Arc::new(photo)),
+        };
+        (crate::cli_process::tests::fake_cli(dir, "codex", &body), request)
+    }
+
+    /// The photo's file in the arguments the fake `codex` kept.
+    #[cfg(unix)]
+    fn photo_arg(dir: &Path) -> PathBuf {
+        let args = std::fs::read_to_string(dir.join("args")).unwrap();
+        let lines: Vec<&str> = args.lines().collect();
+        assert_eq!((lines[0], lines[2]), ("exec", "--image=/set/style.jpg"), "the photo first, then the style's");
+        PathBuf::from(lines[1].strip_prefix("--image=").unwrap())
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn a_photo_is_a_file_only_while_codex_runs() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let failed = r#"echo '{"type":"turn.failed","error":{"message":"usage limit"}}'"#;
+        let (bin, request) = photo_run(dir.path(), failed);
+        let err = futures::executor::block_on(run_once(&bin, None, &request)).unwrap_err();
+        assert!(err.to_string().contains("usage limit"), "{err}");
+        assert_eq!(std::fs::read(dir.path().join("seen")).unwrap(), request.photo.as_ref().unwrap().jpeg());
+        let file = photo_arg(dir.path());
+        assert!(!file.exists() && !file.parent().unwrap().exists(), "deleted after the run");
+        let input = std::fs::read_to_string(dir.path().join("input")).unwrap();
+        assert!(input.contains(super::super::prompt::PHOTO_NOTE) && input.ends_with("A knight."), "{input}");
+        assert!(input.contains(super::super::prompt::REFERENCES_AFTER_PHOTO_NOTE));
+        let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
+        assert!(args.contains(PHOTO_INSTRUCTIONS.trim()));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn canceling_deletes_the_photos_file() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let dir = tempfile::tempdir().unwrap();
+        let (bin, request) = photo_run(dir.path(), "echo > \"$(dirname \"$0\")/waiting\"; exec sleep 20");
+        let held = Arc::downgrade(request.photo.as_ref().unwrap());
+        let gate = Arc::new(ArtGate::default());
+        let mut answer = Box::pin(generate_one(bin, None, request, gate));
+        assert!(futures::FutureExt::now_or_never(&mut answer).is_none(), "still running");
+        crate::cli_process::tests::wait_for(&dir.path().join("waiting"));
+        let file = photo_arg(dir.path());
+        assert!(file.exists());
+        drop(answer);
+        assert!(!file.exists() && !file.parent().unwrap().exists());
+        assert!(held.upgrade().is_none(), "out of memory too");
     }
 
     #[test]

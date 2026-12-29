@@ -247,6 +247,7 @@ fn runs_a_batch_with_the_placeholder_backend() {
             seed: name.clone(),
             frame: card::Frame::Blue,
             references: Vec::new(),
+            photo: None,
         });
         let (running, most) = (running.clone(), most.clone());
         async move {

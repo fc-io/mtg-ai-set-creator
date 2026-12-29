@@ -382,6 +382,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   prompt, in a style without composition notes, gets a framing at random
   for each image (distance, viewpoint, gaze, placement; not a side
   profile); a written art prompt is drawn as written ([art.md](art.md#framing)).
+- **Generate with Reference** makes the person in a photo you pick the main
+  character of the new version, with Codex or OpenAI; the app doesn't save
+  the photo ([art.md](art.md#generate-with-reference)).
   The newest image becomes the card's art as it arrives ([art.md](art.md)).
 - **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one
   TOML file each in `keywords/` (subfolders too): how it's written

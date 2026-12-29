@@ -144,6 +144,7 @@ mod tests {
             seed: "Bat".into(),
             frame: card::Frame::Black,
             references: Vec::new(),
+            photo: None,
         };
         let err = futures::executor::block_on(deferred.generate(request)).unwrap_err();
         assert_eq!(err.to_string(), "slow draws nothing");

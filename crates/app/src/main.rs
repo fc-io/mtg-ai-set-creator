@@ -78,6 +78,7 @@ mod mse_cli;
 mod mse_dialog;
 mod news_view;
 mod palette;
+mod photo_dialog;
 mod play_library;
 mod print_cli;
 mod print_page;
@@ -133,6 +134,8 @@ pub const SHORT_APP_NAME: &str = "Card Set Creator";
 fn kill_clis_on_quit(cx: &mut App) {
     cx.on_app_quit(|_| {
         cli_process::quit();
+        // What those CLIs read a reference photo from.
+        art::photo::remove_files();
         async {}
     })
     .detach();
@@ -335,6 +338,7 @@ fn main() {
         workspace::bind_keys(cx);
         cx.on_action(|_: &Quit, cx| cx.quit());
         kill_clis_on_quit(cx);
+        std::thread::spawn(|| art::photo::sweep(&std::env::temp_dir()));
         workspace::init_window_menu(cx);
         menus::refresh(cx);
         cx.on_window_closed(|cx, _| {

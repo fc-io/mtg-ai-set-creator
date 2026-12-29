@@ -21,6 +21,7 @@ pub mod keys;
 pub mod mflux;
 pub mod model_line;
 pub mod openai;
+pub mod photo;
 pub mod placeholder;
 pub(crate) mod process;
 pub mod prompt;
@@ -47,6 +48,9 @@ pub struct ArtRequest {
     /// The style's reference images (`art styles/references/…`), for
     /// backends that take images ([`ArtBackend::takes_references`]).
     pub references: Vec<std::path::PathBuf>,
+    /// The photo of Generate with Reference: the person who is the main
+    /// character, for the same backends. In memory only ([`photo`]).
+    pub photo: Option<Arc<photo::Photo>>,
 }
 
 impl ArtRequest {
@@ -148,8 +152,8 @@ pub trait ArtBackend: Send + Sync + 'static {
     /// future cancels it.
     fn generate(&self, request: ArtRequest) -> BoxFuture<'static, anyhow::Result<Generated>>;
 
-    /// Whether it shows the model a style's reference images; the others
-    /// draw from the prompt alone.
+    /// Whether it shows the model a style's reference images and Generate
+    /// with Reference's photo; the others draw from the prompt alone.
     fn takes_references(&self) -> bool {
         false
     }
@@ -296,6 +300,7 @@ mod tests {
             seed: "X".into(),
             frame: Frame::Red,
             references: Vec::new(),
+            photo: None,
         };
         assert_eq!(request.prompt(3), "a");
         let parts = request.by_prompt();

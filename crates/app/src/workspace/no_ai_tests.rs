@@ -26,7 +26,7 @@ fn close_setup(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
 }
 
 /// The card's sidebar, though the test window is narrow.
-fn show_sidebar(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
+pub(super) fn show_sidebar(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
     workspace.update_in(cx, |this, _, cx| {
         this.left_open = false;
         let tab = this.active_card_tab().cloned().unwrap();
@@ -37,12 +37,12 @@ fn show_sidebar(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn click(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) {
+pub(super) fn click(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) {
     let id = id.into();
     cx.update(|window, cx| {
         window.render_frame(cx);
         // The art rows and the Archive button are below the fold.
-        if id == gpui_kit::ElementId::from("generate-art-1") || id == gpui_kit::ElementId::from("archive-card") {
+        if ["generate-art-1", "generate-with-reference", "archive-card"].map(gpui_kit::ElementId::from).contains(&id) {
             let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-2000.)));
             window.scroll("Rotate clockwise", down, cx);
             window.render_frame(cx);
@@ -52,7 +52,7 @@ fn click(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
-fn shown(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) -> bool {
+pub(super) fn shown(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestContext) -> bool {
     let id = id.into();
     cx.update(|window, cx| {
         window.render_frame(cx);
@@ -112,12 +112,20 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
         "Link to lore",
         "generate-art-1",
         "generate-art-4",
+        "generate-with-reference",
     ] {
         assert!(shown(row, cx), "{row} stays visible");
         assert!(cx.update(|window, _| window.within(row).try_find("ai-mark").is_some()), "{row} is marked ✦ AI");
     }
     assert!(cx.update(|window, _| window.within("Rotate clockwise").try_find("ai-mark").is_none()));
-    for row in ["Write flavor text", "Suggest name", "Balance check", "Art prompt + art", "generate-art-1"] {
+    for row in [
+        "Write flavor text",
+        "Suggest name",
+        "Balance check",
+        "Art prompt + art",
+        "generate-art-1",
+        "generate-with-reference",
+    ] {
         assert!(shown(row, cx), "{row} stays visible");
         assert!(!setup_open(&workspace, cx));
         click(row, cx);

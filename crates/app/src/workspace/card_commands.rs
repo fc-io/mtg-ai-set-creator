@@ -44,6 +44,10 @@ impl Workspace {
                 }
                 cx.notify();
             }
+            CardCommand::GenerateWithReference => {
+                let prompt = tab.read(cx).picked_art_prompt();
+                self.pick_photo(path, face, prompt, window, cx);
+            }
             CardCommand::SetArtStyle(style) => {
                 let Some(text) = self.tab_file_text(&tab, cx) else { return };
                 match card::art_styles::set_card_style(&text, face, style.as_deref()) {

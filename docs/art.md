@@ -89,6 +89,37 @@ Art in a Style, Art for Cards Without Art, the agent's `generate_art` and
 the first. The art lints check every prompt
 ([Content, not style](#content-not-style)).
 
+### Generate with Reference
+
+**Generate with Reference**, under Generate 4, draws one new version with
+a real person as its main character. It asks for a photo (JPEG, PNG or
+WebP; HEIC can't be read, so save it as a JPEG first), then says who the
+photo is sent to and has you tick "This is me, or I have the person's
+permission, and they're an adult." Both are asked every time: no answer
+and no photo is kept, and next time you pick it again.
+
+The card's art prompt still decides the scene and its art style the look;
+the photo gives only the person's likeness (`art::prompt::PHOTO_NOTE`).
+The finished art is saved in the set like any other, and nothing in its
+name or the set's history says a photo was used.
+
+It works with Codex and OpenAI. With fal.ai or mflux, which draw from the
+prompt alone, the row is grayed out and its tooltip says so.
+
+Where the photo goes (`art/photo.rs`, `workspace/photo_art.rs`):
+
+- In memory it is turned upright, scaled down to at most 1536 px and
+  encoded again, which leaves out the camera's data (place, time,
+  device). The dialog holds it, then the request; it is dropped when the
+  dialog closes, or the request ends, fails or is canceled.
+- The app never writes it to the set, the settings, a cache, a log or the
+  agent's chat, and errors don't name its file.
+- `codex` and `curl` read images from files, so while one of them runs
+  the photo is also a file in a private temporary folder (`mtg-photo-…`),
+  deleted when the run ends, is canceled or the app quits. If the app
+  crashes, the next launch deletes it.
+- What OpenAI keeps is up to its own terms and your settings there.
+
 ## Art for every card without art
 
 **Generate Art for Cards Without Art…** (Set menu, the set overview's

@@ -87,6 +87,9 @@ pub(crate) mod pane;
 pub(crate) mod pane_group;
 mod pane_render;
 mod panes;
+mod photo_art;
+#[cfg(test)]
+mod photo_art_tests;
 mod print_page;
 mod print_runs;
 mod quick_fix;
@@ -402,6 +405,8 @@ pub struct Workspace {
     fill: fill_gaps::FillState,
     /// Syncing with GitHub and its dialog ([`sync_run`], [`github`]).
     sync: sync_run::SyncState,
+    /// Generate with Reference's question, with its photo ([`photo_art`]).
+    photo_art: Option<photo_art::PhotoArt>,
     /// The downloadable sample set and its dialog ([`sample`]).
     sample: sample::SampleState,
     /// New Set…, New Set from Sample… or Duplicate Set…'s dialog while it
@@ -611,6 +616,7 @@ impl Workspace {
             batch: Default::default(),
             fill: Default::default(),
             sync: Default::default(),
+            photo_art: None,
             sample: Default::default(),
             set_dialog: None,
             magic: Default::default(),

@@ -108,7 +108,11 @@ fn the_texts_are_the_ones_the_app_sends() {
     let docs = all();
     let doc = |id: &str| docs.iter().find(|doc| doc.id == id).unwrap();
     assert_eq!((doc("agent-system").fixed)(), crate::agent::guide::whole());
-    assert_eq!((doc("codex-art").fixed)(), art::codex::INSTRUCTIONS);
+    let codex_art = (doc("codex-art").fixed)();
+    assert!(codex_art.contains(art::codex::INSTRUCTIONS) && codex_art.contains(art::codex::PHOTO_INSTRUCTIONS.trim()));
+    let art_prompt = (doc("art-prompt").fixed)();
+    assert!(art_prompt.contains(art::prompt::PHOTO_NOTE));
+    assert!(art_prompt.contains(art::prompt::REFERENCES_AFTER_PHOTO_NOTE));
     assert!((doc("art-prompt").fixed)().contains(&art::prompt::default_style()));
 
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");

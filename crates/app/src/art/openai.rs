@@ -4,7 +4,8 @@
 //! setting (`MTG_ART_QUALITY`) (`low`, `medium`, the default, or `high`). Needs
 //! `OPENAI_API_KEY` ([`super::keys`]). The images come back as base64 PNGs.
 //! A style with reference images goes to `POST /v1/images/edits` instead,
-//! the images attached as `image[]` with a note that they show the style.
+//! the images attached as `image[]` with a note that they show the style;
+//! so does a photo (Generate with Reference), first and with its own note.
 //! Images with different prompts (each framed its own way) go in calls of
 //! their own, at the same time ([`ArtRequest::by_prompt`]).
 
@@ -14,6 +15,7 @@ use futures::FutureExt as _;
 use futures::future::BoxFuture;
 use serde_json::{Value, json};
 
+use super::photo::PhotoFile;
 use super::{ArtBackend, ArtRequest, Generated, GeneratedImage, keys, process};
 
 const URL: &str = "https://api.openai.com/v1/images/generations";
@@ -55,16 +57,27 @@ fn body(model: &str, quality: &str, request: &ArtRequest) -> Value {
     })
 }
 
-/// The form fields of an edits request (with reference images).
+/// The form fields of an edits request (with a photo or reference images).
 fn form(model: &str, quality: &str, request: &ArtRequest) -> Vec<(&'static str, String)> {
+    let note = super::prompt::attachments_note(request).map(|note| note + " ").unwrap_or_default();
     vec![
         ("model", model.to_string()),
-        ("prompt", format!("{} {}", super::prompt::REFERENCES_NOTE, request.prompt(0))),
+        ("prompt", format!("{note}{}", request.prompt(0))),
         ("n", request.n.to_string()),
         ("size", size(request.aspect).to_string()),
         ("quality", quality.to_string()),
         ("output_format", "png".to_string()),
     ]
+}
+
+/// Posts an edits request to `url`: the photo first (`PHOTO_NOTE`), a file
+/// only until `curl` is done with it, then the style's images.
+async fn edit(url: &str, headers: &[String], form: &[(&str, String)], request: &ArtRequest) -> anyhow::Result<Vec<u8>> {
+    let photo = request.photo.as_deref().map(PhotoFile::new).transpose()?;
+    let photo = photo.as_ref().map(PhotoFile::path);
+    let paths = photo.into_iter().chain(request.references.iter().map(std::path::PathBuf::as_path));
+    let files: Vec<(&str, &std::path::Path)> = paths.map(|path| ("image[]", path)).collect();
+    process::post_form(url, headers, form, &files).await
 }
 
 /// The images in a response, or its error message.
@@ -103,12 +116,10 @@ impl ArtBackend for OpenAiBackend {
             async move {
                 let key = keys::get("OPENAI_API_KEY").ok_or_else(|| anyhow!("OPENAI_API_KEY isn't set"))?;
                 let headers = [format!("Authorization: Bearer {key}")];
-                let response = if part.references.is_empty() {
+                let response = if part.references.is_empty() && part.photo.is_none() {
                     process::post_json(URL, &headers, &body).await
                 } else {
-                    let files: Vec<(&str, &std::path::Path)> =
-                        part.references.iter().map(|path| ("image[]", path.as_path())).collect();
-                    process::post_form(EDITS_URL, &headers, &form, &files).await
+                    edit(EDITS_URL, &headers, &form, &part).await
                 }
                 .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
                 images(&response)
@@ -130,6 +141,7 @@ mod tests {
             seed: "Dragon".into(),
             frame: card::Frame::Red,
             references: Vec::new(),
+            photo: None,
         }
     }
 
@@ -150,10 +162,50 @@ mod tests {
 
     #[test]
     fn references_add_the_style_note() {
-        let fields = form("gpt-image-1", "low", &request());
+        let styled = ArtRequest { references: vec!["/set/style.jpg".into()], ..request() };
+        let fields = form("gpt-image-1", "low", &styled);
         let prompt = &fields.iter().find(|(name, _)| *name == "prompt").unwrap().1;
         assert!(prompt.starts_with(crate::art::prompt::REFERENCES_NOTE) && prompt.ends_with("A red dragon"));
         assert!(fields.contains(&("size", "1536x1024".into())));
+    }
+
+    /// The photo's bytes go in the form `curl` posts, as the first image,
+    /// and its file is gone afterwards. The server is this test.
+    #[test]
+    fn a_photo_goes_in_the_form_and_its_file_goes_after() {
+        use std::io::{Read as _, Write as _};
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let photo = super::super::photo::Photo::decode(&super::super::photo::tests::png(4, 24, 24)).unwrap();
+        let request = ArtRequest { photo: Some(std::sync::Arc::new(photo)), ..request() };
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/v1/images/edits", server.local_addr().unwrap());
+        let serving = std::thread::spawn(move || {
+            let (mut stream, _) = server.accept().unwrap();
+            stream.set_read_timeout(Some(std::time::Duration::from_secs(10))).unwrap();
+            let (mut got, mut buffer) = (Vec::new(), [0; 4096]);
+            let find = |got: &[u8], text: &[u8]| got.windows(text.len()).position(|window| window == text);
+            loop {
+                let n = stream.read(&mut buffer).unwrap();
+                assert!(n > 0, "the request ended early");
+                got.extend(&buffer[..n]);
+                let Some(end) = find(&got, b"\r\n\r\n") else { continue };
+                let head = String::from_utf8_lossy(&got[..end]).to_lowercase();
+                let length = head.lines().find_map(|line| line.strip_prefix("content-length: ")).unwrap();
+                if got.len() >= end + 4 + length.trim().parse::<usize>().unwrap() {
+                    break;
+                }
+            }
+            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
+            got
+        });
+        let fields = form("gpt-image-1", "low", &request);
+        assert_eq!(futures::executor::block_on(edit(&url, &[], &fields, &request)).unwrap(), b"{}");
+        let got = serving.join().unwrap();
+        let has = |bytes: &[u8]| got.windows(bytes.len()).any(|window| window == bytes);
+        let jpeg = request.photo.as_ref().unwrap().jpeg();
+        assert!(has(jpeg) && has(b"name=\"image[]\"; filename=\"photo.jpg\""));
+        assert!(has(crate::art::prompt::PHOTO_NOTE.as_bytes()));
+        assert!(!super::super::photo::tests::in_temp(jpeg), "its file is gone");
     }
 
     #[test]

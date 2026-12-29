@@ -114,6 +114,7 @@ mod tests {
             seed: "Island".into(),
             frame: card::Frame::Blue,
             references: Vec::new(),
+            photo: None,
         };
         let args = args("schnell", 4, &request, 7, "/tmp/x.png");
         let pairs: Vec<_> = args.chunks(2).map(|pair| (pair[0].as_str(), pair[1].as_str())).collect();

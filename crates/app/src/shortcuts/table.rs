@@ -85,6 +85,7 @@ const DIALOGS: &[&str] = &[
     "about_dialog.rs",
     "github/dialog/mod.rs",
     "mse_dialog.rs",
+    "photo_dialog.rs",
     "sample_dialog.rs",
     "set_dialog/mod.rs",
     "workspace/constructed/transfer.rs",
@@ -96,6 +97,7 @@ const DIALOGS: &[&str] = &[
 const CONFIRMS: &[&str] = &[
     "about_dialog.rs",
     "mse_dialog.rs",
+    "photo_dialog.rs",
     "sample_dialog.rs",
     "workspace/constructed/transfer.rs",
     "workspace/render.rs",

@@ -819,6 +819,15 @@ pub fn all() -> Vec<PromptDoc> {
                 part(&mut out, "The prompt", &art::prompt::template());
                 part(&mut out, "The framing's choices, by the card's type line", &art::framing::describe());
                 part(&mut out, "With reference images, before the prompt", art::prompt::REFERENCES_NOTE);
+                part(
+                    &mut out,
+                    "With a photo (Generate with Reference), before the prompt",
+                    &format!(
+                        "{}\n\nAnd with the style's reference images too:\n\n{}",
+                        art::prompt::PHOTO_NOTE,
+                        art::prompt::REFERENCES_AFTER_PHOTO_NOTE
+                    ),
+                );
                 part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
                 out
             },
@@ -835,8 +844,13 @@ pub fn all() -> Vec<PromptDoc> {
             title: "Codex art instructions",
             purpose: "Tells Codex to call its image tool once with the message as the prompt, and nothing else.",
             backend: "The Codex art backend, as developer_instructions; the message is the shape (“Landscape 3:2 image.”, “Portrait 2:3 image.” or “Square image.”) and the art prompt.",
-            fixed: || art::codex::INSTRUCTIONS.to_string(),
-            dynamic: "Nothing in the instructions; the message is the shape and the card's art prompt.",
+            fixed: || {
+                let mut out = String::new();
+                part(&mut out, "The instructions", art::codex::INSTRUCTIONS);
+                part(&mut out, "Added with a photo (Generate with Reference)", art::codex::PHOTO_INSTRUCTIONS.trim());
+                out
+            },
+            dynamic: "Nothing in the instructions but the line for a photo; the message is the shape and the card's art prompt.",
             current: None,
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };
