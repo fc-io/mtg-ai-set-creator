@@ -373,10 +373,10 @@ impl Workspace {
         el.on_action(cx.listener(|this, _: &OpenCards, window, cx| this.open_cards(CardsFocus::Filter, window, cx)))
             .on_action(cx.listener(|this, _: &OpenDrafts, window, cx| this.open_drafts(window, cx)))
             .on_action(cx.listener(|this, _: &OpenPlayLimited, window, cx| {
-                this.open_drafts_in(crate::draft_view::Mode::Limited, window, cx)
+                this.open_drafts_in(super::drafts::Mode::Limited, window, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenPlayConstructed, window, cx| {
-                this.open_drafts_in(crate::draft_view::Mode::Constructed, window, cx)
+                this.open_drafts_in(super::drafts::Mode::Constructed, window, cx)
             }))
             .on_action(cx.listener(|this, _: &OpenIssues, window, cx| this.open_issues(window, cx)))
             .on_action(

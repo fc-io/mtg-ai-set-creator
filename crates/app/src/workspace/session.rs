@@ -354,7 +354,7 @@ impl Workspace {
         self.widths = session.widths.clamped();
         super::resize::set_sidebar_width(self.widths.card_sidebar, cx);
         self.restoring_session = true;
-        let mut simulator = false;
+        let mut played = false;
         let first = self.active_pane;
         let mut ids: Vec<Option<pane::PaneId>> = Vec::new();
         for (pane_ix, saved) in session.panes.iter().enumerate() {
@@ -363,7 +363,7 @@ impl Workspace {
             let mut active = 0;
             for (ix, rel) in saved.tabs.iter().enumerate() {
                 if rel == crate::draft_view::TAB_FILE {
-                    simulator = true;
+                    played = true;
                     continue;
                 }
                 let Some(item) = self.restore_item(rel, window, cx) else { continue };
@@ -402,13 +402,14 @@ impl Workspace {
             let active = self.pane().active;
             self.activate(active, window, cx);
         }
-        if simulator {
-            // Migrate once, even if the simulator was the only tab. Wait
+        if played {
+            // A draft was a tab of the editor once: it is in Limited now.
+            // Migrate once, even if it was the only tab. Wait
             // for the editor window to finish opening before giving focus away.
             self.save_session(cx);
             cx.defer_in(window, move |this, window, cx| {
                 if this.root(cx) == root {
-                    this.open_drafts(window, cx);
+                    this.open_drafts_in(super::drafts::Mode::Limited, window, cx);
                 }
             });
         }

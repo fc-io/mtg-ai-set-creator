@@ -14,8 +14,7 @@ pub enum WorkspaceKind {
     Set,
     /// Play Mode's Constructed, on the Play library (`constructed/`).
     Constructed,
-    /// Play Mode's Limited. Nothing opens it yet: Limited is still its
-    /// old view (`draft_view/`).
+    /// Play Mode's Limited, on the sets added to it (`limited/`).
     Limited,
 }
 

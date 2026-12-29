@@ -5,15 +5,14 @@
 use super::scripted::Scripted;
 use super::tests_llm::{MODEL, PLAN, settle, until_asked};
 use super::*;
-use crate::draft_view::DraftView;
 use gpui_kit::TestAppContext;
 use std::rc::Rc;
 // `super::*` brings in gpui's `test` macro; `#[test]` must stay the built-in one.
 use std::prelude::v1::test;
 
 /// A Play library with one constructed set and two decks of it, and
-/// Play Mode on it; (Play Mode, its constructed table, the folders).
-fn play_mode(cx: &mut TestAppContext) -> (Entity<DraftView>, Entity<GameView>, [tempfile::TempDir; 2]) {
+/// its games' page; (the page, the folders).
+fn page(cx: &mut TestAppContext) -> (Entity<GameView>, [tempfile::TempDir; 2]) {
     let (library_dir, set_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let set = card::platform::canonical(set_dir.path()).unwrap();
     std::fs::write(set.join("set.toml"), "name = 'Test'\ncode = 'TST'\n").unwrap();
@@ -21,8 +20,8 @@ fn play_mode(cx: &mut TestAppContext) -> (Entity<DraftView>, Entity<GameView>, [
     std::fs::write(set.join("card/alpha.toml"), "name = 'Alpha'\ntype_line = 'Creature'\nmana_cost = '{G}'\n").unwrap();
     card::history::History::open(&set).unwrap().commit("Snapshot").unwrap();
     let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
-    let play = crate::draft_view::Play::open(Some(library_dir.path().to_owned()), &[candidate], vec![]);
-    let library = play.library.clone().unwrap();
+    let library = card::play::Library::open(library_dir.path()).unwrap();
+    library.register(&[candidate]).unwrap();
     let collection = library.new_collection(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Burn", "Green"] {
         let stem = library.new_deck(&collection, name).unwrap();
@@ -31,10 +30,8 @@ fn play_mode(cx: &mut TestAppContext) -> (Entity<DraftView>, Entity<GameView>, [
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);
         library.save_deck_and_commit(&stem, &deck).unwrap();
     }
-    let view = cx.new(|cx| DraftView::play_mode(None, play, cx));
-    view.update(cx, |v, cx| v.open_constructed_games(cx));
-    let table = view.read_with(cx, |v, _| v.constructed_games().cloned()).unwrap();
-    (view, table, [library_dir, set_dir])
+    let table = cx.new(|cx| GameView::constructed(library, cx));
+    (table, [library_dir, set_dir])
 }
 
 /// A constructed game between two people, dealt and open; its ID.
@@ -61,7 +58,7 @@ fn listed(table: &Entity<GameView>, cx: &mut TestAppContext) -> Vec<String> {
 /// before, nothing left deleted.
 #[gpui_kit::test]
 fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
-    let (_view, table, dirs) = play_mode(cx);
+    let (table, dirs) = page(cx);
     let (first, second) = (new_game(&table, cx), new_game(&table, cx));
     table.update(cx, |v, _| v.show_home());
     let before = listed(&table, cx);
@@ -114,7 +111,7 @@ fn delete_and_undo_leave_the_games_as_they_were(cx: &mut TestAppContext) {
 /// asked. Undo brings it back.
 #[gpui_kit::test]
 fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppContext) {
-    let (_view, table, dirs) = play_mode(cx);
+    let (table, dirs) = page(cx);
     let t = Rc::new(Scripted::new(MODEL));
     let held = t.hold();
     table.update(cx, |v, cx| {
@@ -157,7 +154,7 @@ fn deleting_the_open_game_closes_it_and_drops_its_bots_move(cx: &mut TestAppCont
 /// wrote the file again.
 #[gpui_kit::test]
 fn a_game_deleted_in_another_window_is_never_saved_again(cx: &mut TestAppContext) {
-    let (_view, table, dirs) = play_mode(cx);
+    let (table, dirs) = page(cx);
     let id = new_game(&table, cx);
     let library = card::play::Library::open(dirs[0].path()).unwrap();
     let other = cx.new(|cx| GameView::constructed(library.clone(), cx));
@@ -186,7 +183,7 @@ fn a_game_deleted_in_another_window_is_never_saved_again(cx: &mut TestAppContext
 /// with Delete, which clears it into the archive; Undo brings it back.
 #[gpui_kit::test]
 fn a_game_file_that_doesnt_read_can_be_cleared_and_brought_back(cx: &mut TestAppContext) {
-    let (_view, table, dirs) = play_mode(cx);
+    let (table, dirs) = page(cx);
     let games = dirs[0].path().join(store::DIR);
     std::fs::create_dir_all(&games).unwrap();
     std::fs::write(games.join("broken.json"), "{ half a sync").unwrap();
@@ -219,7 +216,7 @@ fn a_broken_files_game_id_is_its_name_in_games() {
 /// does nothing and keeps the notice.
 #[gpui_kit::test]
 fn a_double_click_on_delete_deletes_one_game(cx: &mut TestAppContext) {
-    let (_view, table, dirs) = play_mode(cx);
+    let (table, dirs) = page(cx);
     for _ in 0..3 {
         new_game(&table, cx);
     }

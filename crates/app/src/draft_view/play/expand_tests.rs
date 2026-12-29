@@ -129,10 +129,10 @@ fn it_goes_back_with_the_deck_area(cx: &mut TestAppContext) {
     let (title, area) =
         (cx.debug_bounds("expanded-title").unwrap(), cx.update(|window, _| window.find("main-area").bounds()));
     assert!(area.top() - title.bottom() > px(16.), "{title:?} {area:?}");
-    // Home; and there is nothing to fill it with there.
+    // The lobby; and there is nothing to fill it with there.
     window
         .update(cx, |v, _, cx| {
-            v.navigate(Page::History);
+            v.navigate(Page::Lobby);
             cx.notify();
         })
         .unwrap();

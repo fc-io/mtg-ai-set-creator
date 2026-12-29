@@ -1,66 +1,53 @@
 //! Play Mode is a native window of its own: one for the app, not a second
 //! editor and not a set's. It stays open while editors open, switch or
-//! close their sets, until it is closed or the app quits, and it holds the
-//! only [`DraftView`] (and its bot jobs).
+//! close their sets, until it is closed or the app quits.
 //!
-//! The view drafts and plays limited in one set at a time and keeps
-//! constructed decks and games in the Play library (`draft_view/sets.rs`).
-//! Whose watcher and history serve that set depends on the editors
-//! ([`routes`]): an editor with the set open keeps today's route (its
-//! watcher reports changes to the view, its history commits Play Mode's
-//! writes and syncs them to GitHub); with none, Play Mode watches the set
-//! and commits its own `drafts/` and `games/` writes. Play Mode never
-//! takes a set's lock.
+//! It shows one of three things ([`PlayMode`]): its start screen ([`start`]),
+//! Constructed's workspace on the Play library ([`constructed`]) or
+//! Limited's on the sets added to it ([`limited`]). Who watches those sets
+//! and whose history commits what is played in them depends on the editors
+//! ([`routes`]): an editor with the set open commits Play Mode's writes and
+//! syncs them to GitHub; with none, Play Mode commits its own `drafts/` and
+//! `games/` writes. Play Mode never takes a set's lock.
 
 use std::path::{Path, PathBuf};
 
+use card::play::{Candidate, Library};
 use card::print_run::{self, Folder};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use super::{CloseActiveTab, MinimizeWindow, ResetZoom, Workspace, ZoomIn, ZoomOut, ZoomWindow, switcher};
-use crate::draft_view::{DraftEvent, DraftView, Mode, Play};
 use crate::{theme, zoom};
 
+mod constructed;
 pub(crate) mod limited;
 pub(crate) mod placement;
 mod routes;
+mod start;
 #[cfg(test)]
 pub(super) mod tests;
 
-/// The window and its view. Only the native window holds them alive:
-/// closing it releases the view, its tasks and its routes.
+/// Play Mode's two modes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Mode {
+    /// The sets added to it: Booster draft, Sealed and Arena, and their
+    /// games.
+    Limited,
+    /// Decks from several sets, and their games.
+    Constructed,
+}
+
+/// The window and what is in it. Only the native window holds that alive:
+/// closing it releases the workspaces, their tasks and the routes.
 #[derive(Default)]
-struct PlayModeWindow(Option<(AnyWindowHandle, WeakEntity<DraftView>, WeakEntity<Simulator>)>);
+struct PlayModeWindow(Option<(AnyWindowHandle, WeakEntity<PlayMode>)>);
 impl Global for PlayModeWindow {}
 
-/// Play Mode's window and view, if it is open.
-pub(crate) fn play_mode(cx: &App) -> Option<(AnyWindowHandle, Entity<DraftView>)> {
-    let (handle, view, _) = cx.try_global::<PlayModeWindow>()?.0.as_ref()?;
-    Some((*handle, view.upgrade()?))
-}
-
-/// Play Mode's window, if it is open.
-#[cfg(test)]
-pub(crate) fn play_mode_window(cx: &App) -> Option<AnyWindowHandle> {
-    play_mode(cx).map(|(handle, _)| handle)
-}
-
-/// Whether Play Mode drafts in the set at `root` now.
-fn uses(view: &Entity<DraftView>, root: &Path, cx: &App) -> bool {
-    view.read(cx).limited().is_some_and(|limited| limited == card::platform::canonical_or_same(root))
-}
-
-/// Play Mode's window while it drafts in the set at `root`.
-#[cfg(test)]
-pub(crate) fn draft_window(root: &Path, cx: &App) -> Option<AnyWindowHandle> {
-    play_mode(cx).filter(|(_, view)| uses(view, root, cx)).map(|(handle, _)| handle)
-}
-
-/// Play Mode's view while it drafts in the set at `root`: the editor with
-/// that set open reports its changes to it.
-pub(crate) fn draft_view(root: &Path, cx: &App) -> Option<Entity<DraftView>> {
-    play_mode(cx).filter(|(_, view)| uses(view, root, cx)).map(|(_, view)| view)
+/// Play Mode's window and what is in it, if it is open.
+pub(crate) fn play_mode(cx: &App) -> Option<(AnyWindowHandle, Entity<PlayMode>)> {
+    let (handle, play) = cx.try_global::<PlayModeWindow>()?.0.as_ref()?;
+    Some((*handle, play.upgrade()?))
 }
 
 /// The Play library's folder: the app's ([`crate::play_library::dir`]),
@@ -75,7 +62,7 @@ pub(super) fn library_dir() -> Option<PathBuf> {
 
 /// The sets Play Mode may know: the editors' and those the app knows of
 /// (`crate::play_library::candidates`).
-pub(super) fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
+pub(super) fn candidates(editors: &[PathBuf]) -> Vec<Candidate> {
     let mut all = crate::play_library::candidates(editors.first().map(PathBuf::as_path));
     for root in editors.iter().skip(1) {
         all.extend(crate::play_library::candidates_from(Some(root), &[], None));
@@ -83,68 +70,41 @@ pub(super) fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
     all
 }
 
-/// Opens Play Mode, or brings it to the front. `set` (an editor's) is the
-/// set to draft in when the window opens, or when Play Mode has none yet;
-/// with `switch`, also when it drafts in another (Simulate Draft). The
-/// Draft Lobby `mode` leads to is always that set's.
-/// `editors` are the sets editor windows have open. With `mode`, Play Mode
-/// goes to it, skipping the start screen ([`DraftView::open_mode`]);
-/// without, a new window starts there and an open one stays as it is.
+/// Opens Play Mode, or brings it to the front. `editors` are the sets
+/// editor windows have open. In `mode` it skips the start screen; without, a
+/// new window starts there and an open one stays as it is.
 fn open(
-    set: Option<PathBuf>,
-    switch: bool,
     editors: Vec<PathBuf>,
     display: Option<std::rc::Rc<dyn PlatformDisplay>>,
     mode: Option<Mode>,
     cx: &mut App,
-) -> anyhow::Result<Entity<DraftView>> {
-    let view = open_window(set.clone(), switch, editors, display, cx)?;
-    if mode == Some(Mode::Limited) && !switch && limited::is_on(cx) {
-        limited::show(cx);
-        return Ok(view);
-    }
-    if mode.is_some() {
-        limited::hide(cx);
-    }
-    match mode {
-        Some(Mode::Limited) => view.update(cx, |view, cx| view.open_limited_in(set, cx)),
-        Some(_) => view.update(cx, |view, cx| view.open_mode(mode, cx)),
-        None => {}
-    }
-    Ok(view)
-}
-
-fn open_window(
-    set: Option<PathBuf>,
-    switch: bool,
-    editors: Vec<PathBuf>,
-    display: Option<std::rc::Rc<dyn PlatformDisplay>>,
-    cx: &mut App,
-) -> anyhow::Result<Entity<DraftView>> {
-    if let Some((handle, view)) = play_mode(cx) {
-        view.update(cx, |view, cx| view.refresh_sets(editors, cx));
-        if let Some(set) = set
-            && (switch || view.read(cx).limited().is_none())
-        {
-            view.update(cx, |view, cx| view.use_set(Some(set), cx));
-        }
+) -> anyhow::Result<()> {
+    if let Some((handle, play)) = play_mode(cx) {
+        play.update(cx, |play, cx| play.refresh_sets(editors, cx));
         handle
             .update(cx, |_, window, cx| {
                 window.activate_window();
-                let limited = limited::shown(cx).map(|(_, workspace)| workspace.focus_handle(cx));
-                limited.unwrap_or_else(|| view.read(cx).focus_handle(cx)).focus(window, cx);
+                play.read(cx).focus_handle(cx).focus(window, cx);
             })
             .ok();
-        return Ok(view);
+    } else {
+        let options = placement::options(display, cx);
+        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| PlayMode::new(editors, window, cx)))?;
     }
-    let options = placement::options(display, cx);
-    let (_, shell) =
-        gpui_kit::open_window(options, cx, |window, cx| cx.new(|cx| Simulator::new(set, editors, window, cx)))?;
-    Ok(shell.read(cx).view.clone())
+    match mode {
+        Some(Mode::Limited) => limited::show(Workspace::show_some_tab, cx),
+        Some(Mode::Constructed) => {
+            if let Some((_, play)) = play_mode(cx) {
+                play.update(cx, |play, cx| play.show_constructed(cx));
+            }
+        }
+        None => {}
+    }
+    Ok(())
 }
 
 /// Opens Play Mode from no editor (its own window's keys, the screenshot
-/// script): the set it drafted in last.
+/// script).
 pub(crate) fn open_play_mode(cx: &mut App) {
     open_play_mode_in(None, cx);
 }
@@ -152,7 +112,7 @@ pub(crate) fn open_play_mode(cx: &mut App) {
 /// As [`open_play_mode`], in `mode` (none: as Play Mode itself opens).
 pub(crate) fn open_play_mode_in(mode: Option<Mode>, cx: &mut App) {
     let editors = switcher::open_sets(None, cx);
-    if let Err(err) = open(None, false, editors, None, mode, cx) {
+    if let Err(err) = open(editors, None, mode, cx) {
         eprintln!("mtg-ai-set-creator: can't open Play Mode: {err:#}");
     }
 }
@@ -162,8 +122,8 @@ pub(crate) fn open_play_mode_in(mode: Option<Mode>, cx: &mut App) {
 pub(super) fn show_collection(folder: String, cx: &mut App) {
     cx.defer(move |cx| {
         open_play_mode_in(Some(Mode::Constructed), cx);
-        let Some((handle, view)) = play_mode(cx) else { return };
-        let Some(constructed) = view.read(cx).constructed_workspace() else { return };
+        let Some((handle, play)) = play_mode(cx) else { return };
+        let Some(constructed) = play.read(cx).constructed_workspace().cloned() else { return };
         handle
             .update(cx, |_, window, cx| constructed.update(cx, |this, cx| this.collection_arrived(&folder, window, cx)))
             .ok();
@@ -171,51 +131,59 @@ pub(super) fn show_collection(folder: String, cx: &mut App) {
 }
 
 impl Workspace {
-    /// Play Mode, drafting in this window's set if it opens now.
+    /// Play Mode, on its start screen if it opens now.
     pub(super) fn open_drafts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_play_mode(false, None, window, cx);
+        self.show_play_mode(None, window, cx);
     }
 
     /// Play Mode in `mode`, skipping its start screen (Play Mode ▸ Limited,
-    /// Play Mode ▸ Constructed).
+    /// Play Mode ▸ Constructed). Limited shows this window's set there: its
+    /// Draft Lobby, the set added if it wasn't.
     pub(super) fn open_drafts_in(&mut self, mode: Mode, window: &mut Window, cx: &mut Context<Self>) {
-        self.show_play_mode(false, Some(mode), window, cx);
+        if mode == Mode::Limited && self.has_set_open() {
+            let root = self.root(cx);
+            self.open_limited(move |limited, window, cx| limited.show_set(&root, window, cx), window, cx);
+        } else {
+            self.show_play_mode(Some(mode), window, cx);
+        }
     }
 
-    /// Simulate Draft goes to setup in this set: the booster file's, else
-    /// the set's own source. Plain opens never reset a draft in progress.
+    /// Simulate Draft goes to this set's Draft Lobby, on a Booster draft of
+    /// the booster file, else of the set's own source. A draft in progress
+    /// keeps its tab.
     pub(super) fn simulate_draft(&mut self, path: &Path, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(folder) = print_run::folder_of(path) else { return };
-        if !self.has_set_open() {
-            return;
-        }
-        if let Some(view) = self.show_play_mode(true, Some(Mode::Limited), window, cx) {
-            view.update(cx, |view, cx| view.setup(print_run::stem_of(path), folder == Folder::Boosters, cx));
-        }
+        let Some(folder) = print_run::folder_of(path).filter(|_| self.has_set_open()) else { return };
+        let (root, source) = (self.root(cx), (print_run::stem_of(path), folder == Folder::Boosters));
+        self.open_limited(move |limited, window, cx| limited.simulate_in(&root, source, window, cx), window, cx);
     }
 
-    fn show_play_mode(
+    /// Play Mode on Limited, where `then` says what to show.
+    fn open_limited(
         &mut self,
-        switch: bool,
-        mode: Option<Mode>,
+        then: impl FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>) + 'static,
         window: &Window,
         cx: &mut Context<Self>,
-    ) -> Option<Entity<DraftView>> {
+    ) {
+        if self.show_play_mode(None, window, cx) {
+            limited::show(then, cx);
+        }
+    }
+
+    /// Whether Play Mode is open now; why it isn't is in the status bar.
+    fn show_play_mode(&mut self, mode: Option<Mode>, window: &Window, cx: &mut Context<Self>) -> bool {
         let set = self.has_set_open().then(|| self.root(cx));
         if set.is_some() {
-            // Setup reads runs, booster files and cards straight from disk.
+            // The lobby reads runs, booster files and cards from disk.
             self.write_all(cx);
         }
         let mut editors = switcher::open_sets(Some(&cx.entity()), cx);
-        editors.splice(0..0, set.clone());
-        match open(set, switch, editors, window.display(cx), mode, cx) {
-            Ok(view) => Some(view),
-            Err(err) => {
-                self.notice = Some(format!("Can't open Play Mode: {err}").into());
-                cx.notify();
-                None
-            }
+        editors.splice(0..0, set);
+        let opened = open(editors, window.display(cx), mode, cx);
+        if let Err(err) = &opened {
+            self.notice = Some(format!("Can't open Play Mode: {err}").into());
+            cx.notify();
         }
+        opened.is_ok()
     }
 
     /// An editor window closing doesn't close Play Mode, which may be
@@ -232,55 +200,56 @@ impl Workspace {
     }
 }
 
-/// The shell, for tests to call what its watcher and window would.
-#[cfg(test)]
-struct Shell(WeakEntity<Simulator>);
-#[cfg(test)]
-impl Global for Shell {}
-
-struct Simulator {
-    view: Entity<DraftView>,
+/// What Play Mode's window shows, and the Play library it plays from.
+pub(crate) struct PlayMode {
+    window: AnyWindowHandle,
+    /// The start screen's keys.
+    keys: FocusHandle,
+    /// None when its folder can't be opened.
+    library: Option<Library>,
+    /// The sets editor windows have open.
+    editors: Vec<PathBuf>,
+    /// None on the start screen.
+    mode: Option<Mode>,
+    /// Constructed's workspace ([`constructed`]); none without a library.
+    constructed: Option<Entity<Workspace>>,
+    /// Limited's workspace ([`limited`]), once opened.
+    limited: Option<Entity<Workspace>>,
     /// A press on empty title bar, as the editor's
     /// (`Workspace::title_bar_should_move`).
     title_bar_should_move: bool,
     placement: Option<placement::Placement>,
     routes: routes::Routes,
-    /// Limited's workspace ([`limited`]), once opened, and whether it shows.
-    limited: Option<Entity<Workspace>>,
-    limited_shown: bool,
     _subscriptions: Vec<Subscription>,
 }
 
-impl Simulator {
-    fn new(set: Option<PathBuf>, editors: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+/// Opens the Play library with the sets the app knows of registered in it.
+fn open_library(editors: &[PathBuf]) -> Option<Library> {
+    let opened = Library::open(&library_dir()?).and_then(|library| {
+        library.register(&candidates(editors))?;
+        Ok(library)
+    });
+    opened.inspect_err(|err| eprintln!("mtg-ai-set-creator: can't open the Play library: {err:#}")).ok()
+}
+
+/// Whether two set folders are the same, canonically.
+fn same(a: &Path, b: &Path) -> bool {
+    card::platform::canonical_or_same(a) == card::platform::canonical_or_same(b)
+}
+
+impl PlayMode {
+    fn new(editors: Vec<PathBuf>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let handle = window.window_handle();
         window.set_window_title("Play Mode");
-        let play = Play::open(library_dir(), &candidates(&editors), editors);
-        let set = set.or_else(|| play.last_limited());
-        let view = cx.new(|cx| {
-            let mut view = DraftView::play_mode(None, play, cx);
-            // The start screen, which a new set leaves as it is.
-            view.open_start(cx);
-            view.use_set(set, cx);
-            view
+        cx.set_global(PlayModeWindow(Some((handle, cx.weak_entity()))));
+        // The window's one close handler (a window has one): Constructed
+        // holds the close while a deck can't be saved.
+        let this = cx.weak_entity();
+        window.on_window_should_close(cx, move |_, cx| {
+            let constructed = this.upgrade().and_then(|this| this.read(cx).constructed.clone());
+            constructed.is_none_or(|view| view.update(cx, |view, cx| view.may_close(cx)))
         });
-        view.update(cx, |view, cx| view.mount_constructed(window, cx));
-        // The start screen's keys, not Constructed's, which made its tabs.
-        view.read(cx).focus_handle(cx).focus(window, cx);
-        // The window's one close handler (a window has one): it asks each
-        // page of Play Mode, in order, until one holds the close
-        // ([`DraftView::on_close_check`]).
-        let pages = view.downgrade();
-        window.on_window_should_close(cx, move |window, cx| {
-            let Some(pages) = pages.upgrade() else { return true };
-            let checks = pages.read(cx).close_checks();
-            checks.iter().all(|check| check(window, cx))
-        });
-        cx.set_global(PlayModeWindow(Some((handle, view.downgrade(), cx.weak_entity()))));
-        #[cfg(test)]
-        cx.set_global(Shell(cx.weak_entity()));
         let subscriptions = vec![
-            cx.subscribe(&view, |this, _, event, cx| this.draft_event(event, cx)),
             cx.observe_window_bounds(window, |this, window, cx| {
                 if let Some(placement) = placement::Placement::capture(window, cx) {
                     this.placement = Some(placement);
@@ -294,8 +263,7 @@ impl Simulator {
             }),
             cx.on_window_closed(move |cx, id| {
                 if id == handle.window_id() {
-                    let ours =
-                        |global: &PlayModeWindow| global.0.as_ref().is_some_and(|(window, ..)| *window == handle);
+                    let ours = |global: &PlayModeWindow| global.0.as_ref().is_some_and(|(window, _)| *window == handle);
                     if cx.try_global::<PlayModeWindow>().is_some_and(ours) {
                         cx.set_global(PlayModeWindow(None));
                     }
@@ -305,7 +273,7 @@ impl Simulator {
                 this.closing(cx);
                 // The collections shared, once more; on a quit, the workspace
                 // does and waits for it.
-                if let Some(constructed) = this.view.read(cx).constructed_workspace() {
+                if let Some(constructed) = &this.constructed {
                     constructed.update(cx, |this, cx| this.github_project_closing(cx));
                 }
             }),
@@ -315,25 +283,78 @@ impl Simulator {
             }),
         ];
         let mut this = Self {
+            window: handle,
+            keys: cx.focus_handle(),
+            library: open_library(&editors),
+            editors,
+            mode: None,
+            constructed: None,
+            limited: None,
             placement: placement::Placement::capture(window, cx),
             title_bar_should_move: false,
             routes: Default::default(),
-            limited: None,
-            limited_shown: false,
-            view,
             _subscriptions: subscriptions,
         };
-        let limited = this.view.read(cx).limited().map(Path::to_path_buf);
-        this.watch_limited(limited, cx);
+        this.mount_constructed(window, cx);
+        // The start screen's keys, not Constructed's, which made its tabs.
+        this.keys.focus(window, cx);
         this.watch_library(cx);
         this
+    }
+
+    #[cfg(test)]
+    pub(crate) fn mode(&self) -> Option<Mode> {
+        self.mode
+    }
+
+    #[cfg(test)]
+    pub(crate) fn library(&self) -> Option<&Library> {
+        self.library.as_ref()
+    }
+
+    /// The workspace that shows, whole: none on the start screen, nor in
+    /// Constructed without a library.
+    fn shown(&self) -> Option<&Entity<Workspace>> {
+        match self.mode? {
+            Mode::Limited => self.limited.as_ref(),
+            Mode::Constructed => self.constructed.as_ref(),
+        }
+    }
+
+    /// Goes to `mode` (none: the start screen). The workspace left keeps its
+    /// tabs, but its tables go out of sight, so that no bot moves unseen.
+    fn go(&mut self, mode: Option<Mode>, cx: &mut Context<Self>) {
+        self.mode = mode;
+        for (of, workspace) in [(Mode::Limited, &self.limited), (Mode::Constructed, &self.constructed)] {
+            if let Some(workspace) = workspace {
+                workspace.update(cx, |workspace, cx| workspace.sync_game_visibility(mode == Some(of), cx));
+            }
+        }
+        cx.notify();
     }
 
     /// The window came to the front: editors may have opened sets meanwhile,
     /// to list first and, when new to Play Mode, to register.
     fn activated(&mut self, cx: &mut Context<Self>) {
         let editors = switcher::open_sets(None, cx);
-        self.view.update(cx, |view, cx| view.refresh_sets(editors, cx));
+        self.refresh_sets(editors, cx);
+    }
+
+    /// The sets editor windows have open now. Only a set no editor had open
+    /// before is registered: the Recent list and the Sample Set are
+    /// registered once, as the window opens.
+    fn refresh_sets(&mut self, editors: Vec<PathBuf>, cx: &mut Context<Self>) {
+        let new: Vec<Candidate> = editors
+            .iter()
+            .filter(|root| !self.editors.iter().any(|known| same(known, root)))
+            .flat_map(|root| crate::play_library::candidates_from(Some(root), &[], None))
+            .collect();
+        self.editors = editors;
+        let Some(library) = self.library.as_ref().filter(|_| !new.is_empty()) else { return };
+        match library.register(&new) {
+            Ok(_) => self.limited_library_changed(cx),
+            Err(err) => eprintln!("mtg-ai-set-creator: can't add to Play Mode's sets: {err:#}"),
+        }
     }
 
     /// The window is going: remember where it was, and commit what waits.
@@ -343,20 +364,11 @@ impl Simulator {
         }
         self.commit_now(cx);
     }
+}
 
-    fn draft_event(&mut self, event: &DraftEvent, cx: &mut Context<Self>) {
-        match event {
-            DraftEvent::Changed(file) => {
-                let Some(root) = self.view.read(cx).limited().map(Path::to_path_buf) else { return };
-                self.set_file_changed(root, file.clone(), cx);
-            }
-            DraftEvent::Library => self.library_changed(cx),
-            DraftEvent::Limited(root) => self.watch_limited(root.clone(), cx),
-            DraftEvent::Open(path) => self.open_card(path.clone(), cx),
-            DraftEvent::Editor(root, task) => self.editor_task(root.clone(), task.clone(), cx),
-            // Only from a pane, which Limited's workspace has.
-            DraftEvent::Games(_) | DraftEvent::Close(_) | DraftEvent::SamePacks(_) => {}
-        }
+impl Focusable for PlayMode {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.shown().map_or_else(|| self.keys.clone(), |workspace| workspace.focus_handle(cx))
     }
 }
 
@@ -375,8 +387,8 @@ pub(super) fn bind_keys(cx: &mut App) {
     crate::game_view::bind_keys(cx);
 }
 
-impl Simulator {
-    /// The title bar of Play Mode's other pages: the window's is the app's
+impl PlayMode {
+    /// The title bar of Play Mode's start screen: the window's is the app's
     /// own ([`placement::options`]), since Constructed has the editor's.
     fn render_title_bar(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         super::render::title_bar_frame(window, cx, |this: &mut Self| &mut this.title_bar_should_move)
@@ -385,12 +397,12 @@ impl Simulator {
     }
 }
 
-impl Render for Simulator {
+impl Render for PlayMode {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Constructed and Limited are the editor's workspace, whole: its title bar, its
-        // menus and its zoom are its own.
-        let constructed = self.shown_limited().or_else(|| self.view.read(cx).shown_constructed());
-        if constructed.is_none() && window.is_window_active() {
+        // Constructed and Limited are the editor's workspace, whole: its title
+        // bar, its menus and its zoom are its own.
+        let workspace = self.shown().cloned();
+        if workspace.is_none() && window.is_window_active() {
             crate::menus::update(
                 crate::commands::MenuState { draft_fullscreen: Some(window.is_fullscreen()), ..Default::default() },
                 cx,
@@ -407,9 +419,7 @@ impl Render for Simulator {
             .font_family(theme::UI_FONT_FAMILY)
             .on_action(|_: &CloseActiveTab, window, _| window.remove_window())
             .on_action(|_: &ToggleDraftFullscreen, window, _| window.toggle_fullscreen())
-            .on_action(cx.listener(|this, _: &super::OpenShortcuts, _, cx| {
-                crate::shortcuts::open(this.view.read(cx).shortcuts_part(), cx);
-            }))
+            .on_action(|_: &super::OpenShortcuts, _, cx| crate::shortcuts::open(crate::shortcuts::Part::Common, cx))
             .on_action(|_: &MinimizeWindow, window, _| window.minimize_window())
             .on_action(|_: &ZoomWindow, window, _| window.zoom_window())
             .on_action(|_: &ZoomIn, _, cx| zoom::step(zoom::Step::In, cx))
@@ -417,11 +427,11 @@ impl Render for Simulator {
             .on_action(|_: &ResetZoom, _, cx| zoom::step(zoom::Step::Reset, cx))
             .flex()
             .flex_col()
-            .map(|el| match constructed {
+            .map(|el| match workspace {
                 Some(workspace) => el.child(workspace),
                 None => el
                     .child(self.render_title_bar(window, cx))
-                    .child(div().flex_1().min_h_0().child(zoom::zoomed(self.view.clone(), zoom::get(cx)))),
+                    .child(div().flex_1().min_h_0().child(zoom::zoomed(self.start_screen(cx), zoom::get(cx)))),
             })
     }
 }

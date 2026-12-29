@@ -1,24 +1,20 @@
 //! Where Play Mode's writes go, and who tells it about changes.
 //!
-//! - The limited set while an editor window has it open: that editor's
-//!   watcher reports changes to the view (`watch.rs`), its history commits
-//!   the `drafts/` and `games/` files Play Mode writes (coalesced with its
-//!   other edits, which also schedules GitHub sync), and Edit Card opens
-//!   the card there.
-//! - The limited set while no editor has it open: Play Mode watches the
-//!   set itself and commits its own writes, once they settle as the
-//!   editor's do, with `card::play::commit_set_files`: only those files,
+//! - A set added to Limited ([`super::limited`]) is watched from here all
+//!   the time, an editor on it or not, so nothing falls between two watchers
+//!   as an editor opens or closes; that editor's reports aren't needed then.
+//! - While an editor window has the set open, its history commits the
+//!   `drafts/` and `games/` files Play Mode writes (coalesced with its other
+//!   edits, which also schedules GitHub sync), and Edit Card opens the card
+//!   there.
+//! - While none has, Play Mode commits its own writes, once they settle as
+//!   the editor's do, with `card::play::commit_set_files`: only those files,
 //!   never the set's lock. GitHub gets them the next time the set is open
 //!   in an editor. Edit Card opens the set in an editor first.
-//! - A set added to Limited's workspace ([`super::limited`]): Play Mode
-//!   watches it all the time, an editor on it or not, so nothing falls
-//!   between two watchers as an editor opens or closes; that editor's
-//!   reports aren't needed there then. A folder is watched here once,
-//!   whether the old view, Limited or both have it.
 //! - The Play library: watched, and committed to its own history.
 //!
 //! Play Mode's own commits take the writes it is told of
-//! (`DraftEvent::Changed`) and, as a second source, what its watcher sees
+//! (`LimitedEvent::Changed`) and, as a second source, what its watcher sees
 //! change directly in the set's `drafts/` and `games/` (a game saved in the
 //! background after Play Mode moved on). A commit that fails (the set's
 //! index held by another commit) is tried once more.
@@ -37,7 +33,7 @@ use card::history;
 use gpui_kit::*;
 
 use super::super::{Workspace, switcher, watch};
-use super::Simulator;
+use super::PlayMode;
 use crate::draft_view::EditorTask;
 
 /// A folder watched, and the task taking in its bursts of changes. No
@@ -53,11 +49,8 @@ pub(super) struct Routes {
     commit: Option<Task<()>>,
     library_first: Option<Instant>,
     library_commit: Option<Task<()>>,
-    /// The sets watched, by folder: the old view's while it is picked, and
-    /// Limited's `added`.
+    /// The sets watched, by folder: those added to Limited that are there.
     pub(super) watches: BTreeMap<PathBuf, Watch>,
-    /// Those added to Limited's workspace that are there.
-    added: Vec<PathBuf>,
     library_watch: Option<Watch>,
     /// What to do once its set is open in the editor opened for it.
     waiting: Option<Subscription>,
@@ -86,8 +79,8 @@ fn set_of(path: &Path) -> Option<PathBuf> {
     path.ancestors().skip(1).find(|dir| dir.join(card::project::SET_FILE).is_file()).map(Path::to_path_buf)
 }
 
-impl Simulator {
-    /// The limited set's `file` changed: to its editor's history, or into
+impl PlayMode {
+    /// `file` of the set at `root` changed: to its editor's history, or into
     /// Play Mode's own commit once edits settle.
     pub(super) fn set_file_changed(&mut self, root: PathBuf, file: String, cx: &mut Context<Self>) {
         if let Some((_, editor)) = switcher::editor_for(&root, None, cx) {
@@ -170,7 +163,7 @@ impl Simulator {
             cx.background_executor().timer(wait).await;
             this.update(cx, |this, cx| {
                 this.routes.library_first = None;
-                if let Some(library) = this.view.read(cx).library().cloned() {
+                if let Some(library) = this.library.clone() {
                     cx.background_spawn(async move { commit_library(&library) }).detach();
                 }
             })
@@ -188,34 +181,17 @@ impl Simulator {
         }
         self.routes.library_first = None;
         self.routes.library_commit = None;
-        if let Some(library) = self.view.read(cx).library() {
+        if let Some(library) = &self.library {
             commit_library(library);
         }
     }
 
-    /// Watches the limited set at `root` (none: stops).
-    pub(super) fn watch_limited(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
-        // Play Mode's set is the folder it plays in, whatever its set.toml is.
-        if let Some(root) = &root {
-            card::links::opened(root);
-        }
-        self.watch_sets(root, cx);
-    }
-
-    /// Watches `added`, the sets in Limited's workspace, and no longer those
-    /// taken out of it.
+    /// Watches `added`, the sets in Limited that are there, and no longer
+    /// those taken out of it. One watched already stays so, with what it is
+    /// about to report.
     pub(super) fn watch_added(&mut self, added: Vec<PathBuf>, cx: &mut Context<Self>) {
-        self.routes.added = added;
-        let limited = self.view.read(cx).limited().map(Path::to_path_buf);
-        self.watch_sets(limited, cx);
-    }
-
-    /// Watches the old view's set `limited` and those added, each once: one
-    /// watched already stays so, with what it is about to report.
-    fn watch_sets(&mut self, limited: Option<PathBuf>, cx: &mut Context<Self>) {
-        let wanted: BTreeSet<PathBuf> = limited.into_iter().chain(self.routes.added.iter().cloned()).collect();
-        self.routes.watches.retain(|root, _| wanted.contains(root));
-        for root in wanted {
+        self.routes.watches.retain(|root, _| added.contains(root));
+        for root in added {
             if self.watches(&root) {
                 continue;
             }
@@ -232,9 +208,9 @@ impl Simulator {
     }
 
     pub(super) fn watch_library(&mut self, cx: &mut Context<Self>) {
-        let Some(root) = self.view.read(cx).library().map(|library| library.root().to_path_buf()) else { return };
+        let Some(root) = self.library.as_ref().map(|library| library.root().to_path_buf()) else { return };
         self.routes.library_watch = self.watch(&root, cx, |this, paths, cx| {
-            this.view.update(cx, |view, cx| view.library_changed(&paths, cx));
+            this.constructed_library_changed(paths, cx);
             this.limited_library_changed(cx);
             this.library_changed(cx);
         });
@@ -272,9 +248,7 @@ impl Simulator {
         Some((Some(watcher), task))
     }
 
-    /// Files of the set at `root`, watched here, changed: Limited's
-    /// workspace follows, and the old view while no editor has the set open
-    /// (that one's watcher tells it otherwise).
+    /// Files of the set at `root`, watched here, changed: Limited follows.
     pub(super) fn limited_changed(&mut self, root: &Path, paths: HashSet<PathBuf>, cx: &mut Context<Self>) {
         // Writes no event named (a game saved in the background, a file from
         // outside) are committed too; one named twice is committed once. With
@@ -286,20 +260,6 @@ impl Simulator {
             self.set_file_changed(root.to_path_buf(), file, cx);
         }
         self.limited_set_files(root, &paths, cx);
-        let elsewhere = self.view.read(cx).limited() != Some(root);
-        if elsewhere || switcher::editor_for(root, None, cx).is_some() {
-            return;
-        }
-        let read_with_set =
-            [card::folders::keywords_dir(root), root.join(card::lang::LOCALES_DIR), root.join(card::card_types::DIR)];
-        let set_changed = paths.contains(&root.join(card::project::SET_FILE))
-            || paths.iter().any(|path| read_with_set.iter().any(|dir| path.starts_with(dir)));
-        let set = set_changed.then(|| card::project::load_set(root).ok()).flatten();
-        let cards = card::folders::cards_dir(root);
-        let cards_changed = paths
-            .iter()
-            .any(|path| card::project::is_card_file(path) || (path.starts_with(&cards) && path.extension().is_none()));
-        self.view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
     }
 
     /// Edit Card: in the editor that has the card's set open, else in one

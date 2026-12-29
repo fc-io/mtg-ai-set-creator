@@ -5,7 +5,7 @@
 use super::*;
 
 /// What the tree says of an event.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct EventSummary {
     pub id: String,
     /// "Draft · Dec 29, 16:51", its tab's name without the date.
@@ -27,6 +27,9 @@ pub(crate) struct EventSummary {
     pub ranks: bool,
     /// Your saved builds, by their number.
     pub builds: usize,
+    /// The most costly card you drafted ([`Draft::signature_card`]), as
+    /// dealt; none before your first pick.
+    pub signature: Option<std::sync::Arc<card::Card>>,
     /// Why it can't be read; the rest but `id` and the names is empty then.
     pub problem: Option<String>,
 }
@@ -96,6 +99,7 @@ impl EventSummary {
             excluded: d.excluded,
             ranks: d.complete() || !d.picks.is_empty(),
             builds,
+            signature: d.signature_card().map(|id| std::sync::Arc::new(d.deal.card(id).clone())),
             problem: None,
         }
     }
@@ -144,7 +148,7 @@ impl DraftView {
 #[cfg(test)]
 impl DraftView {
     pub(crate) fn pane_part(&self) -> Option<Part> {
-        self.shown_part()
+        Some(self.shown_part())
     }
 
     pub(crate) fn start_now(&mut self, cx: &mut Context<Self>) {

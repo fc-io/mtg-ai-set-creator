@@ -225,7 +225,7 @@ pub struct Draft {
     pub watched: Vec<Id>,
     pub guide: Vec<String>,
     pub excluded: bool,
-    /// Closed on Home before it was finished: no bot work, no Same packs,
+    /// Closed before it was finished: no bot work, no Same packs,
     /// no decks for games, nothing counted, until it is reopened. A
     /// finished draft (all picked, your build saved) is never closed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]

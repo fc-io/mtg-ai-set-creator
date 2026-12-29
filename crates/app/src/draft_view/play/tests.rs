@@ -39,7 +39,7 @@ fn cube() -> tempfile::TempDir {
 const BOLT: &str = "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Deal 3 damage.'";
 
 fn start(cx: &mut TestAppContext, root: &Path, deal: Deal) -> Entity<DraftView> {
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.preview = Some(deal);
         v.local = true;
@@ -256,7 +256,7 @@ fn sorting_then_dragging_makes_an_area_custom_and_the_layout_survives_reopening(
         .unwrap();
         let d = on_disk(v);
         assert_eq!((d.layout.main.sort, d.layout.side.sort), (Sort::Color, Sort::Custom));
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
         v.activate(store::read(&root, &d.id).unwrap(), true);
         assert_eq!(v.current.as_ref().unwrap().layout, d.layout, "the same columns after reopening");
         v.sort_area(false, Sort::Cost, cx).unwrap();
@@ -282,7 +282,7 @@ fn a_corrupted_layout_in_the_file_is_repaired_when_the_draft_opens(cx: &mut Test
     });
     fs::write(&file, serde_json::to_string(&json).unwrap()).unwrap();
     view.update(cx, |v, cx| {
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
         let d = store::read(&root, &id).unwrap();
         v.activate(d.clone(), true);
         let shown = d.layout.repaired(&d);

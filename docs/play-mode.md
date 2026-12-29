@@ -1,6 +1,6 @@
 # Play Mode
 
-Play Mode is where you play your sets. **Limited** is one set at a time:
+Play Mode is where you play your sets. **Limited** is for one set's cards:
 draft it in a Booster draft against seven bots, or build alone from a
 Sealed or Arena event, and play the decks on a paper-style table.
 **Constructed** builds decks from the cards of several sets.
@@ -24,16 +24,15 @@ others: an opponent is a bot or a person at the same keyboard
 Plain **Play Mode** opens on its start screen. **Limited** and
 **Constructed** skip it, straight to that mode. Once Play Mode is open,
 plain Play Mode brings it forward as it is; Limited and Constructed
-switch it to their mode, and on macOS Play Mode's own window has them in
-its Play Mode menu too. From a set's editor, Limited opens that set's
-[Draft Lobby](#the-draft-lobby); a draft or another Limited page already
-open stays as it is.
+switch it to their mode, each with its tabs as you left them. From a set's
+editor, Limited opens that set's [Draft Lobby](#the-draft-lobby), and adds
+the set to Limited if it isn't there; a draft already open keeps its tab.
 
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
-while editor windows switch sets or close, until you close it (`⌘W`) or
-quit; everything in it saves as it goes, so close it whenever you like and
-pick up from Limited's **Home** later. It remembers its size and position.
+while editor windows switch sets or close, until you close it or quit
+(`⌘W` closes a tab). Everything in it saves as it goes, so close it whenever you like: your tabs come back. It
+remembers its size and position.
 **Simulate Draft** on a booster file's tab goes straight to the Draft
 Lobby, on a Booster draft with that booster file; on a print run's tab,
 with the set's own source.
@@ -41,51 +40,90 @@ with the set's own source.
 ## Limited and Constructed
 
 A new Play Mode window starts with two choices, **Limited** and
-**Constructed**. Each has its own menu along the top; **Play Mode** at its
-left goes back to the two choices.
+**Constructed**. Each is a window like the set editor's: a project tree
+with a search, tabs and split panes, a status bar and the same keys. Its
+name at the left of the title bar, **Limited ▾** or **Constructed ▾**, is a
+menu that leads to the other.
 
-- **Limited:** **Home** · **Draft Lobby** · **Pick order** · **Set
-  analytics** · **Games** (the set's games). While a draft is open: **←
-  Home** · **Draft table** (once drafting ends, **Deck builder**) ·
-  **Results** · **Replay**. Choosing Limited opens the
-  [**Draft Lobby**](#the-draft-lobby), where events start.
-  **Home** has the set and its draft history.
-- **Constructed:** **← Home** (back to the start) · **Decks** (the
-  collections and their decks) · **Active Games** · **Game Lobby**.
+## Limited
 
-## Choosing sets
+The tree lists the sets you have **added to Limited**, a folder each. In a
+set's folder:
 
-- **Limited** is one set at a time: you draft in it and play its drafted
-  decks. Pick it under **Set** on Home or in the Draft Lobby. The
-  sets listed are those Play Mode knows: the sets open in editor windows
-  (first), your recent sets and the Sample Set. Opening Play Mode from a
-  set's editor picks that set when Play Mode has none yet, and **Simulate
-  Draft** always picks its set. Switching sets leaves an open draft or game
-  the way going Home does: both are saved as they go, and they wait in
-  their set's history on Home. The Draft Lobby stays, and deals from the
-  new set.
-- **Constructed** draws from several sets: each collection you make picks its
-  own sets ([Constructed](#constructed)).
+- **Pick order** and **Set analytics**: how its cards have done
+  ([pick order](#pick-history-and-pick-order), [balance](#balance-checks));
+- **Events**: its drafts, Sealed pools and Arena events, latest first, each
+  with its date and how far it is ("22/45", "build", "done"). Point at one
+  for its boosters, bots and seed. Your saved builds are rows under it. The
+  **+** opens the Draft Lobby;
+- **Closed**, once you have closed an event;
+- **Active Games**: its games that aren't finished;
+- **Draft Lobby**, where [events start](#the-draft-lobby), and **Game
+  Lobby**, where [games do](#games).
 
-A set whose folder is gone (moved, renamed, deleted) shows as missing and
-can't be picked; the line under the list says why, with **Open a Set…** to
-open it from where it is now. Its cards are left out of collections, and decks naming them
-show hints rather than errors. Play Mode keeps the sets it knows in the
-Play library's `sets.toml` ([storage](#where-things-are-saved)).
+A click opens a row in a tab, or shows the tab it has. The **Limited** menu
+has the same places for the set of the open tab, and what can be done with
+the open event. The search finds sets, events by format, boosters and date,
+and named games; **Go to File…** (`⌘P`) finds them in folded sets too. Tabs,
+splits, open folders and widths come back the next time.
+
+**An event** is one tab with four views: **Draft** (the pack, then your
+pool), **Deck**, **Results** and **Replay**. It opens where you are in it.
+Results and Replay are off until there is something to see. **Commands**
+beside it (`⌘⇧K`) has the card under the pointer, what you can do now, and
+the deck's curve and colors; in a narrow pane it is hidden until you ask for
+it. A draft goes on while its tab is open, also behind another tab: the bots
+make this round's picks, then wait for you. Closing the tab stops them, and
+opening the event again goes on; LLM bots wait for **Resume Bots** then.
+
+Right-click an event for **Open**, **Same Packs** (or **Same Offers**),
+**Close Event** or **Reopen Event**, and **Exclude from Rankings**; the same
+is in Commands and in the Limited menu.
+
+- An unfinished event (picks left, or your build not saved) can be
+  **closed**: its bots stop at once, and it moves to **Closed**, out of the
+  pick order, Arena's history, analytics and the games' decks until you
+  **reopen** it, as it was. A finished one can't be closed; exclude it from
+  the rankings instead.
+- One whose file can't be read is listed in red, with why on hover. The
+  others are listed as usual.
+
+### Choosing sets
+
+- **Limited ▸ Add Set…** (or the button at the top of the tree) lists the
+  sets Play Mode knows, those open in an editor first, and **Choose a Set
+  Folder…**. Opening Limited from a set's editor, and **Simulate Draft**, add
+  that set by themselves. The first time Limited opens, it adds every set it
+  knows that has drafts or games already.
+- **Remove from Limited** in a set's right-click menu takes it out of the
+  tree. Its drafts and games stay in the set, and are there again when you
+  add it back.
+- With no set added there are three buttons: **Add Set…**, and **Open a
+  Set…** and **Add Magic Set…**, which go to an editor window.
+- The list is this computer's own, in the Play library's `sets.toml`
+  ([storage](#where-things-are-saved)): nobody you share a set with sees it.
+
+**Constructed** draws from several sets instead: each collection you make
+picks its own ([Constructed](#constructed)).
+
+A set whose folder is gone (moved, renamed, deleted) is grayed out and
+marked missing; point at it for where it was. Its tabs say what to do, with
+**Open a Set…**, and come back with the folder. Its cards are left out of
+collections, and decks naming them show hints rather than errors.
 
 ## The Draft Lobby
 
-One page to start an event, or go on with one, in one set. Top to bottom:
+One page to start an event, or go on with one, in the set whose folder it
+is in. Its tab becomes the event it starts. Top to bottom:
 
-- the **set**;
 - the **format**: Booster draft, Sealed or Arena
   ([choose a format](#choose-a-format)). Another one keeps the boosters and
   the opponents you picked;
 - **Boosters** or **Cards per pack**, only when there is a choice, and the
   deal, with its seed and **Reshuffle**
   ([where the packs come from](#where-the-packs-come-from)). After **Same
-  packs** or **Same offers** on Home it is that event's, and **New packs**
-  or **New offers** deals others;
+  Packs** or **Same Offers** on an event it is that event's, and **New
+  packs** or **New offers** deals others;
 - for a Booster draft the [opponents](#opponents-and-costs) and the
   [pick order](#pick-history-and-pick-order), for Arena
   [what weights the offers](#how-arena-weights-offers);
@@ -93,13 +131,13 @@ One page to start an event, or go on with one, in one set. Top to bottom:
   [why it can't start](#when-a-draft-cant-start);
 - **Go on with**: the set's unfinished events, latest first, each with
   **Resume** or **Build deck**. An event is finished once you save a
-  build; closed ones are on Home.
+  build; those and the closed ones are in the tree.
 
 ## Choose a format
 
 In a Booster draft you and seven opponents each build a Limited deck; in
 Sealed and Arena you build yours alone, with no opponents. Play the decks
-on the [Games](#games) page. Try the sample set's **draft-night** booster
+in a [game](#games). Try the sample set's **draft-night** booster
 file.
 
 - **Booster draft:** three packs per seat. Pick a card, then pass the
@@ -114,7 +152,7 @@ file.
 Sealed and Arena events deal only your seat: there are no bots to pick or
 build, no table to reveal and nothing sent to a provider. Events saved
 before this dealt eight seats; they still open as dealt, with their bots,
-and **Same packs** (or **Same offers**) on one deals your seat's packs
+and **Same Packs** (or **Same Offers**) on one deals your seat's packs
 alone.
 
 ### How Arena weights offers
@@ -146,7 +184,7 @@ neutral. Combine these with picks within each group. The combined history
 is people's alone: offers are weighted, not ordered, so there are no ties
 for LLM picks to break (see [pick order](#pick-history-and-pick-order)).
 Choose **LLM** to weight offers by LLM picks instead. Non-LLM bot decisions
-never affect these offers. Exclude an event on **Home** to leave it out of future deals.
+never affect these offers. **Exclude from Rankings** on an event leaves it out of future deals.
 
 The weight is `1 + (score − 0.5) × n / (n + 12)`. Here `n` counts meaningful
 offers and eligible Sealed pools for the card, using the smaller sample
@@ -155,7 +193,7 @@ Weights stay between 0.5 and 1.5, so low-ranked cards still appear.
 
 Sample three times in proportion to the remaining weights, removing each
 choice until the next trio. Freeze every offer up front. Resuming, replaying
-or choosing **Same offers** keeps those trios even if the rankings change.
+or choosing **Same Offers** keeps those trios even if the rankings change.
 A new Arena uses a fresh seed and the latest eligible history. Completed
 Arena decisions can inform future rankings.
 
@@ -184,7 +222,7 @@ the deal. A short or stale run has to be put right before starting
 itself. The same card can appear several times, but a physical
 copy is dealt only once. Faces share a copy ID. A draft tracks card
 identities, not individual foil or art variants. Drafts dealt from a
-single print run before this still open, replay and offer **Same packs**.
+single print run before this still open, replay and offer **Same Packs**.
 
 ## When a draft can't start
 
@@ -204,7 +242,6 @@ rarely means that you must design more cards.
 
 | What is in the way | What to do | Button |
 | --- | --- | --- |
-| No set chosen, or none known | Pick one, open one, or add a Magic set | **Open a Set…**, **Add Magic Set…** |
 | The set's folder is gone | Put it back, or open the set from where it is | **Open a Set…** |
 | The set's settings don't read | Put right the line it names | **Open the Set's Settings** |
 | No cards, only tokens, or none that read | Make some; ✦ Fill skeleton gaps can design the first | **Open the Set** |
@@ -247,16 +284,16 @@ A Booster draft has opponents: choose who drafts against you.
   [thinking level and speed](#thinking-level-and-speed).
 - **Non-LLM bots** score cards by colors, curve and deck fit, offline and
   free, and explain each pick. They're the only choice until an AI is set
-  up; the lobby then says so and links to **Set Up AI…**, which opens
-  that page in an editor window.
+  up; the lobby then says so and links to **Set Up AI…**, a tab of
+  Limited's.
 
 ### Thinking level and speed
 
 Two menus beside the bots' model set how every request of the draft is
 asked, picks and builds alike. Each lists only what the model's CLI says
 the model has, and the draft keeps both to its end, with its model
-(`effort` and `speed` in `drafts/<id>.json`). Home and the draft table
-show them after the model ("Codex · gpt-6.3-astra · high · Fast").
+(`effort` and `speed` in `drafts/<id>.json`). The event's row, on hover,
+and the draft table show them after the model ("Codex · gpt-6.3-astra · high · Fast").
 
 - **Thinking** is the reasoning effort, as in the agent panel
   ([agent.md](agent.md#reasoning-effort)). **Default** is what the bots
@@ -313,10 +350,10 @@ Non-LLM bots).
 ## Draft and build
 
 Hover over any card (an offer, a card in your deck, a pick in Replay, the
-sample hand) to see it large in the preview on the right, with its type
+sample hand) to see it large at the top of Commands, with its type
 line and rules text; a double-faced card shows both sides at once. The
-preview keeps the last card you hovered over. In a narrow window, without
-the preview, the card's image shows large beside the pointer instead. Click an offer to select it,
+preview keeps the last card you hovered over. With Commands hidden, the
+card's image shows large beside the pointer instead. Click an offer to select it,
 then press Enter to pick it for your main deck or Shift+Enter for the
 sideboard; Escape clears the selection. Double-click an offer to pick it
 straight into the main deck. In Arena, 1–3 select a card without picking
@@ -346,8 +383,8 @@ saved copy. It never rewrites those picks. Card lists respect **Show Card
 Names in English**. Copied decks, copied pick orders and bot inputs use
 English names.
 
-Build as you draft in the deck area under the pack; once drafting ends it
-fills the page. The main deck and the sideboard are each a row of columns
+Build as you draft in the deck area under the pack, or in the **Deck**
+view, which has it alone; once drafting ends the tab goes there. The main deck and the sideboard are each a row of columns
 of overlapping cards: every card's title shows, a copy's too, the last one
 whole. Each one's **Sort** dropdown lays it out: by **Mana value** in columns 0 to
 6+ with lands last, or by **Color** in white, blue, black, red, green,
@@ -364,7 +401,7 @@ reopening the draft shows the same layout.
 **Edit ▸ Undo** (`⌘Z`) and **Redo** (`⌘⇧Z`) take back and repeat every
 change in the deck area: a move, a sort, added lands, Suggest deck. A pick
 is never taken back: a card picked since stays in the deck. The steps are
-there when you open the draft again, until Play Mode closes.
+there when you open the draft again, until you quit the app.
 
 Select several cards as in [a constructed deck](#selecting-several-cards)
 and drag them together, or right-click for **Move … Cards to Sideboard** or
@@ -414,7 +451,7 @@ builds.
 
 ## Results and replay
 
-- **Reveal table** unlocks the other seats. Compare two decks and their
+- **Reveal Table** unlocks the other seats. Compare two decks and their
   sideboards, copy a list, revisit builds or ask for a new bot build.
   Each bot build keeps its assessment and strategy review. They describe
   what the seat drafted, not a match result or a measured win rate.
@@ -430,16 +467,8 @@ builds.
   selected card, source, explanation and strategy before and after the
   pick. Follow a physical copy to its destination. Replay uses saved
   decisions, not fresh model calls.
-- **Home** resumes a draft, reopens a finished table or starts another
-  draft with the same packs. A new playthrough can produce different picks.
-  Each draft there shows the most costly card you drafted (the rarer one
-  on a tie, then the earlier pick), as it was dealt; hover it for its name.
-- An unfinished draft (picks left, or your build not saved) has **Close**
-  on Home: its bots stop at once, and it moves to the folded **Closed**
-  group at the bottom, out of the pick order, Arena's history, analytics,
-  **Same packs** and the games' decks until you **Reopen** it, as it was
-  (an LLM draft reopens paused). A finished draft can't be closed; exclude
-  it from the rankings instead.
+- **Same Packs** starts another draft with the same packs. A new
+  playthrough can produce different picks.
 
 ## Pick history and pick order
 
@@ -466,8 +495,8 @@ as many wins as losses. A dash means no completed human score.
 
 Picks from both guided and blind drafts count as soon as they're saved.
 Once the last pick is made, that draft's picks move into the completed
-scores; they aren't counted twice. **Close** or **Exclude from rankings**
-on Home leaves a draft out. Human picks come from everyone drafting the
+scores; they aren't counted twice. **Close Event** or **Exclude from
+Rankings** leaves a draft out. Human picks come from everyone drafting the
 set. Non-LLM bots never count, even when they finish an LLM draft.
 The **Human** and **LLMs** views pool each group's finished and unfinished
 picks for comparison. Viewing or copying either doesn't change the guide.
@@ -496,8 +525,8 @@ main deck, what broke ties, revision) or, with **Cards**, a grid of the
 cards with their ranks. Click a heading to sort by it, again for the other
 way, and a third time for the pick order. The search and the filter bar
 (type, color, rarity, mana value, rules text) narrow it; every card keeps
-the rank it has in the set. The filter is this page's own and isn't
-remembered. Double-click a card to edit it. **Copy pick order** copies the
+the rank it has in the set. Each set's Pick order has its own filter, and
+remembers it. Double-click a card to edit it. **Copy pick order** copies the
 whole order, whatever is filtered.
 
 If a saved draft can't be read, **Pick order** and **Set analytics** name
@@ -520,22 +549,25 @@ The **Balance test**, also in Set analytics, drafts 5, 10 or 25 tables with
 eight Non-LLM bots. Choose the boosters if the set has several, or the
 cards per pack if it has only print runs. The tables use consecutive seeds;
 **Reshuffle** starts from other packs. The report shows deck colors,
-inclusion and pick counts. Cancel or leave the page to discard it. Nothing
+inclusion and pick counts. Cancel or close the tab to discard it. Nothing
 is written to draft history, used for Arena or sent to an AI provider.
 
 ## Games
 
-The **Games** page plays two decks on a table like paper Magic: zones
+A game plays two decks on a table like paper Magic: zones
 and cards, no rules enforced, every action a line in the game's log that
 can be taken back (a takeback is a new line). Keys:
 [shortcuts](shortcuts.md#gameplay).
 
-There are two kinds, each on its mode's **Games** page with its saved
-games to resume:
+A **Game Lobby** sets up a new one and lists the saved ones; each game is a
+tab. An unfinished one is also under **Active Games** in the tree. There are
+two kinds:
 
-- **Limited** games play in the limited set: your drafted decks (its
-  drafts' saved builds) or quick random decks of its cards.
-- **New constructed game** plays two of the Play library's decks, of any
+- **Limited** games play in one set: your drafted decks (its events' saved
+  builds) or quick random decks of its cards. Each set in Limited has its
+  own Game Lobby and Active Games. **Play This Deck** on an event opens the
+  lobby with your latest build in seat 1.
+- **Constructed** games play two of the Play library's decks, of any
   format ([constructed](#constructed)).
 
 **Who plays.** Each seat of **New game** is you, another person at the
@@ -576,8 +608,7 @@ reply in flight and goes on from there, and a failure (a timeout, no CLI,
 a changed model, a reply it can't read) stops with **Retry** and **Let
 the Non-LLM bot take this move**, never retrying by itself. A takeback,
 your move that changes the table, leaving the table (Replay, Statistics,
-another page, or the Games tab, which goes from a constructed game to the
-limited games) or closing the game drops the reply in flight, and nothing
+another tab in front of it, or the other mode) or closing the game drops the reply in flight, and nothing
 of it is recorded; chat doesn't. Then the bot waits ("The opponent's move
 was interrupted · Resume"): going on, and paying for that move again, is
 your click. Bots playing each other (two LLM bots, or one against the
@@ -607,7 +638,7 @@ takes the concession back and play goes on.
 the seat you're playing (1 request); its advice is private to that seat
 while the game is on. Once a game is over, **Review** ▸ **Review This
 Game** (1 request) writes a look back at it, saved with the game and
-shown from its row on the Games page while the game is over: it names
+shown from its row in the Game Lobby while the game is over: it names
 both hands, so taking the concession back hides it again. The judge, coach and reviewer use
 the LLM bot's model, else the connected one; with no AI connected they
 are off, with a **Set Up AI…** link that opens that page in an editor
@@ -633,15 +664,15 @@ page says when there are too few games to mean much.
 Games are saved in `games/<id>.json`. The toggles and request counts are
 view state in `.mtg/game-view.toml`, not in the game file. A game file
 that doesn't read (a newer version's, a hand edit, a half-synced copy)
-is named on the Games page with why, and the other games are listed as
+is named in the Game Lobby with why, and the other games are listed as
 usual.
 
 **Deleting a game.** A constructed game, and a file of the Play
-library's that doesn't read, has **Delete** on its row on the Games page:
+library's that doesn't read, has **Delete** on its row in the Game Lobby:
 the file moves into the library's archive (committed to its
 history, never removed outright), and the notice's **Undo** brings it
 back; later, **Restore** under **Recently Deleted** at the bottom of the
-constructed Games page does. A game open at its table closes first, and a
+Game Lobby does. A game open at its table closes first, and a
 bot's move or a judge's answer still on its way is dropped; a window
 where it is open elsewhere stops its table and says so, and never saves
 it again. A limited game is a file of its set: delete it from the
@@ -1392,7 +1423,7 @@ deleted, and a move cut short goes on the next time.
 - **One history.** Before each had a history of its own, the library's had
   them all. Each gets its part of that ([below](#where-things-are-saved)).
 - **The constructed pool.** Before that there was one pool (the sets turned
-  on under Constructed on Home) and every deck was in the library's
+  on under Constructed in Play Mode) and every deck was in the library's
   `decks/`. Its decks, each file whole, move into a collection of the pool's
   sets, named after them (or, with no set turned on, of the sets the decks
   name): "Move the constructed decks into collection SWE + NOR". A deck from
@@ -1429,7 +1460,7 @@ elsewhere, [cli.md](cli.md)). In it:
 
 ```
 play/
-├── sets.toml                     the sets by code, their folders, the one last used for limited, those added to it
+├── sets.toml                     the sets by code, their folders, those added to Limited, the one last opened there
 ├── collections/
 │   └── SWE + NOR/                a collection's folder, named after the collection: a git repository
 │       ├── collection.toml       its name
@@ -1440,6 +1471,7 @@ play/
 │       │   └── Aggro/Burn.toml   a deck in a folder
 │       └── .mtg/history.git      its history (.git once it is shared)
 ├── games/<id>.json               constructed games
+├── .mtg/limited/                 Limited's tabs, filters and widths: this computer's own
 ├── .mtg/Active Games/<id>.resume local links to unfinished games
 └── .mtg/                         the library's own history, the archive, deleted collections
 ```
@@ -1464,8 +1496,9 @@ folder". Without git that waits, the decks usable meanwhile.
 finds the collections by these files, and keeps fields in both that it
 doesn't know. Deck files: [deck-format.md](deck-format.md). Nothing of the
 library is synced but the collections you share. When
-the folder can't be made or opened, Limited's Home says why, and Constructed says
-why and where the folder is: make it writable, or point `MTG_PLAY_DIR` at
+the folder can't be made or opened, Limited still works but says that the
+sets you add and your tabs won't be remembered, and there is no Constructed,
+which says why: make the folder writable, or point `MTG_PLAY_DIR` at
 another folder, and open Play Mode again.
 
 **Play Mode's window** keeps its size and position beside the recent

@@ -136,7 +136,7 @@ const COMMON: &[Group] = &[
     ),
     group(
         "Panels and pages",
-        "In a set and in Constructed.",
+        "In a set, in Constructed and in Limited.",
         &[
             row("Command Palette", &[bound("secondary-shift-p", "ToggleCommandPalette")]),
             row("Go to File", &[bound("secondary-p", "GoToFile"), bound("secondary-t", "GoToFile")]),
@@ -147,14 +147,15 @@ const COMMON: &[Group] = &[
             row("Focus Agent", &[bound("secondary-shift-a", "FocusAgent")]),
             row("Toggle Preview / TOML", &[bound("secondary-e", "ToggleCardView")])
                 .note("Print runs and boosters: List, Preview, TOML"),
-            row("Toggle Card Sidebar", &[bound("secondary-shift-k", "ToggleCardSidebar")]),
+            row("Toggle Card Sidebar", &[bound("secondary-shift-k", "ToggleCardSidebar")])
+                .note("In Limited, an event’s Commands"),
             row("Flag for Review", &[bound("secondary-shift-l", "FlagForReview")]).note("The open card or deck"),
             row("Reset a panel’s width", &[mouse("", DoubleClick, &["workspace/resize.rs"])]).note("On its edge"),
         ],
     ),
     group(
         "Tabs and panes",
-        "In a set and in Constructed. Two keys in a row: press the first, let go, then the second.",
+        "In a set, in Constructed and in Limited. Two keys in a row: press the first, let go, then the second.",
         &[
             row("Next Tab", &[bound("secondary-shift-]", "ActivateNextTab"), bound("ctrl-tab", "ActivateNextTab")]),
             row(

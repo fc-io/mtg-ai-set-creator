@@ -26,10 +26,10 @@ const PLAY_LIMITED: &str = "Open Play Mode – Limited";
 const PLAY_CONSTRUCTED: &str = "Open Play Mode – Constructed";
 
 /// The mode a menu item of Play Mode's row opens Play Mode in, if any.
-pub(super) fn play_mode_of(label: &str) -> Option<crate::draft_view::Mode> {
+pub(super) fn play_mode_of(label: &str) -> Option<super::drafts::Mode> {
     match label {
-        PLAY_LIMITED => Some(crate::draft_view::Mode::Limited),
-        PLAY_CONSTRUCTED => Some(crate::draft_view::Mode::Constructed),
+        PLAY_LIMITED => Some(super::drafts::Mode::Limited),
+        PLAY_CONSTRUCTED => Some(super::drafts::Mode::Constructed),
         _ => None,
     }
 }

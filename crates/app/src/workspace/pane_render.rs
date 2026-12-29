@@ -129,7 +129,7 @@ impl Workspace {
             match self.kind() {
                 WorkspaceKind::Set => crate::setup::welcome::render(cx),
                 WorkspaceKind::Constructed => crate::setup::welcome::render_constructed(cx),
-                WorkspaceKind::Limited => crate::setup::welcome::render_limited(self.limited_sets().is_empty(), cx),
+                WorkspaceKind::Limited => crate::setup::welcome::render_limited(self.get_limited_set(cx), cx),
             }
         } else {
             self.render_member(&self.center.root, Vec::new(), window, cx)

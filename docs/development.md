@@ -180,21 +180,22 @@ process, which the system refuses as it would another process's.
 
 ### Play Mode and a set's files
 
-Play Mode (`workspace/drafts.rs`, the view `draft_view/`) is one window
-for the app, not a set's: it opens with or without a set open (the "No
-set open" window's menus have it too), and editors switching or closing
-sets don't close it. Its view drafts in one **limited** set at a time
-(`draft_view/sets.rs`; picked on Home, remembered in the Play library's
-`sets.toml`) and keeps constructed collections, decks and games in the **Play
-library** (`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
+Play Mode (`workspace/drafts.rs`, `PlayMode`) is one window for the app, not
+a set's: it opens with or without a set open (the "No set open" window's
+menus have it too), and editors switching or closing sets don't close it. It
+shows its start screen (`drafts/start.rs`), or one of two workspaces whole:
+Constructed's (`drafts/constructed.rs`), made with the window, or Limited's
+(`drafts/limited.rs`), made when it is first shown. `PlayMode::go` switches
+and hides the other's game tables. The sets it knows, those added to Limited
+and the constructed collections, decks and games are in the **Play library**
+(`card::play`, `play_library.rs`; `MTG_PLAY_DIR`). Libraries
 from before collections are moved over when opened (`card::play::layout`,
 `carry`, `migrate`).
 
-Limited is drawn in parts (`draft_view/pane.rs`, `Part`): the lobby, the
-events, the draft table, the deck builder, the results, the replay, the
-pick order, the set analytics and the games. Play Mode's window draws the
-one its page is, under its row of buttons; `DraftView::open_part` makes a
-view of one part for a pane, sized by the pane (`DraftView::room`, never
+Limited's pages (`draft_view/`) are parts (`draft_view/pane.rs`, `Part`): the
+lobby, the draft table, the deck builder, the results, the replay, the pick
+order and the set analytics. `DraftView::open_part` makes a view of one for
+a pane, sized by the pane (`DraftView::room`, never
 `viewport_size`). An event open in panes has one owner, its desk, which
 holds the draft, the undo steps and the bots' job: a pane changes the
 event with `on_desk` only, never its own copy, so two panes on one event
@@ -221,9 +222,8 @@ holds what it adds. Where the two differ:
 
 - `Workspace::build` makes either; an editor then takes a set's lock,
   registers its window and opens the set (`open_claimed`), Constructed
-  reads the library (`open_library`). Play Mode's window (`Simulator`)
-  shows the workspace whole while `DraftView` is on its Decks page, and
-  watches and commits the library.
+  reads the library (`open_library`). Play Mode's window (`PlayMode`)
+  shows the workspace whole, and watches and commits the library.
 - Which of them a workspace is, is its `WorkspaceKind` (`workspace/kind.rs`):
   `Set`, `Constructed` or `Limited` (`workspace/limited/`, below). Shared code
   asks `kind()`, or `is_set_editor()` for what only a set does, and never
@@ -250,13 +250,13 @@ holds what it adds. Where the two differ:
   its `games/`; Active Games is read from them, with nothing new written to
   the set. What such a tab asks of its window is a `LimitedEvent`
   (`workspace/drafts/limited.rs`).
-- **Limited** as a workspace is `workspace/limited/`, being built: only a
-  development switch opens it, `MTG_LIMITED_WORKSPACE=1`, with which Play
-  Mode ▸ Limited shows it in place of the old view
-  (`workspace/drafts/limited.rs`). Its tree has the sets a person added and
+- **Limited** is `workspace/limited/`. Its tree has the sets a person added and
   no others: `in_limited` on a set in the Play library's `sets.toml`, beside
   its code and folder, so nothing is written in the set and collaborators
-  don't see it. A row or tab is known by its path in its set (`Spot`): an
+  don't see it. The first time, known sets with drafts or games are added by
+  themselves (`add_played_sets`); `unseen-sets` in its folder names those that
+  were missing then, looked at once they are back. An editor leads to it with
+  `show_set` or `simulate_in`, which add the set first. A row or tab is known by its path in its set (`Spot`): an
   event's is its file, the rest are only names. A tab is a `LimitedPage`
   around a `DraftView::open_part`; a lobby's becomes the event it starts. An
   event's is one tab with four views (`draft_view/event_tab.rs`: Draft, Deck,
@@ -368,17 +368,18 @@ beside tabs, the sidebar and moves),
 review threads),
 and `deck_view/tests/`.
 
-Who serves
-the limited set is decided when a file is committed, not when the set was
-picked (`workspace/drafts/routes.rs`):
+The sets added to Limited are each watched by Play Mode all the time
+(`workspace/drafts/routes.rs`, `watch_added`), also while an editor has one
+open, whose own reports are then left out
+(`drafts::limited::set_files_changed`): so nothing is taken in twice, nor
+lost as an editor opens or closes. Whose history gets what is played in one
+is decided when a file is committed:
 
-- An editor with the set open: its watcher reports changes to the view
-  (`watch.rs` calls `drafts::draft_view`), `DraftEvent::Changed` goes to
-  its `schedule_history_commit` (which schedules GitHub sync too), and
-  Edit Card opens there. Closing that editor commits at once what waits
+- An editor with the set open: `LimitedEvent::Changed` goes to its
+  `schedule_history_commit` (which schedules GitHub sync too), and Edit Card
+  opens there. Closing that editor commits at once what waits
   (`Workspace::editor_closed`).
-- None: Play Mode watches the set itself (only while it is picked) and
-  commits its `drafts/`/`games/` writes with
+- None: Play Mode commits its `drafts/`/`games/` writes with
   `card::play::commit_set_files` once they settle (`history::commit_due`),
   handing them to an editor that opened the set meanwhile instead. It
   never takes the set's lock; an app holding it commits them itself. Edit
@@ -386,19 +387,13 @@ picked (`workspace/drafts/routes.rs`):
   new window, with the lock question if another app has it), then the
   card.
 
-The sets added to Limited's workspace are each watched by Play Mode all the
-time (`routes.rs`, `watch_added`), also while an editor has one open, whose
-own reports are then left out (`drafts::limited::set_files_changed`): so
-nothing is taken in twice, nor lost as an editor opens or closes. A folder
-the old view drafts in as well is still watched once. Their commits go as
-above, each set's to its own history.
-
 The library has its own watcher and commits (`Library::commit`). Tests:
 `workspace/drafts/tests/watching.rs` (Limited's sets watched),
-`workspace/drafts/tests.rs` (no set, one window for two editors, both
-routes, the hand-over, an editor closing, the library, constructed games)
-`draft_view/tests.rs` (sources, bots, switching the limited set, closed
-drafts), `draft_view/lobby_tests.rs` (the Draft Lobby) and
+`workspace/drafts/tests.rs` (every way in, one window for two editors, both
+routes, the hand-over, an editor closing, the library, constructed games),
+`workspace/limited/tests/places.rs` (where everything of the old Limited
+window went), `draft_view/tests.rs` (sources, bots, closed drafts),
+`draft_view/lobby_tests.rs` (the Draft Lobby) and
 `draft_view/blocked_tests.rs` (what stops an event, each with its button).
 
 ## Shortcuts
@@ -1856,32 +1851,32 @@ Sample Set's download and reset never write there.
 
 Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 `open:.mtg/drafts-view,wait:500,simulator` (or `key:cmd-shift-d`) to open
-Play Mode on the editor's set and target its window, `play` to open it as
-from no editor (the set it drafted in last; a fresh `MTG_PLAY_DIR` has
-none; it opens on the start screen), `play:start`, `play:limited`,
-`play:constructed-mode` (the two modes), `play:home`, `play:lobby`
-(the Draft Lobby), `play:bots-demo` or
-`play:bots-demo=<engine:model>` (LLM bots on made-up models, to look at
-the thinking and speed menus with no CLI), `play:lobby=booster|sealed|arena`,
-`play:set=<n>`, `play:pick-order`, `play:analytics`, `play:games`,
-`play:constructed` (its games),
-`play:decks` and `play:closed` to move around in it
-without aiming clicks (`DraftView::screenshot_play`), `editor` to return
+Play Mode from the editor and target its window, `play` to open it as from no
+editor, `play:start`, `play:limited` and `play:constructed` for its start
+page and modes, `limited:add=SMP`, `limited:lobby=SMP`, `limited:event=SMP`,
+`limited:pick-order=SMP`, `limited:analytics=SMP`, `limited:games=SMP`,
+`limited:view=deck`… to move around in Limited without aiming clicks
+(`crates/app/src/workspace/limited/script.rs`), `editor` to return
 to the editor, `help` to open Help ▸ Keyboard Shortcuts from the window
 targeted and `shortcuts` to target its page,
-`game:open`, `game:quick`, `game:bot`, `game:mid`, `game:key=d`… to set up
-and play Play Mode's game table without aiming clicks
+`limited:game=quick`, `limited:game=bot`, `limited:game=mid`,
+`limited:game=key=d`… to set up and play the game or lobby in Limited's
+active tab, `cgame:…` for Constructed's
 (`crates/app/src/game_view/script.rs`; a game is dealt in the background,
-so `wait:` a few seconds after `game:quick`, `game:bot` or `game:llm`
-before the next `game:` step, which otherwise finds no table; take a shot
-before `key:` steps so the table has been drawn; `game:ai` and `game:llm` give the table a canned
-transport, so the LLM bot, `game:judge`, `game:coach` and `game:review`
-answer without a provider, `game:llm-hold`/`game:llm-release` keep its
-requests in flight and `game:llm-fail` fails the next; `game:close` closes
-the open game and `game:show-closed` unfolds the Games page's Closed group),
-`draft:booster`, `draft:picks=12`, `draft:hover=stem:<card>`,
-`draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… to play a local
-draft and arrange its deck area the same way
+so `wait:` a few seconds after `quick`, `bot` or `llm`
+before the next step, which otherwise finds no table; take a shot
+before `key:` steps so the table has been drawn; `ai` and `llm` give the
+table a canned transport, so the LLM bot, `judge`, `coach` and `review`
+answer without a provider, `llm-hold`/`llm-release` keep its
+requests in flight and `llm-fail` fails the next; `close` closes
+the open game and `show-closed` unfolds the lobby's Closed group),
+`limited:step=booster`, `limited:step=picks=12`,
+`limited:step=hover=stem:<card>`, `limited:step=place=main:0:0>main:5:0`,
+`limited:step=sort=side:color`… to play a local draft in the active tab and
+arrange its deck area the same way, `limited:step=format=sealed` to choose in
+the lobby, and `limited:step=bots-demo` or
+`limited:step=bots-demo=<engine:model>` for LLM bots on made-up models, to
+look at the thinking and speed menus with no CLI
 (`crates/app/src/draft_view/play/script.rs`),
 `deck:c:collection=SMP/SEC`, `deck:c:deck=SMP + SEC/Burn`,
 `deck:c:overview=SMP + SEC`, `deck:c:split=right`, then `deck:fill=60`,

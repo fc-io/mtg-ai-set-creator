@@ -64,11 +64,6 @@ impl GameView {
         found
     }
 
-    /// Whether the set has a card a quick random deck can play.
-    pub(crate) fn has_spells(&self) -> bool {
-        self.spells > 0
-    }
-
     /// Why a game that should start didn't: a game's own words (a deck
     /// changed meanwhile), else why it couldn't be saved.
     pub(super) fn start_problem(&self, err: &anyhow::Error) -> String {

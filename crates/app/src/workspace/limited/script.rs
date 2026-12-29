@@ -14,6 +14,14 @@ use super::super::pane_group::SplitDirection;
 use super::*;
 
 impl Workspace {
+    /// A step on the game or Game Lobby in the active tab.
+    pub(crate) fn script_game(&mut self, command: &str, cx: &mut Context<Self>) {
+        match self.active_item().cloned() {
+            Some(TabItem::Games(games)) => games.update(cx, |games, cx| games.script(command, cx)),
+            _ => eprintln!("screenshot: game step {command}: no game's tab"),
+        }
+    }
+
     pub(crate) fn script_limited(&mut self, command: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Err(err) = self.limited_step(command, window, cx) {
             eprintln!("screenshot: limited:{command}: {err:#}");
@@ -58,8 +66,7 @@ impl Workspace {
                 return Ok(());
             }
             "game" => {
-                let Some(TabItem::Games(games)) = self.active_item().cloned() else { bail!("No game's tab.") };
-                games.update(cx, |games, cx| games.script(code, cx));
+                self.script_game(code, cx);
                 return Ok(());
             }
             "add" => {

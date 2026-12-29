@@ -37,6 +37,8 @@ pub(crate) enum EditorTask {
 pub(super) struct Blocked {
     pub reasons: Vec<Blocker>,
     pub instead: Vec<Instead>,
+    /// Whether a game with quick random decks can be played in the set.
+    pub quick: bool,
 }
 
 /// A fix's button.
@@ -131,6 +133,7 @@ impl DraftView {
         self.blocked = Blocked {
             reasons: why::blockers(&self.root, source, seed, self.size, self.format),
             instead: why::instead(&self.root, source, seed, self.size, self.format),
+            quick: crate::game_view::has_spells(&self.root),
         };
         // The files were put right between the deal and the look.
         if self.blocked.reasons.is_empty() {
@@ -158,12 +161,7 @@ impl DraftView {
     }
 
     pub(super) fn editor(&self, task: EditorTask, cx: &mut Context<Self>) {
-        cx.emit(DraftEvent::Editor(self.limited().map(Path::to_path_buf), task));
-    }
-
-    /// Whether a game with quick random decks can be played in the set.
-    fn quick_game(&self, cx: &App) -> bool {
-        self.game.as_ref().is_some_and(|game| game.read(cx).has_spells())
+        cx.emit(DraftEvent::Editor(task));
     }
 
     /// Every reason, with what to do and its button; reasons put right in
@@ -193,7 +191,7 @@ impl DraftView {
 
     /// What can be played now, each a button, or that nothing can.
     pub(super) fn instead_panel(&self, cx: &Context<Self>) -> Div {
-        let quick = self.quick_game(cx);
+        let quick = self.blocked.quick;
         let el = stack().child(heading("What you can play now"));
         if self.blocked.instead.is_empty() && !quick {
             return el.child(note(NOTHING, cx).id("nothing-to-play").test_support());
@@ -213,8 +211,8 @@ impl DraftView {
         }
         if quick {
             choices = choices.child(
-                button(cx, "instead-quick", "A game with random decks", false, |v, cx| {
-                    v.open_games(cx);
+                button(cx, "instead-quick", "A game with random decks", false, |_, cx| {
+                    cx.emit(DraftEvent::Games(None));
                     Ok(())
                 })
                 .test_support(),
@@ -253,72 +251,10 @@ impl DraftView {
         let why = cant_start(self.blocked.reasons.len());
         stack().gap_3().child(self.blocked_panel(cx)).child(self.instead_panel(cx)).child(self.blocked_start(&why, cx))
     }
-
-    /// With no set to play: which to pick, or how to get one.
-    pub(super) fn no_set(&self, cx: &Context<Self>) -> Div {
-        let mut el = stack().child(div().child(self.no_set_says()));
-        let there = self.play.picker().iter().any(|set| !set.is_missing());
-        if !there {
-            el = el.child(self.get_a_set(cx));
-        }
-        el
-    }
-
-    pub(super) fn no_set_says(&self) -> &'static str {
-        let known = self.play.picker();
-        if known.iter().any(|set| !set.is_missing()) {
-            "No set is chosen. Pick the one to play above."
-        } else if known.is_empty() {
-            "Play Mode has no set to play yet. Open one of yours, or add a real Magic set, and it is listed here."
-        } else {
-            "None of the sets Play Mode knows is where it was. Open one, or add a real Magic set, and it is listed here."
-        }
-    }
-
-    fn get_a_set(&self, cx: &Context<Self>) -> Div {
-        row()
-            .child(
-                button(cx, "open-a-set", "Open a Set…", true, |v, cx| {
-                    v.editor(EditorTask::OpenSet, cx);
-                    Ok(())
-                })
-                .test_support(),
-            )
-            .child(
-                button(cx, "add-magic-set", "Add Magic Set…", false, |v, cx| {
-                    v.editor(EditorTask::AddMagicSet, cx);
-                    Ok(())
-                })
-                .test_support(),
-            )
-    }
-
-    /// Why sets in the picker are grayed out: their folders aren't there.
-    pub(super) fn missing_sets(&self, cx: &Context<Self>) -> Option<Div> {
-        let names: Vec<String> =
-            self.play.picker().iter().filter(|set| set.is_missing()).map(|set| set.label()).collect();
-        if names.is_empty() {
-            return None;
-        }
-        let line = format!("Missing: {}. {MISSING}", names.join(", "));
-        Some(
-            row().child(note(line, cx)).child(
-                button(cx, "find-missing-set", "Open a Set…", false, |v, cx| {
-                    v.editor(EditorTask::OpenSet, cx);
-                    Ok(())
-                })
-                .test_support(),
-            ),
-        )
-    }
 }
 
 /// In place of what can be played, when nothing can.
 const NOTHING: &str = "Nothing can be played with this set yet.";
-
-/// What to do about a set whose folder isn't there.
-pub(super) const MISSING: &str = "The folder was moved, renamed or deleted, or its disk isn't connected. Connect the \
-                                  disk, or open the set from where it is now.";
 
 #[cfg(test)]
 #[path = "blocked_tests.rs"]

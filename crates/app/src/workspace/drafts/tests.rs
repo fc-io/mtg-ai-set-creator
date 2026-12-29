@@ -1,5 +1,8 @@
-use super::{DraftEvent, DraftView, Workspace, draft_view, draft_window, open_play_mode, play_mode, play_mode_window};
-use crate::draft_view::TAB_FILE;
+use super::limited::shown;
+use super::{Mode, PlayMode, Workspace, play_mode};
+use crate::draft_view::{DraftView, EditorTask, TAB_FILE};
+use crate::workspace::TabItem;
+use crate::workspace::games::LimitedEvent;
 use crate::workspace::session::Session;
 use crate::workspace::set_views_tests::{open_on, set_folder};
 use crate::workspace::switcher;
@@ -23,10 +26,43 @@ pub(in crate::workspace) fn library() -> tempfile::TempDir {
     dir
 }
 
-fn open(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (AnyWindowHandle, Entity<DraftView>) {
+fn open(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (AnyWindowHandle, Entity<PlayMode>) {
     workspace.update_in(cx, |this, window, cx| {
         this.open_drafts(window, cx);
         play_mode(cx).unwrap()
+    })
+}
+
+/// Play Mode ▸ Limited in the editor's menu; what shows then.
+fn limited(workspace: &Entity<Workspace>, cx: &mut VisualTestContext) -> (AnyWindowHandle, Entity<Workspace>) {
+    workspace.update_in(cx, |this, window, cx| this.open_drafts_in(Mode::Limited, window, cx));
+    cx.run_until_parked();
+    cx.update(|_, cx| shown(cx)).expect("Limited's workspace")
+}
+
+fn add(handle: AnyWindowHandle, view: &Entity<Workspace>, root: &Path, cx: &mut VisualTestContext) {
+    let added = handle.update(cx, |_, window, cx| view.update(cx, |this, cx| this.add_limited_set(root, window, cx)));
+    added.unwrap().unwrap();
+    cx.run_until_parked();
+}
+
+/// As a tab of Limited does when it wrote `file` of the set at `root`.
+fn wrote(view: &Entity<Workspace>, root: &Path, file: &str, cx: &mut VisualTestContext) {
+    view.update(cx, |_, cx| cx.emit(LimitedEvent::Changed(root.to_path_buf(), file.into())));
+}
+
+fn play_window(cx: &mut VisualTestContext) -> Option<AnyWindowHandle> {
+    cx.update(|_, cx| play_mode(cx)).map(|(handle, _)| handle)
+}
+
+/// The Draft Lobby or event in Limited's active tab, and its set.
+fn active_page(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> (PathBuf, Entity<DraftView>) {
+    view.read_with(cx, |this, cx| match this.active_item() {
+        Some(TabItem::Limited(page)) => {
+            let page = page.read(cx);
+            (page.root().to_path_buf(), page.view().expect("something to show").clone())
+        }
+        _ => panic!("no page of Limited's"),
     })
 }
 
@@ -66,19 +102,24 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
         this.open_overview(window, cx);
         this.open_path(path.clone(), window, cx);
     });
-    let (handle, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     workspace.update_in(cx, |this, window, cx| {
         this.open_in_new_tab(path.clone(), window, cx);
         this.open_path_in_split(path.clone(), window, cx);
         this.simulate_draft(&root.join("print runs/test.toml"), window, cx);
         this.simulate_draft(&root.join("boosters/test.toml"), window, cx);
+    });
+    cx.run_until_parked();
+    workspace.read_with(cx, |this, cx| {
         assert_eq!(this.panes.len(), 1);
         assert_eq!(this.all_items().count(), 1);
         assert_eq!(this.active_path(cx), Some(root.join(crate::set_overview::TAB_FILE)));
         assert_eq!(cx.windows().len(), 2);
-        assert_eq!(draft_view(&root, cx).unwrap(), view);
-        assert_eq!(draft_window(dir.path(), cx), Some(handle));
+        assert_eq!(shown(cx), Some((handle, view.clone())));
     });
+    // The set's one lobby, whichever way it was asked for.
+    assert_eq!(view.read_with(cx, |this, _| this.all_items().count()), 1);
+    assert_eq!(active_page(&view, cx).0, root);
     assert!(!path.exists());
     let mut sim = VisualTestContext::from_window(handle, cx);
     assert_eq!(sim.window_title().as_deref(), Some("Play Mode"));
@@ -87,7 +128,7 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
     cx.run_until_parked();
     sim.update(|window, cx| {
         window.render_frame(cx);
-        assert!(view.read(cx).focus_handle(cx).is_focused(window));
+        assert!(view.read(cx).focus_handle(cx).contains_focused(window, cx));
     });
     let fullscreen_key = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
     sim.simulate_keystrokes(fullscreen_key);
@@ -95,10 +136,18 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
     sim.simulate_keystrokes(fullscreen_key);
     let weak = view.downgrade();
     drop(view);
+    // ⌘W closes the tab, as in the editor, and never the window.
     sim.simulate_keystrokes("secondary-w");
     cx.run_until_parked();
-    assert!(cx.update(|_, cx| play_mode_window(cx)).is_none());
-    assert!(weak.upgrade().is_none(), "the closed window must release its bot job");
+    assert_eq!(play_window(cx), Some(handle));
+    assert_eq!(weak.read_with(cx, |this, _| this.all_items().count()).unwrap(), 0);
+    sim.simulate_keystrokes("secondary-w");
+    cx.run_until_parked();
+    assert_eq!(play_window(cx), Some(handle));
+    sim.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(play_window(cx).is_none());
+    assert!(weak.upgrade().is_none(), "the closed window must release its bots' jobs");
     // Its place is the app's, not the set's.
     assert!(!root.join(".mtg/draft-window.toml").exists());
     let (next, _) = open(&workspace, cx);
@@ -108,30 +157,26 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
 }
 
 #[gpui_kit::test]
-fn play_mode_opens_with_no_set_then_drafts_in_an_editors_set(cx: &mut TestAppContext) {
+fn play_mode_opens_with_no_set_then_takes_an_editors(cx: &mut TestAppContext) {
     let _library = library();
     cx.update(|cx| {
         gpui_kit::init(cx);
         crate::theme::init(cx);
-        open_play_mode(cx);
+        super::open_play_mode_in(Some(Mode::Limited), cx);
     });
-    let (handle, view) = cx.update(|cx| play_mode(cx)).expect("Play Mode with no editor at all");
-    cx.update(|cx| {
-        let view = view.read(cx);
-        assert!(view.limited().is_none());
-        assert!(view.library().is_some());
-    });
+    cx.run_until_parked();
+    let (handle, view) = cx.update(|cx| shown(cx)).expect("Limited with no editor at all");
+    view.read_with(cx, |view, _| assert!(view.limited_roots().is_empty() && view.all_items().next().is_none()));
     let dir = set_folder("name = \"Test\"\n", &[]);
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let (again, same) = open(&workspace, cx);
-    assert_eq!((again, &same), (handle, &view));
-    cx.update(|_, cx| {
-        assert_eq!(view.read(cx).limited(), Some(root.as_path()));
-        // Registered in the library, and remembered for next time.
-        let (sets, _) = view.read(cx).library().unwrap().sets();
-        assert_eq!(sets.limited().map(|set| set.path.clone()), Some(root.clone()));
-    });
+    assert_eq!(limited(&workspace, cx), (handle, view.clone()));
+    assert_eq!(view.read_with(cx, |view, _| view.limited_roots()), std::slice::from_ref(&root));
+    // Added in the library, and the one to open first next time.
+    let play = cx.update(|_, cx| play_mode(cx)).unwrap().1;
+    let sets = play.read_with(cx, |play, _| play.library().unwrap().sets().0);
+    assert_eq!(sets.limited().map(|set| set.path.clone()), Some(root.clone()));
+    assert_eq!(sets.in_limited().map(|set| set.path.clone()).collect::<Vec<_>>(), [root]);
 }
 
 #[gpui_kit::test]
@@ -140,12 +185,13 @@ fn one_window_serves_two_editors_and_outlives_them(cx: &mut TestAppContext) {
     let b = set_folder("name = \"B\"\n", &[]);
     let (first, cx) = open_on(a.path(), cx);
     let root = first.read_with(cx, |this, cx| this.root(cx));
-    let (handle, view) = open(&first, cx);
+    let (handle, view) = limited(&first, cx);
+    let play = cx.update(|_, cx| play_mode(cx)).unwrap();
     let mut same_app = TestAppContext::clone(cx);
     let (second, other) = open_on(b.path(), &mut same_app);
-    assert_eq!(open(&second, other), (handle, view.clone()));
-    // B's editor only brought it forward: Play Mode drafts in A still.
-    assert_eq!(cx.update(|_, cx| view.read(cx).limited().map(Path::to_path_buf)), Some(root.clone()));
+    assert_eq!(open(&second, other), play);
+    // B's editor only brought it forward: Limited has A's lobby still.
+    assert_eq!(active_page(&view, cx).0, root);
     // B's window closes and A's editor switches to B: Play Mode stays.
     other.update(|window, _| window.remove_window());
     cx.run_until_parked();
@@ -155,11 +201,10 @@ fn one_window_serves_two_editors_and_outlives_them(cx: &mut TestAppContext) {
         this._watch_task = None;
     });
     cx.run_until_parked();
-    assert_eq!(cx.update(|_, cx| play_mode_window(cx)), Some(handle));
-    assert_eq!(cx.update(|_, cx| draft_window(&root, cx)), Some(handle));
+    assert_eq!(cx.update(|_, cx| shown(cx)), Some((handle, view.clone())));
     // Edit Card with no editor on A: A opens in an editor, then the card.
     let card = root.join("card/alpha.toml");
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Open(card.clone())));
+    view.update(cx, |_, cx| cx.emit(LimitedEvent::Open(card.clone())));
     cx.run_until_parked();
     let editor = cx.update(|_, cx| switcher::editor_for(&root, None, cx)).expect("an editor on A");
     assert_ne!(editor.1, first);
@@ -171,10 +216,10 @@ fn a_save_reaches_the_editors_history_and_opens_a_card_there(cx: &mut TestAppCon
     let dir = set_folder("name = \"Test\"\n", &[("alpha", "name = \"Alpha\"\n")]);
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let (_, view) = open(&workspace, cx);
+    let (_, view) = limited(&workspace, cx);
     let file = "drafts/test.json";
     write_draft(&root, file);
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    wrote(&view, &root, file, cx);
     cx.run_until_parked();
     cx.executor().advance_clock(IDLE_DELAY);
     cx.run_until_parked();
@@ -183,7 +228,7 @@ fn a_save_reaches_the_editors_history_and_opens_a_card_there(cx: &mut TestAppCon
         assert_eq!(history.file_log(file, 0, 1).unwrap().len(), 1);
     });
     let card = root.join("card/alpha.toml");
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Open(card.clone())));
+    view.update(cx, |_, cx| cx.emit(LimitedEvent::Open(card.clone())));
     cx.run_until_parked();
     assert_eq!(workspace.read_with(cx, |this, cx| this.active_path(cx)), Some(card));
 }
@@ -193,14 +238,14 @@ fn with_no_editor_play_mode_commits_its_own_files_and_nothing_else(cx: &mut Test
     let editor = set_folder("name = \"Editor\"\n", &[]);
     let alone = set_folder("name = \"Alone\"\n", &[("beta", "name = \"Beta\"\n")]);
     let (workspace, cx) = open_on(editor.path(), cx);
-    let (_, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     let root = card::platform::canonical_or_same(alone.path());
-    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    add(handle, &view, &root, cx);
     cx.run_until_parked();
     let file = "drafts/pick.json";
     write_draft(&root, file);
     std::fs::write(root.join("card/beta.toml"), "name = \"Beta, edited\"\n").unwrap();
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    wrote(&view, &root, file, cx);
     settle(cx);
     assert_eq!(commits(&root, file), 1);
     let waiting = History::open(&root).unwrap().changed_files().unwrap();
@@ -214,12 +259,12 @@ fn a_save_waiting_when_an_editor_opens_the_set_is_committed_once_by_it(cx: &mut 
     let first = set_folder("name = \"First\"\n", &[]);
     let later = set_folder("name = \"Later\"\n", &[]);
     let (workspace, cx) = open_on(first.path(), cx);
-    let (_, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     let root = card::platform::canonical_or_same(later.path());
-    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    add(handle, &view, &root, cx);
     let file = "drafts/waiting.json";
     write_draft(&root, file);
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    wrote(&view, &root, file, cx);
     cx.run_until_parked();
     // Before Play Mode commits it, an editor opens the set.
     let mut same_app = TestAppContext::clone(cx);
@@ -238,10 +283,10 @@ fn an_editor_closing_commits_what_play_mode_left_with_it(cx: &mut TestAppContext
     let other = set_folder("name = \"Other\"\n", &[]);
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let (handle, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     let file = "drafts/last-pick.json";
     write_draft(&root, file);
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    wrote(&view, &root, file, cx);
     cx.run_until_parked();
     // Another editor stays, as the app would go on.
     let mut same_app = TestAppContext::clone(cx);
@@ -250,22 +295,22 @@ fn an_editor_closing_commits_what_play_mode_left_with_it(cx: &mut TestAppContext
     let (_, still) = open_on(other.path(), &mut same_app);
     still.run_until_parked();
     assert_eq!(commits(&root, file), 1, "committed as the editor closed, not lost with it");
-    assert_eq!(still.update(|_, cx| play_mode_window(cx)), Some(handle));
+    assert_eq!(play_window(still), Some(handle));
 
     // Play Mode hands a pick to another editor's timer, then closes, and the
     // editor closes before the timer is due: the editor still commits it.
     let later = set_folder("name = \"Later\"\n", &[]);
     let (editor, editor_cx) = open_on(later.path(), &mut third);
     let later_root = editor.read_with(editor_cx, |this, cx| this.root(cx));
-    view.update(still, |view, cx| view.use_set(Some(later_root.clone()), cx));
+    add(handle, &view, &later_root, still);
     let pick = "drafts/handed-over.json";
     write_draft(&later_root, pick);
-    view.update(still, |_, cx| cx.emit(DraftEvent::Changed(pick.into())));
+    wrote(&view, &later_root, pick, still);
     still.run_until_parked();
     assert_eq!(commits(&later_root, pick), 0, "waiting on the editor's timer");
     still.update(|_, cx| handle.update(cx, |_, window, _| window.remove_window())).unwrap();
     still.run_until_parked();
-    assert!(still.update(|_, cx| play_mode_window(cx)).is_none());
+    assert!(play_window(still).is_none());
     editor_cx.update(|window, _| window.remove_window());
     still.run_until_parked();
     assert_eq!(commits(&later_root, pick), 1, "committed by the editor closing after Play Mode");
@@ -282,30 +327,11 @@ fn the_library_commits_its_own_changes(cx: &mut TestAppContext) {
     let mut deck = library.deck(&stem).unwrap();
     deck.basics = card::decks::Basics::from_counts([0, 0, 0, 20, 0]);
     library.save_deck(&stem, &deck).unwrap();
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Library));
+    view.update(cx, |play, cx| play.library_changed(cx));
     settle(cx);
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
     let history = library.collection_history(card::play::split_key(&stem).unwrap().0).unwrap();
     assert_eq!(history.lock().unwrap().file_log("decks/Burn.toml", 0, 10).unwrap().len(), 2);
-}
-
-#[gpui_kit::test]
-fn the_editor_watcher_updates_the_separate_view(cx: &mut TestAppContext) {
-    let dir = set_folder("name = \"Test\"\n", &[]);
-    let (workspace, cx) = open_on(dir.path(), cx);
-    let (_, view) = open(&workspace, cx);
-    let notified = std::rc::Rc::new(std::cell::Cell::new(false));
-    let _observe = cx.update(|_, cx| {
-        let notified = notified.clone();
-        cx.observe(&view, move |_, _| notified.set(true))
-    });
-    workspace.update_in(cx, |this, window, cx| {
-        let path = this.root(cx).join("set.toml");
-        std::fs::write(&path, "name = \"Renamed\"\n").unwrap();
-        this.files_changed([path].into(), window, cx);
-    });
-    cx.run_until_parked();
-    assert!(notified.get());
 }
 
 #[gpui_kit::test]
@@ -315,12 +341,15 @@ fn legacy_draft_tabs_migrate_to_one_window_not_empty_panes(cx: &mut TestAppConte
     std::fs::create_dir(&state).unwrap();
     std::fs::write(state.join("session.toml"), format!("tabs = [\"{TAB_FILE}\", \"{TAB_FILE}\"]\n")).unwrap();
     let (workspace, cx) = open_on(dir.path(), cx);
-    workspace.read_with(cx, |this, cx| {
+    cx.run_until_parked();
+    let root = workspace.read_with(cx, |this, cx| {
         assert_eq!(this.all_items().count(), 0);
         assert_eq!(this.panes.len(), 1);
-        assert!(draft_window(&this.root(cx), cx).is_some());
         assert_eq!(cx.windows().len(), 2);
+        this.root(cx)
     });
+    let (_, view) = cx.update(|_, cx| shown(cx)).expect("Limited, where drafts are now");
+    assert_eq!(active_page(&view, cx).0, root);
     assert!(Session::load(dir.path()).panes.is_empty());
 }
 
@@ -328,11 +357,15 @@ fn legacy_draft_tabs_migrate_to_one_window_not_empty_panes(cx: &mut TestAppConte
 fn a_game_action_reaches_the_history_as_a_draft_pick_does(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\n", &[("alpha", "name = \"Alpha\"\ntype_line = \"Creature\"\n")]);
     let (workspace, cx) = open_on(dir.path(), cx);
-    let (_, view) = open(&workspace, cx);
-    let games = view.update(cx, |v, cx| {
-        v.open_games(cx);
-        v.games().clone()
+    let (handle, view) = limited(&workspace, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let games = handle.update(cx, |_, window, cx| {
+        view.update(cx, |this, cx| {
+            this.open_set_lobby(&root, None, window, cx).unwrap();
+            this.game_views().next().unwrap()
+        })
     });
+    let games = games.unwrap();
     let file = games.update(cx, |g, cx| {
         g.start(cx).unwrap();
         crate::game_view::file(&g.current().unwrap().id)
@@ -365,10 +398,8 @@ fn a_constructed_game_plays_the_librarys_decks_and_is_committed_there(cx: &mut T
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);
         library.save_deck_and_commit(&stem, &deck).unwrap();
     }
-    let games = view.update(cx, |view, cx| {
-        view.open_constructed_games(cx);
-        view.constructed_games().unwrap().clone()
-    });
+    let games = view.update(cx, |view, cx| view.open_constructed_games(cx)).unwrap();
+    cx.run_until_parked();
     let game = games.update(cx, |games, cx| {
         games.refresh();
         games.start(cx).unwrap();
@@ -383,10 +414,10 @@ fn a_constructed_game_plays_the_librarys_decks_and_is_committed_there(cx: &mut T
     assert!(!dir.path().join("games").exists(), "nothing written in the set");
 }
 
-/// Play Mode's window shell, to call what the watcher and the window
+/// What is in Play Mode's window, to call what the watcher and the window
 /// would (tests have no watcher).
-fn shell(cx: &mut VisualTestContext) -> Entity<super::Simulator> {
-    cx.update(|_, cx| cx.global::<super::Shell>().0.upgrade()).expect("Play Mode's shell")
+fn shell(cx: &mut VisualTestContext) -> Entity<PlayMode> {
+    cx.update(|_, cx| play_mode(cx)).expect("Play Mode").1
 }
 
 #[gpui_kit::test]
@@ -394,9 +425,9 @@ fn with_no_editor_the_watcher_queues_play_modes_files_that_no_event_named(cx: &m
     let editor = set_folder("name = \"Editor\"\n", &[]);
     let alone = set_folder("name = \"Alone\"\n", &[]);
     let (workspace, cx) = open_on(editor.path(), cx);
-    let (_, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     let root = card::platform::canonical_or_same(alone.path());
-    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    add(handle, &view, &root, cx);
     // A game saved in the background after Play Mode moved on: only the
     // watcher sees it. Its temporary and hidden neighbors aren't Play Mode's.
     std::fs::create_dir_all(root.join("games")).unwrap();
@@ -419,16 +450,16 @@ fn a_commit_that_fails_is_tried_again_once(cx: &mut TestAppContext) {
     let editor = set_folder("name = \"Editor\"\n", &[]);
     let alone = set_folder("name = \"Alone\"\n", &[]);
     let (workspace, cx) = open_on(editor.path(), cx);
-    let (_, view) = open(&workspace, cx);
+    let (handle, view) = limited(&workspace, cx);
     let root = card::platform::canonical_or_same(alone.path());
-    view.update(cx, |view, cx| view.use_set(Some(root.clone()), cx));
+    add(handle, &view, &root, cx);
     History::open(&root).unwrap();
     // Another commit of the set holds its index, as a deal being pinned does.
     let lock = root.join(".mtg/history.git/index.lock");
     std::fs::write(&lock, "").unwrap();
     let file = "drafts/held.json";
     write_draft(&root, file);
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(file.into())));
+    wrote(&view, &root, file, cx);
     tick(cx);
     assert_eq!(commits(&root, file), 0, "the index was held");
     std::fs::remove_file(&lock).unwrap();
@@ -438,7 +469,7 @@ fn a_commit_that_fails_is_tried_again_once(cx: &mut TestAppContext) {
     let next = "drafts/held-twice.json";
     std::fs::write(&lock, "").unwrap();
     write_draft(&root, next);
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(next.into())));
+    wrote(&view, &root, next, cx);
     tick(cx);
     tick(cx);
     assert_eq!(commits(&root, next), 0);
@@ -447,7 +478,7 @@ fn a_commit_that_fails_is_tried_again_once(cx: &mut TestAppContext) {
     assert_eq!(commits(&root, next), 0, "tried twice, then left for an editor");
     // Given up, it is forgotten: its next change has its one retry again.
     std::fs::write(&lock, "").unwrap();
-    view.update(cx, |_, cx| cx.emit(DraftEvent::Changed(next.into())));
+    wrote(&view, &root, next, cx);
     tick(cx);
     assert_eq!(commits(&root, next), 0);
     std::fs::remove_file(&lock).unwrap();
@@ -524,48 +555,17 @@ fn quitting_with_only_play_mode_open_kills_a_bots_cli(cx: &mut TestAppContext) {
     assert!(!late.exists());
 }
 
-#[gpui_kit::test]
-fn the_window_asks_each_page_before_it_closes_and_any_page_may_hold_it(cx: &mut TestAppContext) {
-    use std::cell::Cell;
-    use std::rc::Rc;
-    let _library = library();
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::init(cx);
-        open_play_mode(cx);
-    });
-    let (handle, view) = cx.update(|cx| play_mode(cx)).expect("Play Mode");
-    let cx = &mut VisualTestContext::from_window(handle, cx);
-    // A second page (after the deck builder, with nothing unsaved), with
-    // something it can't let go of yet.
-    let (asked, holds) = (Rc::new(Cell::new(0)), Rc::new(Cell::new(true)));
-    let (counted, holding) = (asked.clone(), holds.clone());
-    view.update(cx, |v, _| {
-        v.on_close_check(Rc::new(move |_, _| {
-            counted.set(counted.get() + 1);
-            !holding.get()
-        }))
-    });
-    assert!(!cx.simulate_close(), "held by the second page");
-    assert_eq!(asked.get(), 1, "the window asked it");
-    assert!(cx.update(|_, cx| play_mode(cx)).is_some(), "still open");
-    holds.set(false);
-    assert!(cx.simulate_close(), "closes once every page lets it");
-    assert_eq!(asked.get(), 2);
-}
-
 /// Limited and Constructed (the Play Mode menu, the command palette, the
 /// project tree's row) skip the start screen; plain Play Mode (⌘⇧D) opens
 /// on it, and once Play Mode is open, brings it forward as it is.
 #[gpui_kit::test]
 fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppContext) {
-    use crate::draft_view::Mode;
     use crate::workspace::{OpenDrafts, OpenPlayConstructed, OpenPlayLimited};
     let _library = library();
     let dir = set_folder("name = \"Test\"\n", &[]);
     let (workspace, cx) = open_on(dir.path(), cx);
     cx.update(|_, cx| crate::workspace::bind_keys(cx));
-    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, view)| view.read(cx).mode()));
+    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, play)| play.read(cx).mode()));
     let dispatch = |action: Box<dyn gpui_kit::Action>, cx: &mut VisualTestContext| {
         workspace.update_in(cx, |this, window, cx| {
             this.focus_handle(cx).focus(window, cx);
@@ -606,7 +606,6 @@ fn play_mode_limited_and_constructed_skip_the_start_screen(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
     use super::open_play_mode_in;
-    use crate::draft_view::Mode;
     use crate::shortcuts::Part;
     use crate::workspace::{OpenConstructedGames, OpenShortcuts};
     let _library = library();
@@ -620,9 +619,8 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
     let at = |cx: &mut VisualTestContext| cx.update(|_, cx| crate::shortcuts::shown_at(cx));
     assert_eq!(at(cx), Some(Part::SetCreation));
     let windows = cx.cx.windows().len();
-    // On the editor's set, so that Limited has games.
-    let (_, view) = open(&workspace, cx);
-    assert!(view.read_with(cx, |view, _| view.limited().is_some()));
+    let (_, view) = limited(&workspace, cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
     for (mode, games, part) in [
         (Mode::Limited, false, Part::Limited),
         (Mode::Constructed, false, Part::Constructed),
@@ -635,7 +633,9 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
         let mut play = VisualTestContext::from_window(handle, &cx.cx);
         match (mode, games) {
             (_, false) => {}
-            (Mode::Limited, true) => view.update(&mut play, |view, cx| view.open_games(cx)),
+            (Mode::Limited, true) => {
+                view.update_in(&mut play, |view, window, cx| view.open_set_lobby(&root, None, window, cx)).unwrap()
+            }
             (Mode::Constructed, true) => play.dispatch_action(OpenConstructedGames),
         }
         play.run_until_parked();
@@ -646,30 +646,32 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
     assert_eq!(cx.cx.windows().len(), windows + 1, "Play Mode's window, and still one page");
 }
 
-/// Play Mode ▸ Limited from a set's editor is that set's Draft Lobby, also
-/// when Play Mode was on another set's.
+/// Play Mode ▸ Limited from a set's editor is that set's Draft Lobby, the
+/// set added if it wasn't, also when Limited was on another or Constructed
+/// showed. A draft open stays open in its own tab.
 #[gpui_kit::test]
 fn limited_from_an_editor_opens_that_sets_lobby(cx: &mut TestAppContext) {
-    use crate::draft_view::Mode;
     let _library = library();
     let (dir, other) = (set_folder("name = \"Test\"\n", &[]), set_folder("name = \"Other\"\n", &[]));
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let (handle, view) = open(&workspace, cx);
     let other = card::platform::canonical_or_same(other.path());
+    let (handle, view) = limited(&workspace, cx);
+    add(handle, &view, &other, cx);
     for mode in [Mode::Limited, Mode::Constructed] {
-        view.update(cx, |view, cx| {
-            view.use_set(Some(other.clone()), cx);
-            view.open_mode(Some(mode), cx);
-        });
-        workspace.update_in(cx, |this, window, cx| this.open_drafts_in(Mode::Limited, window, cx));
+        cx.update(|_, cx| super::open_play_mode_in(Some(mode), cx));
         cx.run_until_parked();
-        assert_eq!(view.read_with(cx, |view, _| view.limited().map(Path::to_path_buf)), Some(root.clone()), "{mode:?}");
+        view.update_in(cx, |_, _, _| {});
+        assert_eq!(active_page(&view, cx).0, if mode == Mode::Limited { other.clone() } else { root.clone() });
+        assert_eq!(limited(&workspace, cx), (handle, view.clone()));
+        assert_eq!(active_page(&view, cx).0, root, "{mode:?}");
+        assert_eq!(view.read_with(cx, |view, _| view.all_items().count()), 2, "each set's one lobby");
         let mut play = VisualTestContext::from_window(handle, cx);
-        play.update(|window, cx| {
-            window.render_frame(cx);
-            assert!(window.try_find("start-blocked").is_some(), "{mode:?}: the lobby");
-        });
+        for _ in 0..2 {
+            play.run_until_parked();
+            play.update(|window, cx| window.render_frame(cx));
+        }
+        assert!(play.update(|window, _| window.try_find("start-blocked").is_some()), "{mode:?}: the lobby");
     }
 }
 
@@ -677,7 +679,6 @@ fn limited_from_an_editor_opens_that_sets_lobby(cx: &mut TestAppContext) {
 /// that has the set, what it makes there, and the draft that starts.
 #[gpui_kit::test]
 fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext) {
-    use crate::draft_view::{DraftEvent, EditorTask};
     use card::print_run::{self, Folder, Kind};
     let cards: Vec<(String, String)> = [("rare", 3), ("uncommon", 5), ("common", 12)]
         .iter()
@@ -689,7 +690,8 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
     let dir = set_folder("name = \"Test\"\n", &cards);
     let (workspace, cx) = open_on(dir.path(), cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let (handle, view) = open(&workspace, cx);
+    let (handle, limiteds) = limited(&workspace, cx);
+    let view = active_page(&limiteds, cx).1;
     let mut play = VisualTestContext::from_window(handle, cx);
     play.simulate_resize(size(px(1400.), px(1000.)));
     let click = |play: &mut VisualTestContext, id: gpui_kit::ElementId| {
@@ -705,7 +707,6 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
             window.try_find(id).is_some()
         })
     };
-    click(&mut play, "mode-limited".into());
     click(&mut play, ("format", 0usize).into());
     assert!(shown(&mut play, "start-blocked") && !shown(&mut play, "start"));
 
@@ -719,7 +720,8 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
     let file = print_run::path(&root, Folder::Boosters, "draft-booster");
     assert!(file.is_file());
     let changed = |file: &Path, cx: &mut VisualTestContext| {
-        view.update(cx, |view, cx| view.files_changed(&[file.to_path_buf()].into(), None, true, cx));
+        // As Play Mode's watcher of the set does.
+        shell(cx).update(cx, |this, cx| this.limited_changed(&root, [file.to_path_buf()].into(), cx));
     };
     changed(&file, cx);
     assert!(shown(&mut play, "start"), "boosters made: it starts");
@@ -745,7 +747,7 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
 
     // The buttons that need no set, and the set's page.
     let ask = |task: EditorTask, cx: &mut VisualTestContext| {
-        view.update(cx, |_, cx| cx.emit(DraftEvent::Editor(Some(root.clone()), task)));
+        limiteds.update(cx, |_, cx| cx.emit(LimitedEvent::Editor(root.clone(), task)));
         cx.run_until_parked();
     };
     ask(EditorTask::SetPage, cx);
@@ -757,8 +759,8 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
     std::fs::write(&file, text).unwrap();
     changed(&file, cx);
     workspace.update_in(cx, |this, window, cx| this.files_changed([file.clone()].into(), window, cx));
-    click(&mut play, ("tab", 0usize).into());
-    click(&mut play, ("tab", 1usize).into());
+    limited(&workspace, cx);
+    let view = active_page(&limiteds, cx).1;
     click(&mut play, ("format", 0usize).into());
     let why = view.read_with(cx, |v, _| v.why_not());
     assert_eq!(
@@ -775,32 +777,17 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
     assert!(workspace.read_with(cx, |this, _| this.switcher.is_some()), "opened, never toggled shut");
 }
 
-/// With its development switch on, Play Mode ▸ Limited shows Limited's
-/// workspace; without it, the old view, as before.
+/// Limited ▾ in the title bar leads to Constructed; back in Limited, its tabs
+/// are as they were.
 #[gpui_kit::test]
-fn the_switch_opens_limiteds_workspace_and_the_title_bar_leaves_it(cx: &mut TestAppContext) {
-    use super::limited::{On, shown};
-    use crate::draft_view::Mode;
-    use crate::workspace::{OpenPlayLimited, kind::WorkspaceKind};
+fn the_title_bar_switches_modes_and_limited_keeps_its_tabs(cx: &mut TestAppContext) {
+    use crate::workspace::kind::WorkspaceKind;
     use gpui_kit::Modifiers;
     let _library = library();
     let dir = set_folder("name = \"Test\"\n", &[]);
     let (workspace, cx) = open_on(dir.path(), cx);
+    let (handle, view) = limited(&workspace, cx);
     cx.update(|_, cx| crate::workspace::bind_keys(cx));
-    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, view)| view.read(cx).mode()));
-    let limited = |cx: &mut VisualTestContext| {
-        workspace.update_in(cx, |this, window, cx| {
-            this.focus_handle(cx).focus(window, cx);
-            window.dispatch_action(Box::new(OpenPlayLimited), cx);
-        });
-        cx.run_until_parked();
-    };
-    limited(cx);
-    assert!(cx.update(|_, cx| shown(cx)).is_none());
-    assert_eq!(mode(cx), Some(Mode::Limited), "the old view");
-    cx.update(|_, cx| cx.set_global(On));
-    limited(cx);
-    let (handle, view) = cx.update(|_, cx| shown(cx)).expect("the workspace");
     assert_eq!(view.read_with(cx, |this, _| this.kind()), WorkspaceKind::Limited);
     // Limited ▾ ▸ Constructed, with the mouse; and back, with its tabs.
     let mut play = VisualTestContext::from_window(handle, cx);
@@ -818,25 +805,19 @@ fn the_switch_opens_limiteds_workspace_and_the_title_bar_leaves_it(cx: &mut Test
     play.simulate_click(last, Modifiers::default());
     draw(&mut play);
     assert!(play.update(|_, cx| shown(cx)).is_none());
-    assert_eq!(mode(&mut play), Some(Mode::Constructed));
-    limited(cx);
-    assert_eq!(cx.update(|_, cx| shown(cx)).map(|(_, view)| view), Some(view), "the same, not another");
+    assert_eq!(shell(&mut play).read_with(&play, |this, _| this.mode()), Some(Mode::Constructed));
+    assert_eq!(limited(&workspace, cx), (handle, view), "the same, not another");
 }
 
 /// What a set's tab writes is committed in that set, and in no other: here
 /// two sets, neither open in an editor. The list of sets is the library's.
 #[gpui_kit::test]
 fn limiteds_sets_are_committed_each_on_its_own(cx: &mut TestAppContext) {
-    use super::limited::{On, shown};
-    use crate::workspace::games::LimitedEvent;
     let library = library();
     let editor = set_folder("name = \"Editor\"\n", &[]);
     let sets = [set_folder("name = \"One\"\n", &[]), set_folder("name = \"Two\"\n", &[])];
     let (workspace, cx) = open_on(editor.path(), cx);
-    cx.update(|_, cx| cx.set_global(On));
-    workspace.update_in(cx, |this, window, cx| this.open_drafts_in(crate::draft_view::Mode::Limited, window, cx));
-    cx.run_until_parked();
-    let (handle, view) = cx.update(|_, cx| shown(cx)).unwrap();
+    let (handle, view) = limited(&workspace, cx);
     let roots = sets.each_ref().map(|set| card::platform::canonical_or_same(set.path()));
     for root in &roots {
         handle
@@ -853,6 +834,54 @@ fn limiteds_sets_are_committed_each_on_its_own(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(roots.each_ref().map(|root| commits(root, file)), [1, 1]);
     let library = card::play::Library::open(&library.path().join("play")).unwrap();
-    assert_eq!(library.sets().0.in_limited().count(), 2);
+    assert_eq!(library.sets().0.in_limited().count(), 3, "the editor's too");
     assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
+}
+
+#[gpui_kit::test]
+fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut TestAppContext) {
+    let _library = library();
+    let set = crate::draft_view::sample_copy(&[]);
+    let (workspace, cx) = open_on(set.path(), cx);
+    let (handle, play) = open(&workspace, cx);
+    let cx = &mut VisualTestContext::from_window(handle, cx);
+    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
+    let (constructed, lib) = play.read_with(cx, |play, _| {
+        (play.constructed_workspace().expect("Constructed").clone(), play.library().unwrap().clone())
+    });
+    let format = lib.new_collection(&["SMP".to_owned()], None).unwrap().folder;
+    let other_deck = lib.new_deck(&format, "Other").unwrap();
+    let burn = lib.new_deck(&format, "Burn").unwrap();
+    play.update(cx, |play, cx| play.show_constructed(cx));
+    constructed.update_in(cx, |c, window, cx| {
+        c.library_edited(cx);
+        c.open_deck(&burn, window, cx);
+    });
+    let builder = constructed.read_with(cx, |c, _| c.open_deck_view(&burn).unwrap());
+    cx.run_until_parked();
+    draw(cx);
+    // Another app saves Burn; then Play This Deck, with an edit not yet
+    // saved: the edit becomes a deck of its own, and that is played.
+    let elsewhere = card::play::Library::open(lib.root()).unwrap();
+    let mut saved = elsewhere.deck("SMP/Burn").unwrap();
+    saved.main = vec!["4 SMP:avalanche_riders".into()];
+    elsewhere.save_deck("SMP/Burn", &saved).unwrap();
+    builder.update(cx, |b, cx| {
+        b.add_card("SMP:bonesplitter", card::decks::Part::Main, cx).unwrap();
+        b.play(cx).unwrap();
+    });
+    cx.run_until_parked();
+    let games = constructed.read_with(cx, |c, _| c.game_views().next()).expect("its Game Lobby");
+    let (says, seat) = games.read_with(cx, |g, _| {
+        let (says, seat) = g.new_game_says();
+        (says.to_owned(), seat.map(str::to_owned))
+    });
+    assert_eq!(seat.as_deref(), Some("SMP/Burn (your version)"));
+    assert!(says.contains("your edits are now the deck \"Burn (your version)\""), "New Game says: {says}");
+    assert!(says.contains("seat 1"), "{says}");
+    // New Game has been drawn with it (the window draws as each update
+    // ends): back in the builder, the next deck opens without it.
+    draw(cx);
+    builder.update(cx, |b, cx| b.open_deck(&other_deck, cx).unwrap());
+    assert_eq!(builder.read_with(cx, |b, _| b.notice.clone()), None);
 }

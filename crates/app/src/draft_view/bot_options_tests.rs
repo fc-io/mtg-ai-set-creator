@@ -43,7 +43,7 @@ fn new_event_picks_a_thinking_level_and_speed_and_the_draft_keeps_them(cx: &mut 
     });
     let set = super::super::tests::sample_copy(&["draft-night"]);
     let root = set.path().to_owned();
-    let window = cx.add_window(|_, cx| DraftView::new(root, cx));
+    let window = cx.add_window(|_, cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root, None, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
     let view = |cx: &mut VisualTestContext, f: &dyn Fn(&mut DraftView)| {
         window.update(cx, |v, _, cx| {

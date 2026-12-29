@@ -83,7 +83,7 @@ impl DraftView {
                 row()
                     .child(button(cx, ("decision", i), label, false, move |v, _| {
                         let version = v.version;
-                        v.navigate(Page::Replay);
+                        v.show_part(Part::Replay);
                         v.seat = seat;
                         v.pos = h.pos;
                         v.focus = Some(h.card);

@@ -278,7 +278,7 @@ impl DraftView {
             d.revealed = true;
             Ok(())
         })?;
-        self.navigate(Page::Results);
+        self.go_view(event_tab::EventView::Results, cx);
         Ok(())
     }
     /// The deck once the picks are done: its count, what to do with it.

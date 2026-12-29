@@ -1,7 +1,5 @@
-//! Limited's parts, each drawn on its own: Play Mode's own window draws
-//! the one its page is ([`DraftView::shown_part`]) under its row of
-//! buttons; a pane ([`DraftView::open_part`]) draws one alone, as large as
-//! the pane ([`DraftView::room`]), never as the window.
+//! Limited's parts, each drawn alone in a pane ([`DraftView::open_part`]),
+//! as large as the pane ([`DraftView::room`]), never as the window.
 //!
 //! **One event, one owner.** An event open in panes belongs to a *desk*: a
 //! [`DraftView`] that draws nothing and holds the draft, its undo steps and
@@ -12,17 +10,15 @@
 //! panes copy it again ([`DraftView::pull`]). So two panes on one event
 //! can't fork it, and no bot is asked twice. Opening an event again finds
 //! its desk ([`open_desk`]). The last pane to leave lets go of the desk,
-//! which stops its bots.
+//! which stops its bots; the undo steps are kept for when it opens again.
 use super::event_tab::EventView;
 use super::*;
 
-/// A part of Limited: what a page of the old window shows, or a pane.
+/// A part of Limited: what a pane shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
     /// The Draft Lobby: a new event, and those to go on with.
     Lobby,
-    /// The set's events, saved in its `drafts/`.
-    Events,
     /// The pack to pick from, the deck area under it. An event opened here
     /// that is further on opens where it is ([`EventView::of`]).
     Table,
@@ -32,8 +28,6 @@ pub(crate) enum Part {
     Replay,
     PickOrder,
     Analytics,
-    /// The set's games.
-    Games,
 }
 
 impl Part {
@@ -41,18 +35,16 @@ impl Part {
     fn page(self) -> Page {
         match self {
             Part::Lobby => Page::Lobby,
-            Part::Events => Page::History,
             Part::Table | Part::Deck => Page::Table,
             Part::Results => Page::Results,
             Part::Replay => Page::Replay,
             Part::PickOrder => Page::Rank,
             Part::Analytics => Page::Analytics,
-            Part::Games => Page::Game,
         }
     }
 }
 
-/// What a view in a pane has besides a window's.
+/// What a view in a pane has, and a desk doesn't.
 pub(super) struct Pane {
     /// The part it was opened as, or an event's view since.
     part: Part,
@@ -74,14 +66,19 @@ struct Desk {
     _follow: [Subscription; 2],
 }
 
-/// The desks of the events open in panes.
+/// The desks of the events open in panes, and the undo steps of those that
+/// were, by set and event.
 #[derive(Default)]
-struct Desks(Vec<WeakEntity<DraftView>>);
+struct Desks {
+    open: Vec<WeakEntity<DraftView>>,
+    steps: std::collections::HashMap<PathBuf, Steps>,
+}
 impl Global for Desks {}
+type Steps = std::collections::HashMap<String, card::steps::Steps<card::draft::layout::Arranged>>;
 
 /// The desk of the event `id` of the set at `root`, if a pane has it open.
 fn desk_of(root: &Path, id: &str, cx: &mut App) -> Option<Entity<DraftView>> {
-    let desks = &mut cx.default_global::<Desks>().0;
+    let desks = &mut cx.default_global::<Desks>().open;
     desks.retain(|desk| desk.upgrade().is_some());
     let desks: Vec<_> = desks.iter().filter_map(WeakEntity::upgrade).collect();
     desks.into_iter().find(|desk| {
@@ -95,11 +92,19 @@ fn new_desk(root: &Path, d: Draft, resuming: bool, script: Option<bots::Script>,
     let desk = cx.new(|cx| {
         let mut v = DraftView::bare(root.to_path_buf(), cx);
         v.script = script;
+        if let Some(steps) = cx.default_global::<Desks>().steps.get_mut(root).and_then(|steps| steps.remove(&d.id)) {
+            v.steps.insert(d.id.clone(), steps);
+        }
+        cx.on_release(|v, cx| {
+            let steps = std::mem::take(&mut v.steps);
+            cx.default_global::<Desks>().steps.entry(v.root.clone()).or_default().extend(steps);
+        })
+        .detach();
         v.activate(d, resuming);
         v.drive(cx);
         v
     });
-    cx.default_global::<Desks>().0.push(desk.downgrade());
+    cx.default_global::<Desks>().open.push(desk.downgrade());
     desk
 }
 
@@ -142,54 +147,49 @@ pub(super) fn change_event(
     store::save(root, &record)
 }
 
-/// Opening parts in panes: the workspace's, once Limited is one.
 impl DraftView {
     /// `part` of the set at `root` for a pane; with `event`, of that saved
     /// event, which every pane on it shares. The table, the deck, the
-    /// results and the replay need one. The set's games are no part here:
-    /// they have tabs of their own (`workspace/games.rs`), one table per
-    /// game; a pane leads there with [`DraftEvent::Games`].
+    /// results and the replay need one. The set's games have tabs of their
+    /// own (`workspace/games.rs`), one table per game; a pane leads there
+    /// with [`DraftEvent::Games`].
     pub(crate) fn open_part(part: Part, root: &Path, event: Option<&str>, cx: &mut App) -> Result<Entity<Self>> {
-        ensure!(part != Part::Games, "A set's games have tabs of their own.");
         let root = card::platform::canonical_or_same(root);
         let of_event = matches!(part, Part::Table | Part::Deck | Part::Results | Part::Replay);
         ensure!(of_event == event.is_some(), "Only an event's own pages open with one.");
         let desk = event.map(|id| open_desk(&root, id, cx)).transpose()?;
-        Ok(cx.new(|cx| {
-            // Those of an event have no use for the set's others.
-            let mut v = if of_event { Self::bare(root, cx) } else { Self::new(root, cx) };
-            let at = desk.as_ref().and_then(|desk| desk.read(cx).current.as_ref()).map(EventView::of);
-            let part = at.filter(|_| part == Part::Table).map_or(part, EventView::part);
-            v.pane = Some(Pane { part, id: cx.entity_id(), room: None, commands_forced: false, desk: None });
-            v.navigate(part.page());
-            if let Some(desk) = desk {
-                v.follow_desk(desk, cx);
-            }
-            v
-        }))
+        Ok(cx.new(|cx| Self::in_pane(part, root, desk, cx)))
+    }
+
+    pub(super) fn in_pane(part: Part, root: PathBuf, desk: Option<Entity<DraftView>>, cx: &mut Context<Self>) -> Self {
+        let mut v = Self::bare(root, cx);
+        let at = desk.as_ref().and_then(|desk| desk.read(cx).current.as_ref()).map(EventView::of);
+        let part = at.filter(|_| part == Part::Table).map_or(part, EventView::part);
+        v.pane = Some(Pane { part, id: cx.entity_id(), room: None, commands_forced: false, desk: None });
+        v.navigate(part.page());
+        if let Some(desk) = desk {
+            v.follow_desk(desk, cx);
+        }
+        v
     }
 }
 
 impl DraftView {
-    /// The part the page shows; none for Play Mode's start and Constructed.
-    pub(super) fn shown_part(&self) -> Option<Part> {
-        let set = self.limited().is_some();
-        Some(match (self.page, &self.current) {
-            (Page::Start | Page::Decks, _) => return None,
-            (Page::Table, Some(d)) if self.deck_only() || (d.complete() && !self.event_tab()) => Part::Deck,
-            (Page::Table, Some(_)) => Part::Table,
-            (Page::Results, Some(_)) => Part::Results,
-            (Page::Replay, Some(_)) => Part::Replay,
-            (Page::Lobby, _) => Part::Lobby,
-            (Page::Rank, _) if set => Part::PickOrder,
-            (Page::Analytics, _) if set => Part::Analytics,
-            (Page::Game, _) => Part::Games,
-            _ => Part::Events,
-        })
+    /// The part the page shows.
+    pub(super) fn shown_part(&self) -> Part {
+        match self.page {
+            Page::Table if self.deck_only() => Part::Deck,
+            Page::Table => Part::Table,
+            Page::Results => Part::Results,
+            Page::Replay => Part::Replay,
+            Page::Lobby => Part::Lobby,
+            Page::Rank => Part::PickOrder,
+            Page::Analytics => Part::Analytics,
+        }
     }
 
-    /// `part`'s page. Games ([`GameView`]) and the pick order
-    /// ([`Self::pick_order_page`]) fill the room themselves.
+    /// `part`'s page. The pick order ([`Self::pick_order_page`]) fills the
+    /// room itself.
     pub(super) fn part(&self, part: Part, window: &mut Window, cx: &mut Context<Self>) -> Div {
         match (part, &self.current) {
             (Part::Table, Some(d)) if d.complete() => self.pool_page(d, window, cx),
@@ -206,18 +206,14 @@ impl DraftView {
             (Part::Replay, Some(d)) => self.replay(d, window, cx),
             (Part::Lobby, _) => self.lobby_page(window, cx),
             (Part::Analytics, _) => self.analytics(cx),
-            (Part::PickOrder | Part::Games, _) => div(),
-            (Part::Events | Part::Table | Part::Deck | Part::Results | Part::Replay, _) => self.home_page(window, cx),
+            // Without its event only until its desk is followed.
+            (Part::PickOrder | Part::Table | Part::Deck | Part::Results | Part::Replay, _) => div(),
         }
     }
 
     /// The event a pane shows: a lobby's too, once it became one.
     pub(crate) fn shown_event(&self) -> Option<&Draft> {
         self.current.as_ref()
-    }
-
-    pub(super) fn in_pane(&self) -> bool {
-        self.pane.is_some()
     }
 
     /// Whether this is a pane of the deck alone: no pack to pick from.
@@ -230,8 +226,8 @@ impl DraftView {
         !self.shows_pool() && self.current.as_ref().is_some_and(|d| d.complete() || self.deck_only() || !self.collapsed)
     }
 
-    /// The room the view is laid out in: its pane's, or the window's when
-    /// it fills one.
+    /// The room the view is laid out in: its pane's, or the window's until
+    /// that is known.
     pub(super) fn room(&self, window: &Window) -> Size<Pixels> {
         self.pane.as_ref().and_then(|pane| pane.room).unwrap_or_else(|| window.viewport_size())
     }
@@ -242,7 +238,7 @@ impl DraftView {
         self.pane.as_ref().is_none_or(|pane| pane.room.is_some())
     }
 
-    /// Measures the pane as it is laid out; nothing in Play Mode's window.
+    /// Measures the pane as it is laid out.
     pub(super) fn measured(&self, cx: &Context<Self>) -> Option<Canvas<()>> {
         let room = self.pane.as_ref()?.room;
         let this = cx.weak_entity();
@@ -388,41 +384,16 @@ impl DraftView {
 
     /// Opens the saved event `id`, its bots at work unless they cost.
     pub(super) fn open_saved(&mut self, id: &str, cx: &mut Context<Self>) -> Result<()> {
-        if self.in_pane() {
-            let desk = open_desk(&self.root, id, cx)?;
-            self.take_up(desk, cx);
-            return Ok(());
-        }
-        let d = store::read(&self.root, id).map_err(|_| anyhow::anyhow!("That draft is gone."))?;
-        self.activate(d, true);
-        self.drive(cx);
+        let desk = open_desk(&self.root, id, cx)?;
+        self.take_up(desk, cx);
         Ok(())
     }
 
     /// Opens `d`, just started and saved.
     pub(super) fn open_started(&mut self, d: Draft, cx: &mut Context<Self>) {
-        if self.in_pane() {
-            let desk = new_desk(&self.root, d, false, self.script.clone(), cx);
-            self.take_up(desk, cx);
-            self.changed(cx);
-        } else {
-            self.activate(d, false);
-            self.changed(cx);
-            self.drive(cx);
-        }
-    }
-
-    /// Changes the saved event `id`, which this view hasn't open
-    /// ([`change_event`]).
-    pub(super) fn change_saved(
-        &mut self,
-        id: &str,
-        cx: &mut Context<Self>,
-        edit: impl FnOnce(&mut Draft) -> Result<()>,
-    ) -> Result<()> {
-        change_event(&self.root, id, cx, edit)?;
-        cx.emit(DraftEvent::Changed(format!("drafts/{id}.json")));
-        Ok(())
+        let desk = new_desk(&self.root, d, false, self.script.clone(), cx);
+        self.take_up(desk, cx);
+        self.changed(cx);
     }
 
     /// Files changed, as [`Self::files_changed`] is told: a pane's event is

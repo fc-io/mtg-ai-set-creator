@@ -94,7 +94,7 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
         super::virtual_rows::menu_items(Virtual::Drafts),
         &[("Open Play Mode", false), ("Open Play Mode – Limited", false), ("Open Play Mode – Constructed", false)]
     );
-    use crate::draft_view::Mode;
+    use crate::workspace::drafts::Mode;
     let modes: Vec<_> = super::virtual_rows::menu_items(Virtual::Drafts)
         .iter()
         .map(|(label, _)| super::virtual_rows::play_mode_of(label))

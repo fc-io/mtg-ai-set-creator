@@ -184,12 +184,7 @@ impl Workspace {
         if card_gone || paths.iter().any(|path| path.starts_with(&reviews_dir) || reviews_dir.starts_with(path)) {
             self.reviews_changed(cx);
         }
-        // Play Mode drafting in this set: this watcher reports to it while
-        // the set is open here (`drafts.rs`).
-        if let Some(view) = super::drafts::draft_view(&root, cx) {
-            let set = set_changed.then(|| self.project.read(cx).set.clone());
-            view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
-        }
+        // Play Mode's Limited, if this set is in it (`drafts/limited.rs`).
         super::drafts::limited::set_files_changed(&root, &paths, cx);
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {

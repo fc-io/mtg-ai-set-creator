@@ -175,12 +175,10 @@ pub use constructed::{
 pub(crate) use constructed::{Became, Unmade};
 pub use drafts::ToggleDraftFullscreen;
 pub(crate) use drafts::draft_menus;
-pub(crate) use drafts::limited::is_on as limited_is_on;
 #[cfg(feature = "screenshot")]
-pub(crate) use drafts::limited::{open_limited_workspace, shown as limited_workspace};
-pub(crate) use drafts::open_play_mode_in;
+pub(crate) use drafts::limited::shown as limited_workspace;
 #[cfg(feature = "screenshot")]
-pub(crate) use drafts::{open_play_mode, play_mode};
+pub(crate) use drafts::{Mode, open_play_mode, open_play_mode_in, play_mode};
 pub use duplicate_set::DuplicateSet;
 pub use export::{ExportCardImages, ExportCockatrice};
 pub use filters::{ClearFilters, FocusSearch, OpenFilters};

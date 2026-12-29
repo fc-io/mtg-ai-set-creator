@@ -1195,10 +1195,12 @@ adds 10 more, and it follows every new commit
 
 **Play Mode** (the menu bar's Play Mode menu, `⌘⇧D`, or Play Mode in the
 project tree) opens a window of its own, one for the app, with or without a set open. It starts with two
-choices, **Limited** (one set: its [Draft Lobby](play-mode.md#the-draft-lobby), draft history,
-pick order, analytics and games) and **Constructed** (collections of the
-sets you pick, and their decks), each with its own menu; the Play Mode
-menu's **Limited** and **Constructed** skip that choice. Drafts and their
+choices, [**Limited**](play-mode.md#limited) (the sets you add, each with its
+[Draft Lobby](play-mode.md#the-draft-lobby), events, pick order, analytics and
+games) and **Constructed** (collections of the sets you pick, and their
+decks), each with a project tree, tabs and split panes as the set editor
+has; the Play Mode menu's **Limited** and **Constructed** skip that choice. From a set's editor,
+Limited opens that set's Draft Lobby. Drafts and their
 games are saved in that set, and recorded by its editor when one has it
 open, else by Play Mode; constructed decks and games live in the Play
 library, a folder with a history of its own.
@@ -1221,21 +1223,22 @@ or run a [Balance test](play-mode.md#balance-checks): offline Booster
 batches that don't affect pick history.
 Arena uses past Booster and
 Arena picks plus Sealed main-deck inclusion rates to weight offers. Choose
-human or LLM history. Close an unfinished draft to set it aside. See
+human or LLM history. An event is one tab with **Draft**, **Deck**,
+**Results** and **Replay**. Close an unfinished one to set it aside. See
 [Play Mode](play-mode.md) for choosing sets, sampling, costs, privacy and
 where things are saved.
 
-Its **Games** page plays the decks on a table like paper Magic: zones and
+A **Game Lobby** plays the decks on a table like paper Magic: zones and
 cards, no rules enforced, every action in a log that can be taken back.
-Play a saved build (Results ▸ "Play this deck"), a quick random deck or,
+Play a saved build (**Play This Deck** on its event), a quick random deck or,
 in a constructed game, the Play library's decks against yourself,
 another person at the same keyboard, the scripted Non-LLM bot or an LLM bot whose plays a judge checks first; ask the judge
 about a play, the coach what it would do, and for a review once the game
 is over (one request each, never sent unasked); replay any game, and read
 the Statistics of a set's games. Limited games are saved in the set's
-`games/<id>.json`, constructed ones in the Play library. Below the collections,
-**Active Games** lets you [resume an unfinished game](play-mode.md#constructed)
-after closing its tab or restarting. **Game Lobby** just below it opens a new tab.
+`games/<id>.json`, constructed ones in the Play library. In a set's folder in Limited, and below
+the collections in Constructed, **Active Games** lets you [resume an unfinished game](play-mode.md#constructed)
+after closing its tab or restarting. **Game Lobby** opens a new tab.
 Right-click an active game or choose **Rename…** in the lobby to give it a name.
 Keys: [shortcuts](shortcuts.md#gameplay); costs and privacy:
 [Games](play-mode.md#games).

@@ -21,7 +21,7 @@ pub(super) fn builder(cx: &mut TestAppContext, root: &Path) -> (WindowHandle<Dra
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let deal = draft::supply::sealed(&sample, "draft-night", true, Some(91), 15).unwrap();
     let root = root.to_owned();
-    let window = cx.add_window(|_, cx| DraftView::new(root, cx));
+    let window = cx.add_window(|_, cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root, None, cx));
     let mut vcx = VisualTestContext::from_window(window.into(), cx);
     vcx.simulate_resize(size(px(1500.), px(4000.)));
     window
@@ -115,7 +115,7 @@ fn the_deck_area_sorts_and_takes_drags_by_mouse(cx: &mut TestAppContext) {
     click(cx, "suggest-lands");
     let d = draft(window, cx);
     assert_eq!(d.working.main.len() + d.working.basics.iter().sum::<usize>(), 40);
-    click(cx, "hand");
+    click(cx, gpui_kit::SharedString::from("Draw Seven"));
     assert_eq!(window.update(cx, |v, _, _| v.hand.len()).unwrap(), 7);
 }
 
@@ -306,10 +306,10 @@ fn undo_takes_back_the_deck_areas_steps_and_never_a_pick(cx: &mut TestAppContext
     assert_eq!(draft(window, cx), last);
     // Saved, and there when the draft is opened again.
     assert_eq!(draft::store::read(folder.path(), &last.id).unwrap(), last);
+    window.update(cx, |v, _, cx| v.back_to_lobby(cx)).unwrap();
     window
         .update(cx, |v, window, cx| {
-            v.navigate(super::super::Page::History);
-            v.activate(last.clone(), true);
+            v.open_saved(&last.id, cx).unwrap();
             v.keys.focus(window, cx);
             cx.notify();
         })
@@ -492,7 +492,10 @@ fn the_count_to_forty_comes_when_the_picks_are_done(cx: &mut TestAppContext) {
     loop {
         let done = draft(window, cx).complete();
         assert_eq!(cx.debug_bounds("deck-count").is_some(), done, "after {picks} picks");
-        assert_eq!(cx.update(|window, _| window.try_find("hand").is_some()), done, "Draw seven");
+        assert_eq!(
+            window.update(cx, |v, _, _| v.can(crate::draft_view::EventCommand::DrawSeven).is_ok()).unwrap(),
+            done
+        );
         if done {
             break;
         }

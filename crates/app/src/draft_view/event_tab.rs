@@ -67,8 +67,7 @@ impl EventView {
 }
 
 impl DraftView {
-    /// Whether this is an event's tab, not a set's page or Play Mode's
-    /// own window.
+    /// Whether this is an event's tab, not a set's page.
     pub(super) fn event_tab(&self) -> bool {
         self.desk().is_some()
     }
@@ -102,15 +101,6 @@ impl DraftView {
         // What stopped the bots still has.
         self.error = self.desk().and_then(|desk| desk.read(cx).error.clone());
         cx.notify();
-    }
-
-    /// The deck builder: an event tab's Deck view, or the window's page.
-    pub(super) fn go_deck(&mut self, cx: &mut Context<Self>) {
-        if self.event_tab() {
-            self.go_view(EventView::Deck, cx);
-        } else {
-            self.navigate(Page::Table);
-        }
     }
 
     // ---- The Commands sidebar ----

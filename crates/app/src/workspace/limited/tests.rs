@@ -20,6 +20,7 @@ use crate::workspace::constructed::tests::{click, draw};
 
 mod files;
 mod finder;
+mod places;
 
 /// Two sets a draft can be dealt from, Alpha and Beta, and a library that
 /// knows both; neither is added yet.
@@ -51,6 +52,9 @@ impl Stage {
             code: code.into(),
         };
         library.register(&[candidate(&alpha, "Alpha", "ALP"), candidate(&beta, "Beta", "BET")]).unwrap();
+        // Every set was looked at for drafts and games already.
+        fs::create_dir_all(library.root().join(super::DIR)).unwrap();
+        fs::write(library.root().join(super::DIR).join(super::UNSEEN), "").unwrap();
         Stage { _dir: dir, _sets: sets, alpha, beta, library }
     }
 
@@ -255,8 +259,7 @@ fn a_set_is_added_and_removed_and_only_the_librarys_list_changes(cx: &mut TestAp
     assert_eq!(titles(&view, cx), ["BET · Draft Lobby"]);
     let lobby = page(&view, cx);
     assert_eq!(part(&lobby, cx), Some(Part::Lobby));
-    let set = lobby.read_with(cx, |page, cx| page.view().unwrap().read(cx).limited().map(Path::to_path_buf));
-    assert_eq!(set, Some(stage.beta.clone()));
+    assert_eq!(lobby.read_with(cx, |page, _| page.root().to_path_buf()), stage.beta);
     // Not offered again.
     cx.dispatch_action(AddLimitedSet);
     draw(cx);
@@ -450,7 +453,7 @@ fn a_split_shares_the_event_and_closing_it_closes_both(cx: &mut TestAppContext) 
     draw(cx);
     let tab = page(&view, cx);
     assert_eq!(tab.read_with(cx, |page, _| page.why().map(str::to_owned)).unwrap(), "This event is closed.");
-    tab.update(cx, |_, cx| cx.emit(super::page::Reopen));
+    tab.update(cx, |_, cx| cx.emit(super::page::Offer::Reopen));
     draw(cx);
     assert_eq!(part(&tab, cx), Some(Part::Table));
     assert!(!store::read(&stage.alpha, &id).unwrap().closed);
@@ -540,7 +543,7 @@ fn without_a_library_it_works_and_says_nothing_is_remembered(cx: &mut TestAppCon
     view.update_in(cx, |ws, window, cx| ws.remove_limited_set(&stage.alpha, window, cx).unwrap());
     draw(cx);
     assert!(rows(&view, cx).is_empty());
-    assert!(!stage.library.root().join(".mtg/limited").exists());
+    assert_eq!(stage.added(), [""; 0]);
 }
 
 /// Picks made in one tab reach the set's other tabs, when they show.

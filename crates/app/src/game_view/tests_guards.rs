@@ -205,7 +205,7 @@ fn leaving_while_a_new_game_is_dealt_lists_it_and_sends_nothing(cx: &mut TestApp
         v.setup.first = Some(1);
         v.start(cx).unwrap();
         assert!(v.dealing());
-        // Leaving the Games page stops the table (`DraftView::leave_games`).
+        // Its tab going out of sight stops the table (`GameView::show_tab`).
         v.stop();
     });
     settle(cx);
@@ -474,8 +474,8 @@ fn the_games_tab_at_a_constructed_game_holds_the_table_it_hides(cx: &mut TestApp
     std::fs::write(set.join("card/alpha.toml"), "name = 'Alpha'\ntype_line = 'Creature'\nmana_cost = '{G}'\n").unwrap();
     card::history::History::open(&set).unwrap().commit("Snapshot").unwrap();
     let candidate = card::play::Candidate { path: set.clone(), name: "Test".into(), code: "TST".into() };
-    let play = crate::draft_view::Play::open(Some(library_dir.path().to_owned()), &[candidate], vec![]);
-    let library = play.library.clone().unwrap();
+    let library = card::play::Library::open(library_dir.path()).unwrap();
+    library.register(&[candidate]).unwrap();
     let collection = library.new_collection(&["TST".to_owned()], None).unwrap().folder;
     for name in ["Ann", "Bo"] {
         let stem = library.new_deck(&collection, name).unwrap();
@@ -484,11 +484,11 @@ fn the_games_tab_at_a_constructed_game_holds_the_table_it_hides(cx: &mut TestApp
         deck.basics = card::decks::Basics::from_counts([0, 0, 0, 0, 20]);
         library.save_deck_and_commit(&stem, &deck).unwrap();
     }
-    // Play Mode with a limited set too, whose page the Games tab opens.
-    let limited = sample_copy();
-    let view = cx.new(|cx| crate::draft_view::DraftView::play_mode(Some(limited.path().to_owned()), play, cx));
-    view.update(cx, |v, cx| v.open_constructed_games(cx));
-    let table = view.read_with(cx, |v, _| v.constructed_games().cloned()).unwrap();
+    let table = cx.new(|cx| GameView::constructed(library, cx));
+    table.update(cx, |v, cx| {
+        v.as_tab();
+        v.show_tab(true, cx);
+    });
     let t = Rc::new(Scripted::new(MODEL));
     let _held = t.hold();
     table.update(cx, |v, cx| {
@@ -500,9 +500,8 @@ fn the_games_tab_at_a_constructed_game_holds_the_table_it_hides(cx: &mut TestApp
     });
     until_asked(cx, &t, 1);
     table.update(cx, |v, _| assert!(v.busy && v.ai.thinking.is_some()));
-    // At the constructed game while its bot thinks, the Games tab shows
-    // the limited set's games: the constructed table is out of sight.
-    view.update(cx, |v, cx| v.open_games(cx));
+    // While its bot thinks, another tab comes in front of it, or Limited.
+    table.update(cx, |v, cx| v.show_tab(false, cx));
     table.update(cx, |v, _| {
         assert!(!v.busy, "the hidden table's move is dropped");
         assert_eq!(v.opponent_status(false).as_deref(), Some("The opponent’s move was interrupted · Resume"));

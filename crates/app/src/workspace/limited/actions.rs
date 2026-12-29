@@ -4,7 +4,7 @@
 
 use super::super::palette::PaletteKind;
 use super::*;
-use crate::draft_view::EventCommand;
+use crate::draft_view::{EditorTask, EventCommand};
 use crate::palette::{Palette, PaletteItem};
 
 actions!(
@@ -61,6 +61,26 @@ impl Workspace {
                 cx.notify();
             }
         }
+    }
+
+    /// While no set is added: the buttons that get one.
+    pub(in crate::workspace) fn get_limited_set(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.limited_sets().is_empty() {
+            return None;
+        }
+        let button = |id: &'static str, label: &'static str| crate::ui::small_button(id, label, cx).py_1().px_3();
+        // Neither needs a set: whichever editor window there is does it.
+        let ask = |task: EditorTask| {
+            cx.listener(move |this: &mut Self, _: &ClickEvent, _, cx| {
+                cx.emit(LimitedEvent::Editor(this.root(cx), task.clone()));
+            })
+        };
+        let add = button("add-limited-set", "Add Set…")
+            .on_click(cx.listener(|this, _, window, cx| this.ask_add_set(window, cx)));
+        let open = button("open-a-set", "Open a Set…").on_click(ask(EditorTask::OpenSet));
+        let magic = button("add-magic-set", "Add Magic Set…").on_click(ask(EditorTask::AddMagicSet));
+        let buttons = [add, open, magic].map(|button| button.test_support());
+        Some(crate::ui::row().children(buttons).into_any_element())
     }
 
     /// Add Set…: the sets Play Mode knows that aren't here, those open in an

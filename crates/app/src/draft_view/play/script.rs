@@ -1,6 +1,9 @@
-//! `draft:<command>` screenshot steps: set up and play a local draft and
-//! arrange its deck area without aiming clicks. `booster`, `sealed` or
-//! `arena` start a local event from the set's first source; `resume`
+//! `limited:step=<command>` screenshot steps on the active tab: set up and
+//! play a local draft and arrange its deck area without aiming clicks. `booster`, `sealed` or
+//! `arena` start a local event from the set's first source; `format=sealed`
+//! (or the others) only chooses it in the lobby, `bots-demo` or
+//! `bots-demo=<engine:model>` has LLM bots on made-up models there
+//! ([`DraftView::screenshot_bots_demo`]); `resume`
 //! opens the newest saved one (`resume=1` the one before); `picks=<n>` picks the first offer `n` times
 //! as the bots lock (`pick` once, `side` once to the sideboard);
 //! `select=<k>` selects offer `k`; `hover=<card>` previews a card and
@@ -21,6 +24,14 @@ fn spot(text: &str) -> Option<(bool, usize, usize)> {
         _ => return None,
     };
     Some((main, parts.next()?.parse().ok()?, parts.next()?.parse().ok()?))
+}
+
+fn script_format(name: &str) -> Format {
+    match name {
+        "sealed" => Format::Sealed,
+        "arena" => Format::Arena,
+        _ => Format::Booster,
+    }
 }
 
 impl DraftView {
@@ -44,22 +55,22 @@ impl DraftView {
     pub(crate) fn screenshot_draft(&mut self, command: &str, cx: &mut Context<Self>) {
         let (verb, arg) = command.split_once('=').unwrap_or((command, ""));
         let result = match verb {
+            "format" => {
+                self.choose_format(script_format(arg), cx);
+                Ok(())
+            }
+            "bots-demo" => {
+                self.screenshot_bots_demo(if arg.is_empty() { "codex:gpt-quick" } else { arg });
+                Ok(())
+            }
             "booster" | "sealed" | "arena" => {
-                self.format = match verb {
-                    "sealed" => Format::Sealed,
-                    "arena" => Format::Arena,
-                    _ => Format::Booster,
-                };
+                self.format = script_format(verb);
                 self.navigate(Page::Lobby);
                 self.local = true;
                 self.start(cx)
             }
             "resume" => match self.history.get(arg.parse().unwrap_or(0)).cloned() {
-                Some(d) => {
-                    self.activate(d, true);
-                    self.drive(cx);
-                    Ok(())
-                }
+                Some(d) => self.open_saved(&d.id, cx),
                 None => Err(anyhow::anyhow!("no saved draft")),
             },
             "pick" | "side" => match self.script_card("offer:0") {
@@ -95,7 +106,7 @@ impl DraftView {
             "hover" => {
                 let id = self.script_card(arg);
                 if let (Some(id), Some(d)) = (id, &self.current) {
-                    eprintln!("screenshot: draft:{verb} {} (copy {id})", d.deal.copies[id]);
+                    eprintln!("screenshot: limited:step={verb} {} (copy {id})", d.deal.copies[id]);
                 }
                 self.hover = id.or(self.hover);
                 Ok(())
@@ -104,7 +115,7 @@ impl DraftView {
                 let (Some(from), Some(to)) =
                     arg.split_once('>').map_or((None, None), |(from, to)| (spot(from), spot(to)))
                 else {
-                    return eprintln!("screenshot: draft:place=main:0:1>side:2:0");
+                    return eprintln!("screenshot: limited:step=place=main:0:1>side:2:0");
                 };
                 let slot = self.current.as_ref().and_then(|d| {
                     let layout = d.layout.repaired(d);
@@ -150,7 +161,7 @@ impl DraftView {
             _ => Err(anyhow::anyhow!("unknown command")),
         };
         if let Err(e) = result {
-            eprintln!("screenshot: draft:{command}: {e:#}");
+            eprintln!("screenshot: limited:step={command}: {e:#}");
         }
         cx.notify();
     }

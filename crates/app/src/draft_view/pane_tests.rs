@@ -247,20 +247,15 @@ fn every_part_draws_alone_in_a_narrow_pane(cx: &mut TestAppContext) {
     init(cx);
     let folder = sample_copy(&["draft-night"]);
     let id = saved(folder.path()).id;
-    for (part, heading) in
-        [(Part::Lobby, "format"), (Part::Events, "load"), (Part::PickOrder, "filter"), (Part::Analytics, "filter")]
-    {
+    for (part, heading) in [(Part::Lobby, "format"), (Part::PickOrder, "filter"), (Part::Analytics, "filter")] {
         let view = cx.update(|cx| DraftView::open_part(part, folder.path(), None, cx)).unwrap();
         let mut shown = Shown::new(view, 420., cx);
-        assert_eq!(shown.view.read_with(&shown.cx, |v, _| v.shown_part()), Some(part));
+        assert_eq!(shown.view.read_with(&shown.cx, |v, _| v.shown_part()), part);
         let el = shown.bounds((heading, 0usize)).unwrap_or_else(|| panic!("{part:?}"));
         assert!(el.right() <= px(420.), "{part:?}: {el:?}");
-        assert!(shown.bounds(("tab", 0usize)).is_none(), "{part:?}: the window's buttons are not its own");
     }
-    // Only an event's pages need an event; games have tabs of their own.
-    for (part, event) in
-        [(Part::Games, None), (Part::Table, None), (Part::Events, Some(id.as_str())), (Part::Deck, Some("gone"))]
-    {
+    // Only an event's pages need an event.
+    for (part, event) in [(Part::Table, None), (Part::Lobby, Some(id.as_str())), (Part::Deck, Some("gone"))] {
         assert!(cx.update(|cx| DraftView::open_part(part, folder.path(), event, cx)).is_err(), "{part:?}");
     }
 }
@@ -301,22 +296,20 @@ fn an_event_started_in_the_lobbys_pane_is_shared_like_any_other(cx: &mut TestApp
     let mut lobby = Shown::new(view, 900., cx);
     lobby.click(("format", 0usize));
     lobby.click("start");
-    assert_eq!(lobby.view.read_with(&lobby.cx, |v, _| v.shown_part()), Some(Part::Table));
+    assert_eq!(lobby.view.read_with(&lobby.cx, |v, _| v.shown_part()), Part::Table);
     let d = lobby.draft();
     assert_eq!(d.picks.len(), draft::SEATS - 1, "the bots picked");
     // Resumed from the list in another pane: the same event.
-    let view = cx.update(|cx| DraftView::open_part(Part::Events, folder.path(), None, cx)).unwrap();
+    let view = cx.update(|cx| DraftView::open_part(Part::Lobby, folder.path(), None, cx)).unwrap();
     let mut events = Shown::new(view, 900., cx);
-    events.click(("load", 0usize));
+    events.click(("resume", 0usize));
     assert_eq!(events.draft(), d);
     assert_eq!(desk(&events.view, cx), desk(&lobby.view, cx));
     lobby.double_click(("pack-card", d.turn(0).unwrap().offered[0]));
     assert_eq!(events.draft(), lobby.draft());
-    // Closed from the list: its bots stop, and the pane that has it open
+    // Closed from the tree: its bots stop, and the pane that has it open
     // follows, rather than finding another draft in its place.
-    let view = cx.update(|cx| DraftView::open_part(Part::Events, folder.path(), None, cx)).unwrap();
-    let mut list = Shown::new(view, 900., cx);
-    list.click(("close", 0usize));
+    cx.update(|cx| close_event(folder.path(), &d.id, cx)).unwrap();
     lobby.draw();
     let now = lobby.draft();
     assert!(now.closed && now == store::read(folder.path(), &d.id).unwrap());
@@ -439,8 +432,8 @@ fn a_pane_leads_to_the_sets_game_lobby(cx: &mut TestAppContext) {
         })
     });
     deck.update(cx, |v, cx| v.play_deck(cx).unwrap());
-    lobby.update(cx, |v, cx| v.open_games(cx));
+    lobby.update(cx, |_, cx| cx.emit(DraftEvent::Games(None)));
     assert_eq!(asked.borrow().as_slice(), [Some(d.id), None]);
-    assert_eq!(deck.read_with(cx, |v, _| v.shown_part()), Some(Part::Deck));
-    assert_eq!(lobby.read_with(cx, |v, _| v.shown_part()), Some(Part::Lobby));
+    assert_eq!(deck.read_with(cx, |v, _| v.shown_part()), Part::Deck);
+    assert_eq!(lobby.read_with(cx, |v, _| v.shown_part()), Part::Lobby);
 }

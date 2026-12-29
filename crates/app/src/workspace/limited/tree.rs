@@ -69,10 +69,39 @@ fn set_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, root: &Path, missing:
             this.copy_tree_path(root, false, cx);
             Ok(())
         }))
+        .when(missing, |menu| {
+            menu.item(item(this, "Open a Set…", root, |_, root, _, cx| {
+                cx.emit(LimitedEvent::Editor(root.to_path_buf(), EditorTask::OpenSet));
+                Ok(())
+            }))
+        })
         .item(PopupMenuItem::separator());
     menu.item(item(this, "Remove from Limited", root, |this, root, window, cx| {
         this.remove_limited_set(root, window, cx)
     }))
+}
+
+/// An event's facts beside the card it is known by.
+fn event_tip(
+    card: &std::sync::Arc<card::Card>,
+    root: &Path,
+    facts: SharedString,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyView {
+    let (card, root) = (card.clone(), root.to_path_buf());
+    let set = card::project::load_set(&root).unwrap_or_default();
+    let tip = Tooltip::element(move |window, cx| {
+        let width = px(120. * crate::zoom::get(cx));
+        let image = crate::card_image::view(&card, &set, &root, width, "event-tip", window, cx);
+        div()
+            .debug_selector(|| "event-tip".into())
+            .flex()
+            .gap_2()
+            .child(div().flex_none().child(image))
+            .child(facts.clone())
+    });
+    tip.build(window, cx)
 }
 
 impl Workspace {
@@ -211,7 +240,10 @@ impl Workspace {
             _ => String::new(),
         };
         let tip: Option<String> = match &spot {
-            Spot::Set if set.missing => Some(format!("Its folder isn't at {} any more", set.root.display())),
+            Spot::Set if set.missing => Some(format!(
+                "Its folder isn't at {} any more: it was moved, renamed or deleted, or its disk isn't connected",
+                set.root.display()
+            )),
             Spot::Set => Some(set.root.display().to_string()),
             _ => problem.clone().or_else(|| event.map(|event| event.facts.clone())),
         };
@@ -246,7 +278,13 @@ impl Workspace {
             .when(is_events, |el| el.child(self.new_event_button(ix, &set.root, cx)))
             .when_some(tip, |el, tip| {
                 let tip = SharedString::from(tip);
-                el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+                match event.and_then(|event| event.signature.clone()) {
+                    Some(card) => {
+                        let root = set.root.clone();
+                        el.tooltip(move |window, cx| event_tip(&card, &root, tip.clone(), window, cx))
+                    }
+                    None => el.tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx)),
+                }
             });
         let this = cx.entity().downgrade();
         let missing = set.missing;

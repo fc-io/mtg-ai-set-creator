@@ -99,18 +99,9 @@ impl DraftView {
         let names = crate::card_names::locale(self.card_set(d));
         deck::BASICS.map(|name| names.dict.type_line(name))
     }
-    /// How wide what is right of the page is: an event tab's Commands
-    /// sidebar, else the preview's rail.
-    pub(super) fn rail(&self, window: &Window, cx: &App) -> Option<f32> {
-        if self.eyes.expanded().is_some() {
-            return None;
-        }
-        if self.event_tab() {
-            let width = crate::workspace::resize::sidebar_width(cx);
-            return self.commands_shown(cx).then(|| f32::from(width));
-        }
-        let width = f32::from(self.room(window).width);
-        (matches!(self.page, Page::Table | Page::Replay) && width >= 930.).then(|| (width * 0.26).clamp(282., 400.))
+    /// How wide the Commands sidebar is, while it shows.
+    pub(super) fn rail(&self, cx: &App) -> Option<f32> {
+        self.commands_shown(cx).then(|| f32::from(crate::workspace::resize::sidebar_width(cx)))
     }
     pub(super) fn edit(&self, d: &Draft, id: Id) -> Option<&Edited> {
         self.edited.get(&d.deal.copies[id])
@@ -143,8 +134,8 @@ impl DraftView {
         // Two sides side by side, or one above the other when that draws
         // them larger and both still fit the room's height with the text.
         let beside = ((width - 6. * (sides - 1) as f32) / sides as f32).floor();
-        // In an event's tab the commands are under it, in view.
-        let under = if self.event_tab() { 330. + 260. * crate::zoom::get(cx) } else { 330. };
+        // The commands are under it, in view.
+        let under = 330. + 260. * crate::zoom::get(cx);
         let room = f32::from(self.room(window).height) - under;
         let above = (room / 2. / 1.4).floor().min(width);
         let stacked = sides == 2 && above > beside + 12.;
@@ -177,20 +168,11 @@ impl DraftView {
         }
         stack().gap_3().child(images).child(info)
     }
-    /// The preview rail's card: the last card hovered, else the selected
-    /// offer, else a line saying how to see one.
-    pub(super) fn preview(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let Some(id) = self.previewed(d) else {
-            return panel(cx).child(note("Hover over a card to see it here.", cx));
-        };
-        let width = self.rail(window, cx).map_or(198., |w| (w - 42. * crate::zoom::get(cx) - 2.).max(100.));
-        panel(cx).child(self.card_preview(d, id, width, window, cx))
-    }
-    /// Without a rail, the card under the pointer shows beside it, only
+    /// Without the Commands sidebar, the card under the pointer shows beside it, only
     /// while the pointer is on a card.
     pub(super) fn popup(&self, window: &mut Window, cx: &mut Context<Self>) -> Option<Deferred> {
         let d = self.current.as_ref()?;
-        let here = matches!(self.page, Page::Table | Page::Replay) && self.rail(window, cx).is_none();
+        let here = matches!(self.page, Page::Table | Page::Replay) && self.rail(cx).is_none();
         let under = self.pointed.now().filter(|_| here)?;
         let card = self.slot_card(d, under.slot);
         let card = (&*card, self.card_set(d), self.card_root(d));
@@ -404,8 +386,7 @@ impl DraftView {
     /// The deck builder.
     pub(super) fn deck(&self, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let title = format!("Build your deck   ·   {} cards in pool", d.pool(0).len());
-        let saved = self.event_tab().then(|| self.as_saved(d)).flatten();
-        let saved = saved.map(|n| note(format!("Build {n}, as saved"), cx).id("as-saved").test_support());
+        let saved = self.as_saved(d).map(|n| note(format!("Build {n}, as saved"), cx).id("as-saved").test_support());
         let mut page =
             stack().gap_3().child(row().child(heading(title).max_w_full()).children(saved).child(self.controls(d, cx)));
         page = page.children(self.build_question(cx));
@@ -416,7 +397,7 @@ impl DraftView {
     }
     /// `page` with the deck area, and its charts where no rail has them.
     fn with_deck_area(&self, mut page: Div, d: &Draft, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        if self.rail(window, cx).is_none() {
+        if self.rail(cx).is_none() {
             page = page.child(self.charts(d, cx));
         }
         page.child(self.builder(d, window, cx))

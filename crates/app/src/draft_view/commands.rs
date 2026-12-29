@@ -252,12 +252,12 @@ impl DraftView {
                 Ok(())
             }
             SuggestDeck => {
-                self.go_deck(cx);
+                self.go_view(event_tab::EventView::Deck, cx);
                 self.suggest_deck(cx)
             }
             SuggestLands => crate::deck_sections::Sections::suggest_lands(self, cx),
             DrawSeven => {
-                self.go_deck(cx);
+                self.go_view(event_tab::EventView::Deck, cx);
                 self.draw_seven();
                 Ok(())
             }
@@ -278,7 +278,7 @@ impl DraftView {
             EditBuild => {
                 let Some(build) = self.shown_build(d).cloned() else { return Ok(()) };
                 self.edit_build(build, cx)?;
-                self.go_deck(cx);
+                self.go_view(event_tab::EventView::Deck, cx);
                 Ok(())
             }
             Rebuild => {

@@ -127,7 +127,7 @@ impl DraftView {
             actions = actions.child(
                 button(cx, "restore", "Edit this build", false, move |v, cx| {
                     v.edit_build(work.clone(), cx)?;
-                    v.go_deck(cx);
+                    v.go_view(event_tab::EventView::Deck, cx);
                     Ok(())
                 })
                 .test_support(),

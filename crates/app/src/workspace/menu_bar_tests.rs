@@ -102,7 +102,7 @@ fn a_title_pressed_just_after_its_menu_closed_stays_closed(cx: &mut TestAppConte
 /// the others in a narrow window.
 #[gpui_kit::test]
 fn the_play_mode_menu_opens_play_mode_in_a_mode(cx: &mut TestAppContext) {
-    use crate::draft_view::Mode;
+    use crate::workspace::drafts::Mode;
     let _library = super::drafts::tests::library();
     let (workspace, cx, _dir) = workspace(&["Bitterblossom"], cx);
     cx.update(|_, cx| super::bind_keys(cx));

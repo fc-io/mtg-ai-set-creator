@@ -19,23 +19,13 @@ fn card_width(count: usize, available: f32, height: f32, zoom: f32, arena: bool)
 
 impl DraftView {
     pub(super) fn available(&self, window: &Window, cx: &App) -> f32 {
-        (f32::from(self.room(window).width)
-            - self.rail(window, cx).unwrap_or_default()
-            - 32. * crate::zoom::get(cx)
-            - 4.)
-            .max(if self.event_tab() { 120. } else { 200. })
+        (f32::from(self.room(window).width) - self.rail(cx).unwrap_or_default() - 32. * crate::zoom::get(cx) - 4.)
+            .max(120.)
     }
     pub(super) fn pack_width(&self, window: &Window, cx: &App, count: usize, arena: bool) -> f32 {
         let zoom = crate::zoom::get(cx);
-        // The lines above the pack; in the window its title bar and row of
-        // buttons, in an event's tab its views.
-        let above = if self.event_tab() {
-            152.
-        } else if self.in_pane() {
-            120.
-        } else {
-            200.
-        };
+        // The row of views and the lines above the pack.
+        let above = 152.;
         card_width(count, self.available(window, cx), f32::from(self.room(window).height) - above * zoom, zoom, arena)
     }
     pub(super) fn charts(&self, d: &Draft, cx: &App) -> Div {

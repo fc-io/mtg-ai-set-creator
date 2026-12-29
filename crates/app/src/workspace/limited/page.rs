@@ -34,12 +34,20 @@ pub struct LimitedPage {
 /// What a tab shows.
 enum Shows {
     View(Entity<DraftView>),
-    /// Why there is nothing to draw, and whether it is a closed event, which
-    /// can be reopened here.
+    /// Why there is nothing to draw, and the button that helps.
     Note {
         why: SharedString,
-        closed: bool,
+        offer: Option<Offer>,
     },
+}
+
+/// What a tab with nothing to draw offers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Offer {
+    /// For a closed event.
+    Reopen,
+    /// For a set whose folder is gone: open it from where it is.
+    OpenSet,
 }
 
 impl LimitedPage {
@@ -50,7 +58,7 @@ impl LimitedPage {
             path: PathBuf::new(),
             title: "".into(),
             spot: Spot::Set,
-            shows: Shows::Note { why: "".into(), closed: false },
+            shows: Shows::Note { why: "".into(), offer: None },
             stale: HashSet::new(),
             focus: cx.focus_handle(),
             _follow: Vec::new(),
@@ -84,7 +92,7 @@ impl LimitedPage {
         self.title.clone()
     }
 
-    pub(super) fn root(&self) -> &Path {
+    pub(in crate::workspace) fn root(&self) -> &Path {
         &self.root
     }
 
@@ -104,8 +112,8 @@ impl LimitedPage {
         }
     }
 
-    fn say(&mut self, why: impl Into<SharedString>, closed: bool) {
-        self.shows = Shows::Note { why: why.into(), closed };
+    fn say(&mut self, why: impl Into<SharedString>, offer: Option<Offer>) {
+        self.shows = Shows::Note { why: why.into(), offer };
         self._follow.clear();
         self.stale.clear();
     }
@@ -151,9 +159,7 @@ impl LimitedPage {
     }
 }
 
-/// A closed event's Reopen.
-pub(super) struct Reopen;
-impl EventEmitter<Reopen> for LimitedPage {}
+impl EventEmitter<Offer> for LimitedPage {}
 
 impl Focusable for LimitedPage {
     fn focus_handle(&self, cx: &App) -> FocusHandle {
@@ -163,16 +169,20 @@ impl Focusable for LimitedPage {
 
 impl Render for LimitedPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (why, closed) = match &self.shows {
+        let (why, offer) = match &self.shows {
             Shows::View(view) => return div().size_full().child(view.clone()),
-            Shows::Note { why, closed } => (why.clone(), *closed),
+            Shows::Note { why, offer } => (why.clone(), *offer),
         };
-        let reopen = closed.then(|| {
-            ui::small_button("reopen-event", "Reopen", cx).on_click(cx.listener(|_, _, _, cx| cx.emit(Reopen)))
+        let button = offer.map(|offer| {
+            let (id, label) = match offer {
+                Offer::Reopen => ("reopen-event", "Reopen"),
+                Offer::OpenSet => ("find-missing-set", "Open a Set…"),
+            };
+            ui::small_button(id, label, cx).on_click(cx.listener(move |_, _, _, cx| cx.emit(offer))).test_support()
         });
         let colors = theme::colors(cx);
         let page = ui::stack().p_4().gap_3().child(ui::page_title(self.title.clone(), cx));
-        let page = page.child(ui::note(why, cx)).children(reopen.map(|button| ui::row().child(button)));
+        let page = page.child(ui::note(why, cx)).children(button.map(|button| ui::row().child(button)));
         div()
             .size_full()
             .track_focus(&self.focus)
@@ -216,7 +226,10 @@ impl Workspace {
         let set = set.clone();
         let page = cx.new(|cx| LimitedPage::new(&set, spot, cx));
         self.load_page(&page, window, cx);
-        cx.subscribe_in(&page, window, |this, page, _: &Reopen, window, cx| {
+        cx.subscribe_in(&page, window, |this, page, offer: &Offer, window, cx| {
+            if *offer == Offer::OpenSet {
+                return cx.emit(LimitedEvent::Editor(page.read(cx).root.clone(), EditorTask::OpenSet));
+            }
             let (root, spot) = (page.read(cx).root.clone(), page.read(cx).spot.clone());
             if let Spot::Event(id) = spot {
                 let result = this.reopen_event(&root, &id, cx);
@@ -247,12 +260,13 @@ impl Workspace {
         let missing = self.limited_set(&root).is_none_or(|set| set.missing);
         if missing {
             let why = format!(
-                "This set's folder isn't at {} any more. Put it back there, or remove the set from Limited and add it \
-                 from its new place. Nothing is lost: its drafts are in its folder.",
+                "This set's folder isn't at {} any more: it was moved, renamed or deleted, or its disk isn't \
+                 connected. Connect the disk or put it back there, or remove the set from Limited and add it from its \
+                 new place. Nothing is lost: its drafts are in its folder.",
                 root.display()
             );
             return page.update(cx, |page, cx| {
-                page.say(why, false);
+                page.say(why, Some(Offer::OpenSet));
                 cx.notify();
             });
         }
@@ -260,18 +274,18 @@ impl Workspace {
         if let Spot::Event(event) = &spot {
             let Some(event) = EventSummary::read(&root, event) else {
                 return page.update(cx, |page, cx| {
-                    page.say("This event's file is gone from the set's drafts folder.", false);
+                    page.say("This event's file is gone from the set's drafts folder.", None);
                     cx.notify();
                 });
             };
             let why = match event.problem.clone() {
-                Some(problem) => Some((problem, false)),
-                None => event.closed.then(|| ("This event is closed.".to_owned(), true)),
+                Some(problem) => Some((problem, None)),
+                None => event.closed.then(|| ("This event is closed.".to_owned(), Some(Offer::Reopen))),
             };
             page.update(cx, |page, _| page.be(spot.clone(), Some(event.title.clone())));
-            if let Some((why, closed)) = why {
+            if let Some((why, offer)) = why {
                 return page.update(cx, |page, cx| {
-                    page.say(why, closed);
+                    page.say(why, offer);
                     cx.notify();
                 });
             }
@@ -282,7 +296,7 @@ impl Workspace {
         let open = page.read(cx).view().filter(|view| view.read(cx).event_view().is_some()).cloned();
         if let Some(view) = open {
             if let Err(err) = view.update(cx, |view, cx| view.read_again(cx)) {
-                page.update(cx, |page, _| page.say(format!("{err:#}"), false));
+                page.update(cx, |page, _| page.say(format!("{err:#}"), None));
             }
             return page.update(cx, |_, cx| cx.notify());
         }
@@ -290,7 +304,7 @@ impl Workspace {
             Ok(view) => view,
             Err(err) => {
                 return page.update(cx, |page, cx| {
-                    page.say(format!("{err:#}"), false);
+                    page.say(format!("{err:#}"), None);
                     cx.notify();
                 });
             }
@@ -352,11 +366,8 @@ impl Workspace {
         match event {
             DraftEvent::Changed(file) => self.event_written(root, file, cx),
             DraftEvent::Open(path) => cx.emit(LimitedEvent::Open(path.clone())),
-            DraftEvent::Editor(_, EditorTask::SetUpAi) => self.open_setup(crate::setup::SetupPage::Ai, window, cx),
-            DraftEvent::Editor(at, task) => {
-                let root = at.clone().unwrap_or_else(|| root.to_path_buf());
-                cx.emit(LimitedEvent::Editor(root, task.clone()));
-            }
+            DraftEvent::Editor(EditorTask::SetUpAi) => self.open_setup(crate::setup::SetupPage::Ai, window, cx),
+            DraftEvent::Editor(task) => cx.emit(LimitedEvent::Editor(root.to_path_buf(), task.clone())),
             DraftEvent::Games(event) => {
                 let result = self.open_set_lobby(root, event.as_deref(), window, cx);
                 self.say_error(result, cx);
@@ -369,8 +380,6 @@ impl Workspace {
                 let result = self.same_packs(root, id, window, cx);
                 self.say_error(result, cx);
             }
-            // Play Mode's old window's own.
-            DraftEvent::Library | DraftEvent::Limited(_) => {}
         }
     }
 
@@ -398,11 +407,35 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<()> {
+        self.open_lobby(root, window, cx)?.update(cx, |view, cx| view.same_packs(id, cx))
+    }
+
+    /// The set's Draft Lobby, in front.
+    fn open_lobby(
+        &mut self,
+        root: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<Entity<DraftView>> {
         let path = Spot::Lobby.path(root);
         self.open_path(path.clone(), window, cx);
         let lobby = self.limited_pages().into_iter().find(|page| page.read(cx).path() == path);
-        let view = lobby.and_then(|page| page.read(cx).view().cloned()).context("The Draft Lobby can't open.")?;
-        view.update(cx, |view, cx| view.same_packs(id, cx))
+        lobby.and_then(|page| page.read(cx).view().cloned()).context("The Draft Lobby can't open.")
+    }
+
+    /// Simulate Draft: the Draft Lobby of the set at `root`, on a Booster
+    /// draft of `source` ([`DraftView::simulate`]).
+    pub(crate) fn simulate_in(
+        &mut self,
+        root: &Path,
+        source: (String, bool),
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let root = card::platform::canonical_or_same(root);
+        let result = self.add_limited_set(&root, window, cx).and_then(|()| self.open_lobby(&root, window, cx));
+        let result = result.map(|view| view.update(cx, |view, cx| view.simulate(source, cx)));
+        self.say_error(result, cx);
     }
 
     /// The tab the row or file `path` opens, and, for a saved build, which of

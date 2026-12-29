@@ -1,5 +1,4 @@
-//! Play Mode's window, set-wide draft history and new draft setup.
-use super::start::Mode;
+//! How a page of Limited is laid out in its pane, and its keys.
 use super::*;
 use crate::deck_sections::{DRAFT_CONTEXT, DuplicateCards, Sections, expand, select};
 use crate::workspace::resize;
@@ -108,42 +107,12 @@ impl DraftView {
 }
 impl Render for DraftView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        self.reload_home_if_stale(cx);
         self.load_frozen(cx);
         if !self.has_room() {
-            return div().id("simulator").relative().size_full().children(self.measured(cx));
+            let page = div().id("simulator").relative().size_full().bg(theme::colors(cx).editor_background);
+            return page.children(self.measured(cx));
         }
         let colors = theme::colors(cx);
-        let title = match (&self.current, self.mode()) {
-            (Some(d), _) => format!("{}   ·   {}", self.set.name, d.deal.format.label()),
-            (None, None) => "Play Mode".to_owned(),
-            (None, Some(Mode::Limited)) => "Limited".to_owned(),
-            (None, Some(Mode::Constructed)) => "Constructed".to_owned(),
-        };
-        let mut nav = row().px_4().py_2().bg(colors.panel_background);
-        if self.page != Page::Start {
-            // Back to the start screen, to choose the other mode.
-            nav = nav
-                .child(
-                    ui::small_button("play-mode-start", "Play Mode", cx)
-                        .py_1()
-                        .px_2()
-                        .tooltip(|window, cx| {
-                            gpui_kit::component::tooltip::Tooltip::new("Choose Limited or Constructed")
-                                .build(window, cx)
-                        })
-                        .on_click(cx.listener(|v, _, _, cx| v.open_start(cx)))
-                        .test_support(),
-                )
-                .child(div().text_color(colors.text_muted).child("›"));
-        }
-        let nav = nav.child(heading(title)).children(self.menu().into_iter().enumerate().map(|(i, (page, label))| {
-            button(cx, ("tab", i), label, self.page == page, move |v, cx| {
-                v.open_tab(page, cx);
-                Ok(())
-            })
-            .test_support()
-        }));
         select::new_pass(self);
         let filling = self.filling();
         if filling.is_none() {
@@ -155,11 +124,9 @@ impl Render for DraftView {
             }
         }
         let filled = filling.map(|main| self.filled(main, window, cx));
-        let body = match self.shown_part() {
-            _ if filled.is_some() => div(),
-            Some(part) => self.part(part, window, cx),
-            None if self.page == Page::Start => self.start_page(cx),
-            None => div(),
+        let body = match filled {
+            Some(_) => div(),
+            None => self.part(self.shown_part(), window, cx),
         };
         let mut area = stack().p_4().gap_3();
         if let Some(error) = &self.error {
@@ -169,29 +136,10 @@ impl Render for DraftView {
             area = area.child(row().child(div().text_color(colors.text_accent).child(self.notice.clone())));
         }
         let content = div().flex().flex_1().min_h_0();
-        let games = match self.games_of {
-            sets::Games::Limited => self.game.clone(),
-            sets::Games::Constructed => self.constructed.clone(),
-        };
         let mut content = if let Some(filled) = filled {
             content.child(filled)
-        } else if self.page == Page::Game
-            && let Some(games) = games
-        {
-            content.child(games)
-        } else if self.shown_part() == Some(pane::Part::PickOrder) {
+        } else if self.shown_part() == Part::PickOrder {
             content.child(self.pick_order_page(window, cx))
-        } else if self.page == Page::Decks {
-            // A box of its own size: the view's lists need a definite height.
-            content.child(
-                div()
-                    .id("decks")
-                    .relative()
-                    .flex_1()
-                    .min_w_0()
-                    .min_h_0()
-                    .child(div().absolute().top_0().left_0().size_full().child(self.decks_page(cx))),
-            )
         } else {
             let page = div().id("draft-scroll").flex_1().min_w_0().overflow_y_scroll().track_scroll(&self.scroll);
             let body = area.child(body).child(div().h(pt(32.)));
@@ -201,16 +149,6 @@ impl Render for DraftView {
             && let Some(d) = &self.current
         {
             content = content.child(resize::sidebar_handle(cx)).children(self.commands(d, window, cx));
-        } else if let Some(d) = &self.current
-            && let Some(width) = self.rail(window, cx)
-        {
-            let mut rail = div().id("draft-rail").w(px(width)).flex_none().overflow_y_scroll().pt_4().pr_4().pb_4();
-            let charts = self.page == Page::Table && self.deck_shown();
-            rail = rail.child(self.preview(d, window, cx));
-            if charts {
-                rail = rail.child(div().mt_3().child(self.charts(d, cx)));
-            }
-            content = content.child(rail.test_support());
         }
         let views = if filling.is_none() { self.view_row(window, cx) } else { None };
         let view = crate::deck_sections::eye::holding(self, div().id("simulator"), window, cx);
@@ -249,9 +187,6 @@ impl Render for DraftView {
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(colors.text)
             .bg(colors.editor_background)
-            // The start screen has nothing to go to but its two choices; a
-            // pane shows its part alone.
-            .children((self.page != Page::Start && filling.is_none() && !self.in_pane()).then(|| nav.flex_none()))
             .children(views)
             .child(content.id("draft-body").when(self.event_tab(), |el| el.on_drag_move(resize::sidebar_dragged)))
             .children(self.popup(window, cx))

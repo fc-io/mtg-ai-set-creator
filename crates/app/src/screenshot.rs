@@ -4,31 +4,23 @@
 //! main window. Positions are window-local points written `XxY`:
 //!
 //! - `wait:<ms>` pauses,
-//! - `play` opens Play Mode as its own window's ⌘⇧D does: with the set it
-//!   drafted in last, not the editor's (`key:cmd-shift-d` in the editor
-//!   opens it on the editor's set),
-//! - `play:<command>` drives Play Mode: `play:home`, `play:lobby`,
-//!   `play:set=1` (the set picker's second set), `play:games`,
-//!   `play:constructed`, `play:decks`, `play:closed`,
-//! - `limited:<command>` opens Limited's workspace (`limited:open`) and
-//!   drives it: `limited:add=SWE`, `limited:lobby=SWE`,
-//!   `limited:pick-order=SWE`, `limited:split`
-//!   (`crate::workspace::limited::script`),
+//! - `play` opens Play Mode, on its start screen if it isn't open;
+//!   `play:start`, `play:limited` (its last tabs; the editor's menu opens it
+//!   on the editor's set) and `play:constructed` go to one,
+//! - `limited:<command>` drives Limited's workspace, once open:
+//!   `limited:add=SWE`, `limited:lobby=SWE`, `limited:pick-order=SWE`,
+//!   `limited:split` (`crate::workspace::limited::script`),
+//!   `limited:game=mid` on a game's tab (`crate::game_view::script`) and
+//!   `limited:step=picks=12`, `limited:step=hover=offer:0` on an event's or
+//!   lobby's (`crate::draft_view::play::script`),
 //! - `simulator` targets the open Play Mode window; `editor` returns,
 //! - `help` opens Help ▸ Keyboard Shortcuts from the window targeted, and
 //!   `shortcuts` targets that page's window,
-//! - `game:<command>` drives Play Mode's Games page: `game:open`,
-//!   then `game:quick`, `game:bot`, `game:mid`, `game:key=d`… (see
-//!   `crate::game_view::script`),
-//! - `cgame:<command>` drives the constructed Games page (the Play
-//!   library's) as `game:` drives the limited one: `cgame:open`,
-//!   `cgame:bot` (two library decks, the Non-LLM bot second),
-//!   `cgame:home`, `cgame:delete=0` (Delete on the first game listed,
-//!   `cgame:delete=broken` on a file that doesn't read), `cgame:undo`,
-//! - `draft:<command>` plays a local draft and arranges its deck area:
-//!   `draft:booster`, `draft:picks=12`, `draft:hover=offer:0`,
-//!   `draft:place=main:0:0>main:5:0`, `draft:sort=side:color`… (see
-//!   `crate::draft_view::play::script`),
+//! - `cgame:<command>` drives the constructed game or Game Lobby in the
+//!   active tab: `cgame:open` (a new lobby), `cgame:bot` (two library decks,
+//!   the Non-LLM bot second), `cgame:home`, `cgame:delete=0` (Delete on the
+//!   first game listed, `cgame:delete=broken` on a file that doesn't read),
+//!   `cgame:undo` (`crate::game_view::script`),
 //! - `deck:<command>` shows Constructed and drives it: `deck:c:collection=SWE/NOR`,
 //!   `deck:c:deck=SWE + NOR/Burn`, `deck:c:overview=SWE + NOR`,
 //!   `deck:c:split=right` (see `crate::workspace::constructed`); any
@@ -85,6 +77,7 @@
 
 use std::{env, time::Duration};
 
+use crate::workspace::Mode;
 use gpui_kit::*;
 
 /// The mean, 95th percentile and slowest of some times in ms.
@@ -152,13 +145,20 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
             match (kind, position) {
                 ("editor", _) => window = editor,
                 ("play", _) if arg.is_empty() => cx.update(crate::workspace::open_play_mode),
-                ("play", _) => {
-                    let command = arg.to_string();
-                    cx.update(|cx| match crate::workspace::play_mode(cx) {
-                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_play(&command, cx)),
-                        None => eprintln!("screenshot: Play Mode isn't open"),
-                    });
-                }
+                ("play", _) => match (arg, cx.update(|cx| crate::workspace::play_mode(cx))) {
+                    ("limited", _) => cx.update(|cx| crate::workspace::open_play_mode_in(Some(Mode::Limited), cx)),
+                    ("constructed", _) => {
+                        cx.update(|cx| crate::workspace::open_play_mode_in(Some(Mode::Constructed), cx));
+                    }
+                    ("start", Some((play, view))) => {
+                        cx.update_window(play, |_, window, cx| {
+                            view.update(cx, |view, cx| view.open_start(window, cx));
+                        })
+                        .ok();
+                    }
+                    (_, None) => eprintln!("screenshot: Play Mode isn't open"),
+                    _ => eprintln!("screenshot: bad play step {arg:?}"),
+                },
                 ("shortcuts", _) => match cx.update(|cx| crate::shortcuts::window(cx)) {
                     Some(page) => window = page,
                     None => eprintln!("screenshot: Keyboard Shortcuts isn't open"),
@@ -177,24 +177,16 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                     };
                     window = simulator;
                 }
-                ("game", _) => {
-                    let command = arg.to_string();
-                    cx.update(|cx| match crate::workspace::play_mode(cx) {
-                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_game(&command, cx)),
-                        None => eprintln!("screenshot: Play Mode isn't open"),
-                    });
-                }
                 ("cgame", _) => {
                     let command = arg.to_string();
                     cx.update(|cx| match crate::workspace::play_mode(cx) {
-                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_constructed(&command, cx)),
-                        None => eprintln!("screenshot: Play Mode isn't open"),
-                    });
-                }
-                ("draft", _) => {
-                    let command = arg.to_string();
-                    cx.update(|cx| match crate::workspace::play_mode(cx) {
-                        Some((_, view)) => view.update(cx, |view, cx| view.screenshot_draft(&command, cx)),
+                        Some((_, view)) if command == "open" => {
+                            view.update(cx, |view, cx| view.open_constructed_games(cx));
+                        }
+                        Some((_, view)) => match view.read(cx).constructed_workspace().cloned() {
+                            Some(workspace) => workspace.update(cx, |this, cx| this.script_game(&command, cx)),
+                            None => eprintln!("screenshot: cgame:{command}: Play Mode has no Play library"),
+                        },
                         None => eprintln!("screenshot: Play Mode isn't open"),
                     });
                 }
@@ -205,8 +197,8 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                         continue;
                     };
                     cx.update_window(play, |_, window, cx| {
-                        view.update(cx, |view, cx| view.open_constructed_mode(cx));
-                        match view.read(cx).constructed_view().cloned() {
+                        view.update(cx, |view, cx| view.show_constructed(cx));
+                        match view.read(cx).constructed_workspace().cloned() {
                             Some(workspace) => workspace.update(cx, |workspace, cx| {
                                 workspace.script_constructed(&command, window, cx);
                             }),
@@ -217,10 +209,6 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                 }
                 ("limited", _) => {
                     let command = arg.to_string();
-                    if command == "open" {
-                        cx.update(crate::workspace::open_limited_workspace);
-                        continue;
-                    }
                     let shown = cx.update(|cx| crate::workspace::limited_workspace(cx));
                     let Some((play, workspace)) = shown else {
                         eprintln!("screenshot: Limited's workspace isn't open");

@@ -131,7 +131,7 @@ pub(crate) fn choice_for_label(label: &str) -> Option<Choice> {
     (installed(engine) && model != "default").then(|| picked(engine, model)).flatten()
 }
 
-/// Who the draft's opponents are, as Home and the table say it: Non-LLM
+/// Who the draft's opponents are, as the tree and the table say it: Non-LLM
 /// bots, or the model with the thinking level and speed picked at setup
 /// ("Codex · gpt-6.3-astra · high · Fast"). Picks and decks keep the
 /// model's label alone ([`Source::Llm`]).

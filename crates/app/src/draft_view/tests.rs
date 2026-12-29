@@ -45,7 +45,7 @@ fn legacy_draft_shows_only_matching_translations_without_changing_the_saved_deal
     d.deal.copies = vec!["day".into(); 24];
     d.deal.packs = (0..24).map(|i| vec![i]).collect();
     store::save(root, &d).unwrap();
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.activate(store::read(root, &d.id).unwrap(), true);
         assert_eq!(v.set.locale.name(v.shown(&d, 0)), "Dag");
@@ -69,7 +69,7 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
     let root = folder.path();
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
     let deal = draft::supply::deal(&sample, "draft-night", true, None, 15).unwrap();
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.preview = Some(deal);
         v.local = true;
@@ -86,7 +86,7 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
         });
         if number == 12 {
             view.update(cx, |v, cx| {
-                v.navigate(Page::History);
+                v.navigate(Page::Lobby);
                 assert_eq!(v.history.len(), 1);
                 let d = v.history[0].clone();
                 assert_eq!(d.working.main.len(), 13);
@@ -119,7 +119,7 @@ fn full_table_resumes_then_builds_replays_and_ranks_without_a_provider(cx: &mut 
         v.navigate(Page::Replay);
         v.follow(last);
         assert_eq!(v.pos, 44);
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
         let d = &v.history[0];
         assert_eq!(d.builds.len(), 8);
         assert!(!v.guide(&d.deal).is_empty());
@@ -138,7 +138,7 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
         supply::arena(&sample, "draft-night", true, Some(92), history, filter).unwrap()
     };
     let neutral = arena(&[], Filter::Both);
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     for format in [Format::Sealed, Format::Arena] {
         view.update(cx, |v, cx| {
             v.preview = Some(match format {
@@ -169,7 +169,7 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
                     assert_eq!(t.offered.len(), 3);
                     if i == 11 {
                         let id = v.current.as_ref().unwrap().id.clone();
-                        v.navigate(Page::History);
+                        v.navigate(Page::Lobby);
                         v.activate(draft::store::read(root, &id).unwrap(), true);
                         assert_eq!(v.current.as_ref().unwrap().turn(0), Some(t.clone()));
                     }
@@ -198,7 +198,7 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
             .unwrap();
             if format == Format::Sealed {
                 // The working deck survives reopening, but neither it nor the seven local builds count.
-                v.navigate(Page::History);
+                v.navigate(Page::Lobby);
                 let pending = arena(&v.history, Filter::Both);
                 assert_eq!(pending.arena_ranked, 0);
                 assert_eq!(pending.copies, neutral.copies);
@@ -211,7 +211,7 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
             for b in &d.builds {
                 deck::validate(d, b).unwrap();
             }
-            v.navigate(Page::History);
+            v.navigate(Page::Lobby);
             let next = arena(&v.history, Filter::Both);
             assert!(next.arena_ranked > 0);
             if format == Format::Sealed {
@@ -224,13 +224,13 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
                 v.edit_deck(cx, |work| work.main = alternate).unwrap();
                 v.finish(cx).unwrap();
                 v.edit_deck(cx, |work| work.main = original).unwrap();
-                v.navigate(Page::History);
+                v.navigate(Page::Lobby);
                 assert_ne!(arena(&v.history, Filter::Both).copies, next.copies);
 
                 // Saving the original again replaces the evidence rather than adding another vote.
                 v.activate(v.history[0].clone(), true);
                 v.finish(cx).unwrap();
-                v.navigate(Page::History);
+                v.navigate(Page::Lobby);
                 assert_eq!(arena(&v.history, Filter::Human).copies, next.copies);
             }
         });
@@ -238,17 +238,13 @@ fn sealed_builds_immediately_and_arena_restores_each_trio_and_all_decks(cx: &mut
 }
 
 #[gpui_kit::test]
-fn a_finished_draft_plays_your_deck_against_a_drafted_one_on_the_games_page(cx: &mut TestAppContext) {
+fn a_finished_draft_plays_your_deck_against_a_drafted_one(cx: &mut TestAppContext) {
     use card::game::{Control, Origin, setup};
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
-        v.open_games(cx);
-        assert_eq!(v.page, Page::Game);
-        assert!(v.games().read(cx).current().is_none());
-        v.navigate(Page::History);
         // Sealed dealt for eight seats, as before it was solo: its bots'
         // decks are there to play against.
         v.preview = Some(draft::supply::sealed_table(&sample, "draft-night", true, Some(93), 15).unwrap());
@@ -267,10 +263,11 @@ fn a_finished_draft_plays_your_deck_against_a_drafted_one_on_the_games_page(cx: 
         .unwrap();
         v.finish(cx).unwrap();
         let d = v.current.clone().unwrap();
+        // The Game Lobby that Play This Deck opens is set up so
+        // (`workspace/games.rs`).
         v.play_deck(cx).unwrap();
-        assert_eq!(v.page, Page::Game);
-        assert!(v.current.is_none(), "the draft is left as Home leaves it");
-        let games = v.games().clone();
+        let games = cx.new(|cx| crate::game_view::GameView::new(root.to_owned(), cx));
+        games.update(cx, |games, _| games.setup_from_draft(&d));
         games.update(cx, |g, cx| g.start(cx)).unwrap();
         let game = games.read(cx).current().unwrap().clone();
         let deck = |seat: usize| setup::from_build(&d, d.latest(seat).unwrap(), "").unwrap().stems;
@@ -312,7 +309,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
     use draft::supply::ALL_RUNS;
     let view = |dir: &tempfile::TempDir, cx: &mut TestAppContext| {
         let root = dir.path().to_owned();
-        let view = cx.new(|cx| DraftView::new(root, cx));
+        let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root, None, cx));
         view.update(cx, |v, _| v.navigate(Page::Lobby));
         view
     };
@@ -326,7 +323,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
         let runs = v.preview.as_ref().expect("a deal").runs.len();
         assert!(runs > 1, "the recipe draws from several runs");
         // Simulate Draft on a print run's tab: the set's source, not one sheet.
-        v.setup("common-sheet-a".into(), false, cx);
+        v.simulate(("common-sheet-a".into(), false), cx);
         assert_eq!(v.selected, Some(("draft-night".to_owned(), true)));
         assert_eq!(v.preview.as_ref().unwrap().runs.len(), runs);
     });
@@ -335,7 +332,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
     let two = sample_copy(&["draft-night", "league-night"]);
     view(&two, cx).update(cx, |v, cx| {
         assert_eq!(sources(v), [("draft-night".to_owned(), true), ("league-night".to_owned(), true)]);
-        v.setup("league-night".into(), true, cx);
+        v.simulate(("league-night".into(), true), cx);
         assert_eq!(v.selected, Some(("league-night".to_owned(), true)));
         assert!(v.preview.is_some());
     });
@@ -349,7 +346,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
         let deal = v.preview.clone().unwrap_or_else(|| panic!("{:?}", v.error));
         assert_eq!(deal.name, "All print runs");
         assert!(deal.runs.len() > 1 && !deal.runs.contains_key("basic-lands"), "{:?}", deal.runs.keys());
-        v.setup("rare-sheet".into(), false, cx);
+        v.simulate(("rare-sheet".into(), false), cx);
         assert_eq!(v.selected, Some((ALL_RUNS.to_owned(), false)));
     });
 
@@ -366,7 +363,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
 fn llm_bots_are_the_default_only_with_a_provider_and_keep_the_chosen_model(cx: &mut TestAppContext) {
     use crate::agent::models::{Choice, Engine};
     let dir = sample_copy(&["draft-night"]);
-    let view = cx.new(|cx| DraftView::new(dir.path().to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, dir.path().to_owned(), None, cx));
     view.update(cx, |v, _| {
         v.navigate(Page::Lobby);
         // No connected CLI: Non-LLM bots, and nothing to pick.
@@ -399,7 +396,7 @@ fn a_draft_saved_before_the_model_was_kept_still_resumes(cx: &mut TestAppContext
     let file = root.join(format!("drafts/{}.json", d.id));
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(!text.contains("model_key"));
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         assert_eq!(v.history.len(), 1);
         v.activate(draft::store::read(root, &d.id).unwrap(), true);
@@ -428,35 +425,8 @@ fn the_opponents_are_llm_bots_and_non_llm_bots_with_the_agents_models() {
     assert!(super::setup::bot_models(&Available::fallback(false, false), None).is_empty());
 }
 
-#[gpui_kit::test]
-fn switching_the_limited_set_leaves_the_open_draft_saved(cx: &mut TestAppContext) {
-    let a = sample_copy(&["draft-night"]);
-    let b = sample_copy(&[]);
-    let (a_root, b_root) = (card::platform::canonical_or_same(a.path()), card::platform::canonical_or_same(b.path()));
-    let view = cx.new(|cx| DraftView::new(a_root.clone(), cx));
-    let id = view.update(cx, |v, cx| {
-        v.navigate(Page::Lobby);
-        v.local = true;
-        v.start(cx).unwrap();
-        let turn = v.current.as_ref().unwrap().turn(0).unwrap();
-        v.choose(turn.offered[0], true, cx).unwrap();
-        v.current.as_ref().unwrap().id.clone()
-    });
-    cx.run_until_parked();
-    let picks = view.read_with(cx, |v, _| v.current.as_ref().unwrap().picks.len());
-    assert!(picks >= 8, "the bots picked too");
-    view.update(cx, |v, cx| {
-        v.use_set(Some(b_root.clone()), cx);
-        assert_eq!((v.limited(), v.page, v.current.is_none()), (Some(b_root.as_path()), Page::History, true));
-        assert!(v.history.is_empty());
-        assert_eq!(draft::store::read(&a_root, &id).unwrap().picks.len(), picks, "saved as it went");
-        v.use_set(Some(a_root.clone()), cx);
-        assert_eq!(v.history.len(), 1);
-        v.activate(v.history[0].clone(), true);
-        assert_eq!(v.current.as_ref().unwrap().picks.len(), picks);
-    });
-}
-
+/// Closed from its tab or its row: its bots stop at once, a reply on its way
+/// changes nothing, and it is out of the rankings until it is reopened.
 #[gpui_kit::test]
 fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mut TestAppContext) {
     let dir = sample_copy(&["draft-night"]);
@@ -471,34 +441,35 @@ fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mu
         ..Default::default()
     };
     draft::store::save(&root, &d).unwrap();
-    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
-    view.update(cx, |v, cx| {
-        assert_eq!(v.history.len(), 1);
-        // At the table, a bot's request on its way.
-        v.activate(draft::store::read(&root, &d.id).unwrap(), false);
+    let table = cx.update(|cx| DraftView::open_part(super::Part::Table, &root, Some(&d.id), cx)).unwrap();
+    let desk = table.read_with(cx, |v, _| v.desk().unwrap().clone());
+    // A bot's request on its way.
+    let epoch = desk.update(cx, |v, cx| {
         v.busy = true;
+        v.paused = false;
         v.job = Some(cx.spawn(async move |_, _| futures::future::pending::<()>().await));
-        let epoch = v.epoch;
-        v.close_draft(&d.id, cx).unwrap();
-        assert!(v.job.is_none() && !v.busy && v.current.is_none() && v.epoch > epoch);
-        // The reply, coming late, finds no draft to change.
-        let late = v.change(cx, |d| {
-            d.watched.push(0);
-            Ok(())
-        });
-        assert!(late.is_err());
-        let saved = draft::store::read(&root, &d.id).unwrap();
-        assert!(saved.closed);
-        assert_eq!((saved.picks, saved.watched), (d.picks.clone(), d.watched.clone()));
-        // Out of the list, the rankings and Arena's history; under Closed.
-        assert!(v.history.is_empty());
-        assert_eq!(v.closed.len(), 1);
-        v.reopen_draft(&d.id, cx).unwrap();
-        assert!(v.closed.is_empty());
+        v.epoch
+    });
+    cx.update(|cx| super::close_event(&root, &d.id, cx)).unwrap();
+    desk.read_with(cx, |v, _| assert!(v.job.is_none() && !v.busy && v.epoch > epoch));
+    let saved = draft::store::read(&root, &d.id).unwrap();
+    assert!(saved.closed);
+    assert_eq!((saved.picks, saved.watched), (d.picks.clone(), d.watched.clone()));
+    // Out of the lobby's list, the rankings and Arena's history.
+    let lobby = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.clone(), None, cx));
+    lobby.read_with(cx, |v, _| assert!(v.history.is_empty()));
+    drop((table, desk));
+    let reopen = |d: &mut draft::Draft| {
+        d.closed = false;
+        Ok(())
+    };
+    cx.update(|cx| super::change_event(&root, &d.id, cx, reopen)).unwrap();
+    assert_eq!(draft::store::read(&root, &d.id).unwrap(), d);
+    // An LLM draft reopens paused.
+    lobby.update(cx, |v, cx| {
+        v.back_to_lobby(cx);
         assert_eq!(v.history, std::slice::from_ref(&d));
-        assert_eq!(draft::store::read(&root, &d.id).unwrap(), d);
-        // An LLM draft reopens paused, as any from Home.
-        v.activate(v.history[0].clone(), true);
+        v.open_saved(&d.id, cx).unwrap();
         assert!(v.paused);
     });
 }
@@ -538,7 +509,7 @@ fn a_forced_pick_sends_no_request_and_a_draft_sends_what_the_lobby_says(cx: &mut
         };
         Ok(answer.to_string())
     });
-    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.clone(), None, cx));
     view.update(cx, |v, cx| {
         v.script = Some(script);
         v.activate(d, false);
@@ -579,7 +550,7 @@ fn a_finished_draft_offers_no_close(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
     let sample = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.preview = Some(draft::supply::sealed(&sample, "draft-night", true, Some(94), 15).unwrap());
         v.local = true;
@@ -599,23 +570,23 @@ fn a_finished_draft_offers_no_close(cx: &mut TestAppContext) {
         v.finish(cx).unwrap();
         let d = v.current.clone().unwrap();
         assert!(!d.unfinished());
-        v.navigate(Page::History);
-        assert!(v.close_draft(&d.id, cx).is_err(), "a finished draft keeps counting: exclude it instead");
+        v.navigate(Page::Lobby);
+        assert!(super::close_event(root, &d.id, cx).is_err(), "a finished draft keeps counting: exclude it instead");
         assert!(!draft::store::read(root, &d.id).unwrap().closed);
     });
 }
 
 #[test]
-fn only_history_rows_near_the_screen_draw_their_card() {
+fn only_rows_near_the_screen_draw_their_card() {
     use gpui_kit::{Bounds, point, px, size};
     let row = |top: f32| Bounds::new(point(px(0.), px(top)), size(px(600.), px(100.)));
     let screen = px(700.);
-    assert!(super::home::near(&row(300.), screen));
+    assert!(super::signature::near(&row(300.), screen));
     // A screen's worth above and below still draws: scrolling finds it ready.
-    assert!(super::home::near(&row(-750.), screen) && super::home::near(&row(1350.), screen));
-    assert!(!super::home::near(&row(-900.), screen) && !super::home::near(&row(1500.), screen));
+    assert!(super::signature::near(&row(-750.), screen) && super::signature::near(&row(1350.), screen));
+    assert!(!super::signature::near(&row(-900.), screen) && !super::signature::near(&row(1500.), screen));
     // Before the first frame, only the first rows.
-    let seen = super::home::Seen::default();
+    let seen = super::signature::Seen::default();
     assert!(seen.near(0) && seen.near(5) && !seen.near(6));
 }
 
@@ -633,10 +604,10 @@ fn click_drawn(cx: &mut gpui_kit::VisualTestContext, at: gpui_kit::Point<gpui_ki
     cx.run_until_parked();
 }
 
-/// A history row's buttons act on the draft they were drawn for, even when
+/// A row's button acts on the event it was drawn for, even when
 /// the list changed (a sync, the watcher) before the click.
 #[gpui_kit::test]
-fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAppContext) {
+fn the_lobbys_buttons_act_on_their_own_event_after_the_list_changes(cx: &mut TestAppContext) {
     use gpui_kit::test::TestWindowExt as _;
     use gpui_kit::{VisualTestContext, px, size};
     cx.update(|cx| {
@@ -654,13 +625,13 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
         d.id
     };
     let (older, drawn_first) = (save(&root), save(&root));
-    let window = cx.add_window(|_, cx| DraftView::new(root.clone(), cx));
+    let window = cx.add_window(|_, cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.clone(), None, cx));
     let cx = &mut VisualTestContext::from_window(window.into(), cx);
     cx.simulate_resize(size(px(1400.), px(1400.)));
     let button = |cx: &mut VisualTestContext, row: usize| {
         cx.update(|window, cx| {
             window.render_frame(cx);
-            window.find(("load", row)).bounds().center()
+            window.find(("resume", row)).bounds().center()
         })
     };
     // A newer draft arrives after the frame: the rows move down, unseen.
@@ -671,7 +642,7 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
     let opened = window.update(cx, |v, _, _| v.current.as_ref().map(|d| d.id.clone())).unwrap();
     assert_eq!(opened, Some(drawn_first), "the row drawn, not the new one in its place");
     // A draft drawn but gone by the click: an error, not a panic.
-    window.update(cx, |v, _, _| v.navigate(Page::History)).unwrap();
+    window.update(cx, |v, _, _| v.navigate(Page::Lobby)).unwrap();
     let at = button(cx, 2);
     std::fs::remove_file(root.join(format!("drafts/{older}.json"))).unwrap();
     window.update(cx, |v, _, _| v.refresh()).unwrap();
@@ -682,66 +653,6 @@ fn history_buttons_act_on_their_own_draft_after_the_list_changes(cx: &mut TestAp
             assert_eq!(v.error.as_deref(), Some("That draft is gone."));
         })
         .unwrap();
-}
-
-#[gpui_kit::test]
-fn new_game_says_why_seat_one_is_a_copy_made_of_the_edits_just_now(cx: &mut TestAppContext) {
-    use super::sets::Play;
-    use gpui_kit::VisualTestContext;
-    use gpui_kit::test::TestWindowExt as _;
-    cx.update(|cx| {
-        gpui_kit::init(cx);
-        crate::theme::init(cx);
-    });
-    let library = tempfile::tempdir().unwrap();
-    let set = sample_copy(&[]);
-    let candidates = crate::play_library::candidates_from(Some(set.path()), &[], None);
-    let play = Play::open(Some(library.path().join("play")), &candidates, vec![]);
-    let root = set.path().to_owned();
-    let window = cx.add_window(|window, cx| {
-        let mut view = DraftView::play_mode(Some(root), play, cx);
-        view.mount_constructed(window, cx);
-        view
-    });
-    let cx = &mut VisualTestContext::from_window(window.into(), cx);
-    let draw = |cx: &mut VisualTestContext| cx.update(|window, cx| window.render_frame(cx));
-    let constructed = window.update(cx, |v, _, _| v.constructed_view().cloned()).unwrap().expect("Constructed");
-    let lib = window.update(cx, |v, _, _| v.library().cloned()).unwrap().unwrap();
-    let format = lib.new_collection(&["SMP".to_owned()], None).unwrap().folder;
-    let other_deck = lib.new_deck(&format, "Other").unwrap();
-    let burn = lib.new_deck(&format, "Burn").unwrap();
-    window.update(cx, |v, _, cx| v.open_constructed_mode(cx)).unwrap();
-    constructed.update_in(cx, |c, window, cx| {
-        c.library_edited(cx);
-        c.open_deck(&burn, window, cx);
-    });
-    let builder = constructed.read_with(cx, |c, _| c.open_deck_view(&burn).unwrap());
-    cx.run_until_parked();
-    draw(cx);
-    // Another app saves Burn; then Play This Deck, with an edit not yet
-    // saved: the edit becomes a deck of its own, and that is played.
-    let elsewhere = card::play::Library::open(lib.root()).unwrap();
-    let mut saved = elsewhere.deck("SMP/Burn").unwrap();
-    saved.main = vec!["4 SMP:avalanche_riders".into()];
-    elsewhere.save_deck("SMP/Burn", &saved).unwrap();
-    builder.update(cx, |b, cx| {
-        b.add_card("SMP:bonesplitter", card::decks::Part::Main, cx).unwrap();
-        b.play(cx).unwrap();
-    });
-    cx.run_until_parked();
-    let games = window.update(cx, |v, _, _| v.constructed_games().cloned()).unwrap().unwrap();
-    let (says, seat) = games.read_with(cx, |g, _| {
-        let (says, seat) = g.new_game_says();
-        (says.to_owned(), seat.map(str::to_owned))
-    });
-    assert_eq!(seat.as_deref(), Some("SMP/Burn (your version)"));
-    assert!(says.contains("your edits are now the deck \"Burn (your version)\""), "New Game says: {says}");
-    assert!(says.contains("seat 1"), "{says}");
-    // New Game has been drawn with it (the window draws as each update
-    // ends): back in the builder, the next deck opens without it.
-    draw(cx);
-    builder.update(cx, |b, cx| b.open_deck(&other_deck, cx).unwrap());
-    assert_eq!(builder.read_with(cx, |b, _| b.notice.clone()), None);
 }
 
 /// A Sealed or Arena event dealt for eight seats, before those were solo,
@@ -757,7 +668,7 @@ fn an_old_eight_seat_sealed_event_resumes_with_its_bots_and_same_packs_is_solo(c
     let old =
         draft::Draft { id: draft::store::new_id(), deal, local: true, model: "Local".into(), ..Default::default() };
     draft::store::save(root, &old).unwrap();
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.activate(draft::store::read(root, &old.id).unwrap(), true);
         v.drive(cx);
@@ -773,7 +684,7 @@ fn an_old_eight_seat_sealed_event_resumes_with_its_bots_and_same_packs_is_solo(c
         })
         .unwrap();
         v.finish(cx).unwrap();
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
         v.refresh();
         let same = v.history[0].deal.only_your_seat();
         assert_eq!((same.format, same.seats(), same.packs.len()), (Format::Sealed, 1, 6));
@@ -824,7 +735,7 @@ fn a_failed_seventh_seat_retries_only_its_offer_and_keeps_saved_picks(cx: &mut T
         let chosen = if seat == 6 && counts[seat] <= 4 { 98765 } else { ids[0] };
         Ok(json!({"chosen": chosen, "reason":"Curve.", "strategy":"Stay open."}).to_string())
     });
-    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.clone(), None, cx));
     view.update(cx, |v, cx| {
         v.script = Some(script);
         v.activate(d, false);

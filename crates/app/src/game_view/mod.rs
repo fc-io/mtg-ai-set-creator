@@ -303,6 +303,16 @@ pub(crate) fn file(id: &str) -> String {
     format!("{}/{id}.json", store::DIR)
 }
 
+/// Whether a quick random deck can play `card` for its mana.
+fn is_spell(card: &card::Card) -> bool {
+    !setup::is_token(card) && !card::stats::is_land(card)
+}
+
+/// Whether the set at `root` has a card a quick random deck can play.
+pub(crate) fn has_spells(root: &std::path::Path) -> bool {
+    setup::set(root).values().any(is_spell)
+}
+
 impl GameView {
     pub fn new(root: PathBuf, cx: &mut Context<Self>) -> Self {
         let mut view = Self {
@@ -390,7 +400,7 @@ impl GameView {
         self.builds.clear();
         match card::draft::store::load(&self.root) {
             Ok(drafts) => {
-                // A draft closed on Home offers no decks.
+                // A closed draft offers no decks.
                 for d in drafts.iter().filter(|d| !d.closed) {
                     for seat in 0..card::draft::SEATS {
                         if let Some(b) = d.latest(seat) {
@@ -425,7 +435,7 @@ impl GameView {
     fn count_cards(&mut self) {
         let cards = setup::set(&self.root);
         self.tokens = cards.values().filter(|c| setup::is_token(c)).count();
-        self.spells = cards.values().filter(|c| !setup::is_token(c) && !card::stats::is_land(c)).count();
+        self.spells = cards.values().filter(|c| is_spell(c)).count();
     }
 
     /// Read the saved games again, the set's or the Play library's: a file

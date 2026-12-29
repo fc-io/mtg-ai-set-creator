@@ -1,25 +1,14 @@
 //! Limited's sets watched and committed from Play Mode's window, several at
 //! once, while editors open and close on them.
 
-use super::super::limited::{On, shown};
 use super::*;
-use crate::workspace::games::LimitedEvent;
 
-/// Play Mode on Limited's workspace, opened from an editor on another set.
+/// Play Mode on Limited, opened from an editor on a set of its own.
 fn limited(cx: &mut TestAppContext) -> (AnyWindowHandle, Entity<Workspace>, &mut VisualTestContext, tempfile::TempDir) {
     let editor = set_folder("name = \"Editor\"\n", &[]);
     let (workspace, cx) = open_on(editor.path(), cx);
-    cx.update(|_, cx| cx.set_global(On));
-    workspace.update_in(cx, |this, window, cx| this.open_drafts_in(crate::draft_view::Mode::Limited, window, cx));
-    cx.run_until_parked();
-    let (handle, view) = cx.update(|_, cx| shown(cx)).unwrap();
+    let (handle, view) = super::limited(&workspace, cx);
     (handle, view, cx, editor)
-}
-
-fn add(handle: AnyWindowHandle, view: &Entity<Workspace>, root: &Path, cx: &mut VisualTestContext) {
-    let added = handle.update(cx, |_, window, cx| view.update(cx, |this, cx| this.add_limited_set(root, window, cx)));
-    added.unwrap().unwrap();
-    cx.run_until_parked();
 }
 
 fn watched(cx: &mut VisualTestContext) -> Vec<PathBuf> {
@@ -57,21 +46,12 @@ fn each_added_set_is_watched_once_whoever_else_has_it(cx: &mut TestAppContext) {
     let mut all = [old.as_slice(), &roots].concat();
     all.sort();
     assert_eq!(watched(cx), all);
-    // The old view drafts in one of them too, then in none.
-    let (_, old_view) = cx.update(|_, cx| play_mode(cx)).unwrap();
-    old_view.update(cx, |view, cx| view.use_set(Some(roots[0].clone()), cx));
-    cx.run_until_parked();
-    let mut both = roots.to_vec();
-    both.sort();
-    assert_eq!(watched(cx), both);
-    old_view.update(cx, |view, cx| view.use_set(None, cx));
-    cx.run_until_parked();
-    assert_eq!(watched(cx), both);
     let removed =
         handle.update(cx, |_, window, cx| view.update(cx, |this, cx| this.remove_limited_set(&roots[0], window, cx)));
     removed.unwrap().unwrap();
     cx.run_until_parked();
-    assert_eq!(watched(cx), [roots[1].clone()]);
+    all.retain(|root| *root != roots[0]);
+    assert_eq!(watched(cx), all);
 }
 
 #[gpui_kit::test]

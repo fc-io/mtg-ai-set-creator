@@ -31,7 +31,7 @@ a row, such as `⌘K E`, are pressed one after the other: let go of the first.
 
 ### Panels and pages
 
-In a set and in Constructed.
+In a set, in Constructed and in Limited.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
@@ -43,13 +43,13 @@ In a set and in Constructed.
 | Toggle Agent Panel | `⌘R` | `Ctrl+R` |
 | Focus Agent | `⌘⇧A` | `Ctrl+Shift+A` |
 | Toggle Preview / TOML (Print runs and boosters: List, Preview, TOML) | `⌘E` | `Ctrl+E` |
-| Toggle Card Sidebar | `⌘⇧K` | `Ctrl+Shift+K` |
+| Toggle Card Sidebar (In Limited, an event’s Commands) | `⌘⇧K` | `Ctrl+Shift+K` |
 | Flag for Review (The open card or deck) | `⌘⇧L` | `Ctrl+Shift+L` |
 | Reset a panel’s width (On its edge) | `Double-click` | `Double-click` |
 
 ### Tabs and panes
 
-In a set and in Constructed. Two keys in a row: press the first, let go, then the second.
+In a set, in Constructed and in Limited. Two keys in a row: press the first, let go, then the second.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |

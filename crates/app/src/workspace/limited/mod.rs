@@ -1,13 +1,14 @@
 //! Play Mode's Limited as a workspace: the editor's own shell, as
 //! Constructed is ([`super::constructed`]), on the sets a person has added
-//! to it. Nothing but a development switch opens it yet
-//! (`drafts/limited.rs`): Play Mode ▸ Limited is still the old window.
+//! to it. Play Mode's window shows it (`drafts/limited.rs`).
 //!
 //! - **The sets.** Only those added show in the tree ([`tree`]), by Add
 //!   Set… here. The list is `in_limited` in the Play library's `sets.toml`
 //!   (`card::play::Sets`), which already knows each set's code and folder,
 //!   and is this computer's own: adding or removing a set writes nothing in
-//!   the set, and a collaborator never sees it.
+//!   the set, and a collaborator never sees it. Sets with drafts or games
+//!   from before there was such a list are added by themselves, each looked
+//!   at once ([`Workspace::add_played_sets`]).
 //! - **A set's folder** has its Pick order, Set analytics, Events, Active
 //!   Games, Draft Lobby and Game Lobby. The games are [`super::games`]'.
 //! - **Tabs.** The others are a [`LimitedPage`] ([`page`]) around the part
@@ -46,6 +47,9 @@ pub use page::LimitedPage;
 
 /// Limited's own folder in the Play library.
 const DIR: &str = ".mtg/limited";
+/// In it, the codes of the sets that were missing when the others were
+/// looked at for drafts and games: to look at once they are back.
+const UNSEEN: &str = "unseen-sets";
 const GREETING: &str = "The agent can't see your drafts yet.";
 
 /// What of a set a row or tab is, by its path in the set.
@@ -178,7 +182,7 @@ impl Workspace {
             eprintln!("mtg-ai-set-creator: Limited can't make {}: {err}", folder.display());
         }
         let root = card::platform::canonical_or_same(&folder);
-        let mut known = library.as_ref().map(|library| library.sets().0).unwrap_or_default();
+        let (mut known, problems) = library.as_ref().map(Library::sets).unwrap_or_default();
         if library.is_none() {
             known.register(candidates);
         }
@@ -193,6 +197,7 @@ impl Workspace {
             _temporary: temporary,
         });
         this.lock.opened_library();
+        this.add_played_sets(cx);
         // The agent has nothing to go by here yet.
         this.right_open = false;
         // The games' places are there before their tabs are restored.
@@ -207,16 +212,73 @@ impl Workspace {
         if this.all_items().next().is_none() {
             this.focus_handle.focus(window, cx);
         }
-        this.notice = (!remembers).then(|| {
-            "Play Mode can't open its library, so the sets you add and your tabs won't be remembered. Drafts are \
-             still saved in their sets."
-                .into()
-        });
+        let notice = match remembers {
+            true => (!problems.is_empty()).then(|| problems.join(" · ").into()),
+            false => Some(
+                "Play Mode can't open its library, so the sets you add and your tabs won't be remembered. Drafts are \
+                 still saved in their sets."
+                    .into(),
+            ),
+        };
+        this.notice = notice.or(this.notice.take());
         cx.notify();
         this
     }
 
     // ---- The sets ----
+
+    /// Adds the known sets that have drafts or games already, so that no
+    /// one's look gone. Each set is looked at once: one taken out stays out.
+    /// A missing one is looked at when it is back.
+    fn add_played_sets(&mut self, cx: &mut Context<Self>) {
+        let unseen = self.root(cx).join(UNSEEN);
+        let Some(limited) = self.limited.as_mut() else { return };
+        let left = std::fs::read_to_string(&unseen).ok();
+        let left: Option<Vec<&str>> = left.as_deref().map(|codes| codes.lines().collect());
+        if left.as_ref().is_some_and(Vec::is_empty) {
+            return;
+        }
+        let looked = limited.known.list().iter().filter(|set| left.as_ref().is_none_or(|l| l.contains(&&*set.code)));
+        let (missing, there): (Vec<_>, Vec<_>) = looked.cloned().partition(|set| set.is_missing());
+        let mut known = limited.known.clone();
+        let mut added = false;
+        for set in there.iter().filter(|set| was_played(&set.path)) {
+            added |= known.set_in_limited(&set.code, true);
+        }
+        if added && let Err(err) = self.keep_sets(known, cx) {
+            // Not marked as looked at: the next start tries again.
+            return self.say_error(Err(err), cx);
+        }
+        let codes: String = missing.iter().map(|set| format!("{}\n", set.code)).collect();
+        if let Err(err) = std::fs::write(&unseen, codes) {
+            eprintln!("mtg-ai-set-creator: {}: {err}", unseen.display());
+        }
+    }
+
+    /// The folders of the added sets that are there.
+    pub(crate) fn limited_roots(&self) -> Vec<PathBuf> {
+        self.limited_sets().iter().filter(|set| !set.missing).map(|set| set.root.clone()).collect()
+    }
+
+    /// With no tab open: the Draft Lobby of the set last opened from an
+    /// editor or added, else of the first.
+    pub(crate) fn show_some_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.all_items().next().is_some() {
+            return;
+        }
+        let last = self.limited.as_ref().and_then(|limited| Some(limited.known.limited()?.code.clone()));
+        let there = || self.limited_sets().iter().filter(|set| !set.missing);
+        let set = there().find(|set| Some(&set.code) == last.as_ref()).or_else(|| there().next());
+        if let Some(root) = set.map(|set| set.root.clone()) {
+            self.open_path(Spot::Lobby.path(&root), window, cx);
+        }
+    }
+
+    /// The Draft Lobby of the set at `root`, added if it wasn't.
+    pub(crate) fn show_set(&mut self, root: &Path, window: &mut Window, cx: &mut Context<Self>) {
+        let result = self.add_limited_set(root, window, cx);
+        self.say_error(result, cx);
+    }
 
     pub(super) fn limited_sets(&self) -> &[LimitedSet] {
         self.limited.as_ref().map(|limited| limited.sets.as_slice()).unwrap_or_default()
@@ -285,7 +347,7 @@ impl Workspace {
         let roots: Vec<PathBuf> = limited.sets.iter().map(|set| set.root.clone()).collect();
         limited.events.retain(|root, _| roots.contains(root));
         for set in limited.sets.iter().filter(|set| !set.missing) {
-            // Its folder is the set from here on, as in the old window.
+            // Its folder is the set from here on, whatever its set.toml is.
             card::links::opened(&set.root);
         }
         self.show_games_of(&roots, cx);
@@ -361,8 +423,10 @@ impl Workspace {
         known.register(&[Candidate { path: path.clone(), name: meta.name, code: meta.code }]);
         let code = known.list().iter().find(|set| set.path == path).map(|set| set.code.clone());
         let code = code.context("Play Mode's list of sets is full.")?;
-        known.set_in_limited(&code, true);
-        self.keep_sets(known, cx)?;
+        let changed = known.set_in_limited(&code, true) | known.set_limited(Some(&code));
+        if changed || self.limited_set(&path).is_none() {
+            self.keep_sets(known, cx)?;
+        }
         self.expanded.insert(path.clone());
         self.open_path(Spot::Lobby.path(&path), window, cx);
         self.save_session(cx);
@@ -609,4 +673,15 @@ impl Events {
             }
         }
     }
+}
+
+/// Whether the set at `root` has a draft or a game.
+fn was_played(root: &Path) -> bool {
+    ["drafts", card::game::store::DIR].iter().any(|dir| {
+        let files = std::fs::read_dir(root.join(dir)).into_iter().flatten().flatten();
+        files.filter_map(|file| file.file_name().into_string().ok()).any(|name| {
+            // As the app names them: not hidden, not a README.
+            card::play::is_play_file(&format!("{dir}/{name}"))
+        })
+    })
 }

@@ -172,7 +172,7 @@ impl DraftView {
         }
         let mut area = area.child(controls).children(self.batch_packs(&source, cx)).child(note(
             "Eight Non-LLM bots draft and build with consecutive seeds. No model calls, and nothing is saved or \
-             counted. The results clear when you leave this page.",
+             counted. The results clear when you close this tab.",
             cx,
         ));
         if !self.batch.problems.is_empty() {

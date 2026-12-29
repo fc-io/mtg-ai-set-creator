@@ -1,12 +1,10 @@
 //! The Draft Lobby: everything a new event needs on one page, and the
-//! set's unfinished events to go on with. Top to bottom: the set, the
+//! set's unfinished events to go on with. Top to bottom: the
 //! format, where its packs come from, the deal, who drafts against you
 //! ([`super::setup`]) or what weights Arena's offers ([`super::arena`]),
 //! then Start, or why it can't ([`super::blocked`]).
 //!
-//! A lobby belongs to one set. In a pane that set is given and there is
-//! nothing to pick; Play Mode's own window drafts in one set at a time, so
-//! there the page has its picker.
+//! A lobby belongs to one set, that of its tab: there is nothing to pick.
 use super::pages::{button, heading, note, panel, row, stack, stamp};
 use super::*;
 use card::draft::supply::ALL_RUNS;
@@ -54,9 +52,7 @@ impl DraftView {
             // An event still being dealt was of the other format.
             self.epoch += 1;
             self.notice.clear();
-            if self.limited().is_some() {
-                self.deal_anew();
-            }
+            self.deal_anew();
         }
         cx.notify();
     }
@@ -71,20 +67,8 @@ impl DraftView {
     }
 
     pub(super) fn lobby_page(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let set = if self.limited().is_some() { self.set.name.clone() } else { "No set yet".into() };
-        let mut page = stack().gap_3().max_w(pt(WIDTH)).child(ui::page_heading("Draft Lobby", set, cx));
-        for problem in self.play.error.iter().chain(&self.play.problems) {
-            page = page.child(note(problem.clone(), cx));
-        }
-        if !self.in_pane() {
-            page = page.child(self.set_picker(cx));
-        }
-        page = page.child(self.format_cards(cx));
-        if self.limited().is_none() {
-            return page
-                .child(self.no_set(cx))
-                .child(self.blocked_start("Can’t start yet: there is no set to play.", cx));
-        }
+        let heading = ui::page_heading("Draft Lobby", self.set.name.clone(), cx);
+        let mut page = stack().gap_3().max_w(pt(WIDTH)).child(heading).child(self.format_cards(cx));
         page = page.children(self.boosters_row(cx)).children(self.sizes_row(cx));
         page = match &self.preview {
             Some(deal) => self.ready(page, deal, cx),

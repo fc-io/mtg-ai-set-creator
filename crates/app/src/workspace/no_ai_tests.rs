@@ -332,8 +332,10 @@ fn play_modes_set_up_ai_link_opens_the_page_in_an_editor_window(cx: &mut TestApp
     assert!(setup_open(&workspace, cx));
     // A new event's and New Game's, by way of Play Mode's window.
     close_setup(&workspace, cx);
-    let view = cx.update(|_, cx| super::drafts::play_mode(cx).unwrap().1);
-    let ask = crate::draft_view::DraftEvent::Editor(Some(root), crate::draft_view::EditorTask::SetUpAi);
+    workspace.update_in(cx, |this, window, cx| this.open_drafts_in(super::drafts::Mode::Limited, window, cx));
+    cx.run_until_parked();
+    let view = cx.update(|_, cx| super::drafts::limited::shown(cx).unwrap().1);
+    let ask = super::games::LimitedEvent::Editor(root, crate::draft_view::EditorTask::SetUpAi);
     view.update(cx, |_, cx| cx.emit(ask));
     cx.run_until_parked();
     assert!(setup_open(&workspace, cx));

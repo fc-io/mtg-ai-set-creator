@@ -42,9 +42,9 @@ fn snapshot(root: &Path, d: &Draft) -> PathBuf {
     root.join(card::frozen::snapshot::DIR).join(d.deal.commit.as_deref().unwrap())
 }
 
-/// Resumes the saved draft `d`, as Home's Resume does.
+/// Resumes the saved draft `d`, as the lobby's Resume does.
 fn resume(cx: &mut TestAppContext, root: &Path, d: &Draft) -> Entity<DraftView> {
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.activate(store::read(root, &d.id).unwrap(), true);
         assert_eq!(v.card_root(d), root, "drawn from the set until its version is read");
@@ -94,7 +94,7 @@ fn an_unpinned_draft_says_so_once_its_version_is_read(cx: &mut TestAppContext) {
     new_set(root);
     let d = draft();
     store::save(root, &d).unwrap();
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.activate(store::read(root, &d.id).unwrap(), true);
         assert_eq!(v.frozen_note(&d), None, "not known yet");
@@ -110,7 +110,7 @@ fn an_unpinned_draft_says_so_once_its_version_is_read(cx: &mut TestAppContext) {
 /// Setup with `d`'s deal ready to start, dealing in the background as
 /// the app does.
 fn setup(cx: &mut TestAppContext, root: &Path, d: &Draft) -> Entity<DraftView> {
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, _| {
         v.frozen.background = true;
         v.navigate(Page::Lobby);
@@ -160,12 +160,12 @@ fn a_draft_still_dealing_when_setup_is_left_is_dropped(cx: &mut TestAppContext) 
     let view = setup(cx, root, &draft());
     view.update(cx, |v, cx| {
         v.start(cx).unwrap();
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
     });
     cx.run_until_parked();
     view.update(cx, |v, _| {
         assert!(!v.dealing() && v.current.is_none());
-        assert_eq!(v.page, Page::History);
+        assert_eq!(v.page, Page::Lobby);
     });
     assert!(saved(root).is_empty());
 }
@@ -196,7 +196,7 @@ fn a_change_while_the_drafts_version_is_read_starts_no_second_read(cx: &mut Test
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path();
     let d = pinned_draft(root);
-    let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
+    let view = cx.new(|cx| DraftView::in_pane(crate::draft_view::Part::Lobby, root.to_owned(), None, cx));
     view.update(cx, |v, cx| {
         v.activate(store::read(root, &d.id).unwrap(), true);
         v.drive(cx);
@@ -216,8 +216,7 @@ fn a_change_while_the_drafts_version_is_read_starts_no_second_read(cx: &mut Test
 }
 
 /// A deal finishing in the background clears its own "Dealing…" only:
-/// a notice that took its place since (Home, gone to meanwhile, and its
-/// Delete with its Undo) stays.
+/// a notice that took its place since (of something done meanwhile) stays.
 #[gpui_kit::test]
 fn a_background_deal_never_clears_another_notice(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
@@ -226,7 +225,7 @@ fn a_background_deal_never_clears_another_notice(cx: &mut TestAppContext) {
     let view = setup(cx, root, &draft());
     view.update(cx, |v, cx| {
         v.start(cx).unwrap();
-        v.navigate(Page::History);
+        v.navigate(Page::Lobby);
         v.notice = "Deleted Ann vs Bo: Undo brings it back.".into();
     });
     cx.run_until_parked();
