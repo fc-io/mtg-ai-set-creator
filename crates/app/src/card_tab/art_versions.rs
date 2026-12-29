@@ -7,9 +7,9 @@
 //! A right-click on a tile has the same, with Open and Show in Finder
 //! (`art_version_menu.rs`).
 //! The card parts section uses the same button and question.
-//! "Generate art" and "Generate 4" ask the art backend (named under them)
-//! for new versions, which show as pulsing tiles until they are written; a
-//! click on one cancels it, and a failure shows its message in its place.
+//! "Generate art" asks the art backend (named under it) for a new version,
+//! which shows as a pulsing tile until it is written; a click on it
+//! cancels it, and a failure shows its message in its place.
 //! "Generate with Reference" asks for a photo of the main character first;
 //! it is grayed out for a backend that takes no images.
 //! Under them, the style menus (`art_style_menu.rs`).
@@ -338,8 +338,7 @@ impl CardTab {
         // How long it should take, beside it, and what draws, in its
         // tooltip.
         let images = match &command {
-            CardCommand::GenerateArt(n) => Some(*n as usize),
-            CardCommand::GenerateWithReference => Some(1),
+            CardCommand::GenerateArt | CardCommand::GenerateWithReference => Some(1),
             _ => None,
         };
         let estimate = images.zip(cx.try_global::<ArtBackendInfo>()).map(|(n, info)| info.estimate(n));
@@ -493,8 +492,7 @@ impl CardTab {
             .flex_col()
             .px_1()
             .child(section_header("Art versions", cx))
-            .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt(1), cx))
-            .child(self.art_row("generate-art-4", "Generate 4", CardCommand::GenerateArt(4), cx))
+            .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt, cx))
             .child(self.reference_row(cx))
             .child(
                 div()

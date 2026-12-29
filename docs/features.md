@@ -378,7 +378,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   number (restoring it from the archive undoes that), committed to the
   set's history
   ([card-format.md](card-format.md#deleting-a-version)).
-- **Generate art** and **Generate 4** draw new versions with an image
+- **Generate art** draws a new version with an image
   model: OpenAI or fal.ai with an API key, the signed-in Codex CLI (no API
   key: ChatGPT's image generation, about 25 s an image), local mflux, or
   placeholder gradients ([art.md](art.md)). A card without an art

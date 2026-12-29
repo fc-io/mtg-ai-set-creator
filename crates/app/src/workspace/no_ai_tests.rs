@@ -111,12 +111,12 @@ fn ai_actions_are_locked_and_open_set_up_ai(cx: &mut TestAppContext) {
         "Write flavor text from the lore",
         "Link to lore",
         "generate-art-1",
-        "generate-art-4",
         "generate-with-reference",
     ] {
         assert!(shown(row, cx), "{row} stays visible");
         assert!(cx.update(|window, _| window.within(row).try_find("ai-mark").is_some()), "{row} is marked ✦ AI");
     }
+    assert!(!shown("generate-art-4", cx), "Generate 4 is gone");
     assert!(cx.update(|window, _| window.within("Rotate clockwise").try_find("ai-mark").is_none()));
     for row in [
         "Write flavor text",

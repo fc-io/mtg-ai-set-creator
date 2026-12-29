@@ -134,7 +134,7 @@ fn a_written_art_prompt_gets_no_framing() {
         );
         assert!(!prompt.contains("Framing") && !prompt.contains("side-profile"), "{prompt}");
     }
-    // Generate 4 on a written prompt: the same prompt four times.
+    // Four images of a written prompt: the same prompt four times.
     assert!(request.prompts.iter().all(|prompt| *prompt == request.prompts[0]));
     // A Swedish prompt's own framing isn't contradicted either.
     let swedish = creature("I närbild, sett nerifrån: en riddare vid porten");

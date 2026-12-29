@@ -2,7 +2,7 @@
 //! where the subject looks and sits in the frame, picked at random from
 //! short lists of calm options, so a card's art isn't always a
 //! side-profile medium shot of a figure (what image models draw when
-//! nothing says otherwise), and the images of one "Generate 4" differ.
+//! nothing says otherwise), and several images of one card differ.
 //! Only for the scenes the app builds itself: a written `art_prompt` and a
 //! style with composition notes own their framing ([`super::prompt`]).
 //!

@@ -16,7 +16,7 @@
 //! saves it as `$CODEX_HOME/generated_images/<thread id>/*.png` (1536 ×
 //! 1024 for a landscape prompt), where it is read, cover-cropped to the art
 //! window's shape and the folder removed. A run takes about a minute;
-//! "Generate 4" runs two at a time (the "images at once" setting, at most
+//! Several images of a card run two at a time (the "images at once" setting, at most
 //! [`CODEX_MAX_PARALLEL`], in a batch too), keeping the images of those
 //! that work.
 //!

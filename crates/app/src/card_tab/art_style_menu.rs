@@ -2,7 +2,7 @@
 //! sets the sidebar face's `art_style` (Set default, or one of the set's
 //! styles). Beside it, for a face with several art prompts
 //! ([`card::art_prompts`]), "Prompt: 1 · A knight… ▾" picks the one
-//! Generate art and Generate 4 draw; the first by default, and no menu for
+//! Generate art draws; the first by default, and no menu for
 //! one prompt.
 
 use gpui_kit::component::Sizable as _;

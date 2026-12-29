@@ -271,8 +271,8 @@ note what's left of it.
   note ("readable as a silhouette"); update it with the sample's next
   publish.
 - Codex art keeps a partly failed batch: built (`docs/art.md`, Codex).
-  "Generate 4" keeps the images of the runs that work and the status
-  bar says what didn't ("1 of 4 images failed: …"); a run stopped
+  When a card gets several images, those of the runs that work are kept and
+  the status bar says what didn't ("1 of 4 images failed: …"); a run stopped
   after 20 minutes (a dead process; a slow run waits for the ChatGPT
   image allowance) is tried once more; a run's
   `generated_images/<thread>` folder goes even when it fails or is
@@ -663,7 +663,7 @@ note what's left of it.
   outside the set); a rebuilt, ad-hoc-signed app may be asked once for
   Keychain access; no theme/appearance settings yet (One Dark only).
 - Command palette follow-ups: commands
-  with arguments (Open Recent's sets, "Generate 4") aren't in it; Go to
+  with arguments (Open Recent's sets) aren't in it; Go to
   doesn't match art by the card it belongs to (the file tree's filter
   does); the recent commands are global, not per set.
 - Card filter follow-ups (`docs/development.md`, "Card filters"): no

@@ -228,7 +228,7 @@ impl Workspace {
                 cx.listener(|this, _: &ExportCardImage, w, cx| this.on_active_card(CardCommand::ExportImage, w, cx)),
             )
             .on_action(
-                cx.listener(|this, _: &GenerateCardArt, w, cx| this.on_active_card(CardCommand::GenerateArt(1), w, cx)),
+                cx.listener(|this, _: &GenerateCardArt, w, cx| this.on_active_card(CardCommand::GenerateArt, w, cx)),
             )
             .on_action(
                 cx.listener(|this, _: &AddArtVersion, w, cx| this.on_active_card(CardCommand::AddArtVersion, w, cx)),

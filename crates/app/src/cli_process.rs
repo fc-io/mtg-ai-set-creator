@@ -354,7 +354,7 @@ pub fn kill_all() {
 
 /// The app is quitting: kills every CLI still running, with what it
 /// started ([`kill_all`]), and starts none any more. What would start one
-/// (an art batch's next card, the next image of Generate 4, a bot's next
+/// (an art batch's next card, a card's next image, a bot's next
 /// pick) gets "was stopped" ([`KillOnDrop::start`]) and what can, an art
 /// batch, starts nothing ([`quitting`]): quitting doesn't drop the app's
 /// tasks, which go on until it exits, and a CLI started then would

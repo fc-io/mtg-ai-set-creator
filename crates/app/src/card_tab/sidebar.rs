@@ -79,7 +79,7 @@ pub enum CardCommand {
     /// Copies the card's art to its next version and uses that.
     AddArtVersion,
     /// Generates this many new versions of the card's art.
-    GenerateArt(u32),
+    GenerateArt,
     /// One new version with the person in a photo as its main character;
     /// asks for the photo.
     GenerateWithReference,

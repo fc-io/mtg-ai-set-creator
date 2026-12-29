@@ -21,7 +21,7 @@ dropped still matches, and new versions beside it get the folded name.
 ## In the app
 
 The card sidebar's "Art versions" section has **Generate art** (one
-image) and **Generate 4**, with the backend in use named under them, and
+image) and **Generate with Reference**, with the backend in use named under them, and
 the style menus: **Style ▾** (the face's `art_style`) and **Generate in
 style ▾** (one version in a style, this time only;
 [art-styles.md](art-styles.md)). A version drawn in a one-off style is a
@@ -40,8 +40,8 @@ job's images fail (Codex draws each in a run of its own), the ones that
 came are kept and the status bar says what didn't: "3 new versions of
 … art; 1 of 4 images failed: Codex: …".
 
-The card's own Generate art and Generate 4 make the
-newest image the card's art as soon as it arrives: for Generate 4 the
+The card's own Generate art makes the newest image the card's art as
+soon as it arrives: of several (the agent can ask for up to 4) the
 last one written (the highest version number), whatever the card showed,
 even if another version was picked while it ran. Images that fail are
 skipped; if all fail, the card keeps its art. The new art is shown and
@@ -79,7 +79,7 @@ A card (or face) whose `art_prompt` is a list
 ([card-format.md](card-format.md#art-prompts)) gets a third menu beside
 Style ▾: **Prompt: 1 · A knight in plate holding the… (default) ▾**, one
 item per prompt, numbered, with the start of its first line. Generate art
-and Generate 4 draw the one picked; it starts at the first, the default,
+draws the one picked; it starts at the first, the default,
 and goes back to it when the face's list no longer has the one picked.
 With one prompt (or none) there is no menu. The history step says which
 it drew: "Generate art for card/x.toml (prompt 2): …" (art versions are
@@ -91,7 +91,7 @@ the first. The art lints check every prompt
 
 ### Generate with Reference
 
-**Generate with Reference**, under Generate 4, draws one new version with
+**Generate with Reference**, under Generate art, draws one new version with
 a real person as its main character. It asks for a photo (JPEG, PNG or
 WebP; HEIC can't be read, so save it as a JPEG first), then says who the
 photo is sent to and has you tick "This is me, or I have the person's
@@ -253,7 +253,7 @@ empty, the model are Codex's own config's (`$CODEX_HOME/config.toml`,
 else `~/.codex/config.toml`); with the setting, "gpt-image-2 (art model
 setting)". OpenAI adds its quality, mflux its steps; fal's name holds its
 model. It only shows what runs; nothing here changes it. The card
-sidebar's Art versions say it under **Generate art** and **Generate 4**,
+sidebar's Art versions say it under **Generate art**,
 each of which shows its own estimate beside it ("about 6–12 min" for
 four with Codex), with the longer text in its tooltip.
 
@@ -374,8 +374,8 @@ line; not a side-profile view."
 - A written `art_prompt` (by you or the agent) gets no framing: it says
   how the scene is seen, in whatever words, and a random framing would
   contradict it. Nor does a style with `composition` notes, which owns
-  the composition (every built-in style has them). "Generate 4" on such a
-  card draws four images of the same prompt. The agent is asked to
+  the composition (every built-in style has them). Several images of such a
+  card are all of the same prompt. The agent is asked to
   vary the framing in the art prompts it writes ([agent.md](agent.md)).
 - The card's type line picks the lists: creatures and planeswalkers get
   all four; instants, sorceries, sagas and battles distances for an
@@ -388,7 +388,7 @@ line; not a side-profile view."
   "looking …" or "centered" keep that part, and the others are still
   picked. Choices that clash aren't put together (a small figure looking
   at the viewer or filling the frame).
-- The images of one "Generate 4" each get a different distance, angle,
+- Several images of one card each get a different distance, angle,
   gaze and placement as far as the lists go, so they differ. Codex and
   mflux draw each image with its own prompt; OpenAI and fal.ai, which can
   draw several images of one prompt in a call, send a call for each
@@ -505,7 +505,7 @@ only if it is under 936 px tall (twice the 468 px window), and returns a
 PNG.
 
 An image takes about a minute (50 to 60 s when nothing holds it back).
-"Generate 4" runs two Codex processes at a time (the "images at once"
+Several images of one card run in two Codex processes at a time (the "images at once"
 setting). Codex draws at most 3 at once, in a batch too: the allowance
 below doesn't grow with more runs, so more would only wait.
 

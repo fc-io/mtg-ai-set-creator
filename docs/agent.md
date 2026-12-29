@@ -2741,8 +2741,8 @@ draft, leaving or closing a game, quitting (the app's quit hook calls
 `cli_process::quit`) and a signal that ends the app, such as Ctrl-C
 in the terminal running a subcommand. Once the app is quitting no CLI
 starts: quitting doesn't drop the app's tasks, which go on until it
-exits, so what would start one then (an art batch's next card, the next
-image of Generate 4, a bot's next pick) gets "was stopped" instead, and
+exits, so what would start one then (an art batch's next card, a card's
+next image, a bot's next pick) gets "was stopped" instead, and
 an art batch starts no next card at all (`cli_process::quitting`).
 
 Run from a terminal, the app keeps each CLI out of the terminal's

@@ -1,7 +1,7 @@
 //! The art batch's confirmation in a headless workspace ([`super::art_batch`]):
 //! a style batch's cards (the filter's, or all of them) and their snapshot
 //! when it starts, the short list, a style batch's "Use the new art right away", and the
-//! card's own Generate 4 adopting its last image.
+//! card's own four images (the agent's) adopting the last.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -322,8 +322,8 @@ impl crate::art::ArtBackend for HeldArt {
     }
 }
 
-/// alpha, with real art and a second version, open; Generate 4 from its
-/// sidebar with [`HeldArt`]; the user picks version 2 meanwhile.
+/// alpha, with real art and a second version, open; four images asked for, as
+/// the agent can, with [`HeldArt`]; the user picks version 2 meanwhile.
 fn generate_four(
     all_fail: bool,
     cx: &mut TestAppContext,
@@ -338,12 +338,12 @@ fn generate_four(
     let (send, go) = futures::channel::oneshot::channel();
     workspace.update_in(cx, |this, window, cx| {
         this.art_backend = Arc::new(HeldArt { go: std::sync::Mutex::new(Some(go)), all_fail });
-        this.open_path(alpha, window, cx);
+        this.open_path(alpha.clone(), window, cx);
     });
     cx.run_until_parked();
     let tab = workspace.read_with(cx, |this, _| this.active_card_tab().cloned()).expect("alpha's tab");
     workspace.update_in(cx, |this, window, cx| {
-        this.run_card_command(tab.clone(), &crate::card_tab::CardCommand::GenerateArt(4), window, cx);
+        this.generate_art(&alpha, 4, window, cx).unwrap();
         let art = "card art/alpha-2.png".to_string();
         this.run_card_command(tab, &crate::card_tab::CardCommand::UseArt(art), window, cx);
     });

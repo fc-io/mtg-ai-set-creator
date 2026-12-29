@@ -396,7 +396,7 @@ pub enum Adopt {
     IfNoArt,
     /// Never: a style batch's, versions to pick from.
     Never,
-    /// Always: the card's own Generate art, Generate 4 and Generate in
+    /// Always: the card's own Generate art and Generate in
     /// style (the last image that comes), the agent's `generate_art`, and
     /// a style batch with "Use the new art right away".
     Always,
