@@ -164,7 +164,7 @@ pub fn model() -> Option<String> {
 /// outside tests.
 pub(crate) type Script = std::sync::Arc<dyn Fn(&str) -> Result<String> + Send + Sync>;
 
-/// The requests an LLM draft of `deal` sends before retries, as New event
+/// The requests an LLM draft of `deal` sends before retries, as the lobby
 /// says: each LLM seat's picks that offer a choice ([`forced_pick`]s send
 /// none) and its build.
 pub(crate) fn requests(deal: &card::draft::Deal) -> usize {

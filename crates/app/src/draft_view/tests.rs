@@ -313,7 +313,7 @@ fn the_set_decides_the_source_one_booster_file_several_or_all_print_runs(cx: &mu
     let view = |dir: &tempfile::TempDir, cx: &mut TestAppContext| {
         let root = dir.path().to_owned();
         let view = cx.new(|cx| DraftView::new(root, cx));
-        view.update(cx, |v, _| v.navigate(Page::Setup));
+        view.update(cx, |v, _| v.navigate(Page::Lobby));
         view
     };
     let sources = |v: &DraftView| v.sources.clone();
@@ -368,7 +368,7 @@ fn llm_bots_are_the_default_only_with_a_provider_and_keep_the_chosen_model(cx: &
     let dir = sample_copy(&["draft-night"]);
     let view = cx.new(|cx| DraftView::new(dir.path().to_owned(), cx));
     view.update(cx, |v, _| {
-        v.navigate(Page::Setup);
+        v.navigate(Page::Lobby);
         // No connected CLI: Non-LLM bots, and nothing to pick.
         v.set_bots(None);
         assert!(v.local);
@@ -435,7 +435,7 @@ fn switching_the_limited_set_leaves_the_open_draft_saved(cx: &mut TestAppContext
     let (a_root, b_root) = (card::platform::canonical_or_same(a.path()), card::platform::canonical_or_same(b.path()));
     let view = cx.new(|cx| DraftView::new(a_root.clone(), cx));
     let id = view.update(cx, |v, cx| {
-        v.navigate(Page::Setup);
+        v.navigate(Page::Lobby);
         v.local = true;
         v.start(cx).unwrap();
         let turn = v.current.as_ref().unwrap().turn(0).unwrap();
@@ -506,9 +506,9 @@ fn closing_an_unfinished_draft_stops_its_bots_and_reopening_puts_it_back(cx: &mu
 /// LLM bots answered by a script: the last card of each pack is taken
 /// without a request, saying so and keeping the seat's plan, so a round of
 /// 15-card packs sends 14 requests per LLM seat, and the whole draft sends
-/// as many requests as New event says it will.
+/// as many requests as the lobby says it will.
 #[gpui_kit::test]
-fn a_forced_pick_sends_no_request_and_a_draft_sends_what_new_event_says(cx: &mut TestAppContext) {
+fn a_forced_pick_sends_no_request_and_a_draft_sends_what_the_lobby_says(cx: &mut TestAppContext) {
     use serde_json::{Value, json};
     use std::sync::{Arc, Mutex};
     let dir = sample_copy(&["draft-night"]);
@@ -570,7 +570,7 @@ fn a_forced_pick_sends_no_request_and_a_draft_sends_what_new_event_says(cx: &mut
             }
         }
     });
-    assert_eq!(sent.len(), shown, "New event's count is what the draft sent");
+    assert_eq!(sent.len(), shown, "the lobby's count is what the draft sent");
     assert_eq!(shown, 7 * (3 * 14 + 1));
 }
 

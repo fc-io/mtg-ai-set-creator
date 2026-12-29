@@ -7,7 +7,7 @@
 //! - `play` opens Play Mode as its own window's ⌘⇧D does: with the set it
 //!   drafted in last, not the editor's (`key:cmd-shift-d` in the editor
 //!   opens it on the editor's set),
-//! - `play:<command>` drives Play Mode: `play:home`, `play:setup`,
+//! - `play:<command>` drives Play Mode: `play:home`, `play:lobby`,
 //!   `play:set=1` (the set picker's second set), `play:games`,
 //!   `play:constructed`, `play:decks`, `play:closed`,
 //! - `simulator` targets the open Play Mode window; `editor` returns,

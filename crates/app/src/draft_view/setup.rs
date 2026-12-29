@@ -1,16 +1,16 @@
-//! New event: the format, where the packs come from and who drafts
-//! against you. The set decides the source ([`sources`]): its one
+//! What the Draft Lobby ([`super::lobby`]) sets up: where the packs come
+//! from and who drafts against you. The set decides the source ([`sources`]): its one
 //! booster file, a choice among several, or with none all its print runs
 //! as one pile. The opponents are LLM bots, one model for all seven
 //! ([`DraftView::bots`]), or Non-LLM bots.
-use super::pages::{button, heading, note, panel, row, stack};
+use super::lobby::label;
+use super::pages::{button, note, row};
 use super::*;
 use crate::agent::models::{self, Available, Choice, Engine};
 use card::draft::supply::ALL_RUNS;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::menu::DropdownMenu as _;
 use gpui_kit::component::{Sizable as _, menu::PopupMenu};
-use gpui_kit::prelude::FluentBuilder as _;
 
 /// Where the set at `root` deals drafts from, best first: each booster
 /// file (`boosters/*.toml`), proper rarity slots; with none, all its print
@@ -30,7 +30,7 @@ pub(super) fn sources(root: &Path) -> Vec<(String, bool)> {
     }
 }
 
-/// The opponents' labels, as the setup page and the docs say them.
+/// The opponents' labels, as the lobby and the docs say them.
 pub(crate) const LLM_BOTS: &str = "LLM bots";
 pub(crate) const NON_LLM_BOTS: &str = "Non-LLM bots";
 /// Why LLM bots can't play.
@@ -85,7 +85,7 @@ impl DraftView {
 
     /// Why LLM bots are grayed out, with the way to Set Up AI (in an
     /// editor window) and what plays meanwhile.
-    fn set_up_ai(&self, cx: &Context<Self>) -> Div {
+    pub(super) fn set_up_ai(&self, cx: &Context<Self>) -> Div {
         row().gap_1().child(note(format!("{NO_AI} The {NON_LLM_BOTS} need none."), cx)).child(
             button(cx, "set-up-ai", "Set Up AI…", false, |v, cx| {
                 v.editor(EditorTask::SetUpAi, cx);
@@ -96,14 +96,17 @@ impl DraftView {
     }
 
     /// LLM bots with their model menu, and Non-LLM bots.
-    fn opponents(&self, cx: &Context<Self>) -> Div {
-        let mut choices = row().child(div().w(pt(96.)).child("Opponents"));
+    pub(super) fn opponents(&self, cx: &Context<Self>) -> Div {
+        let mut choices = row().child(label("Opponents"));
         match self.bots.clone() {
             Some(choice) => {
-                choices = choices.child(button(cx, "llm-bots", LLM_BOTS, !self.local, |v, _| {
-                    v.local = false;
-                    Ok(())
-                }));
+                choices = choices.child(
+                    button(cx, "llm-bots", LLM_BOTS, !self.local, |v, _| {
+                        v.local = false;
+                        Ok(())
+                    })
+                    .test_support(),
+                );
                 let this = cx.entity().downgrade();
                 choices = choices.child(model_menu("bots-model", &choice, move |choice, cx| {
                     this.update(cx, |v, cx| {
@@ -135,170 +138,6 @@ impl DraftView {
             (true, Format::Booster) => "Start draft →",
             (false, Format::Booster) => "Start LLM draft →",
         }
-    }
-
-    /// A format's setup page: what that format needs, then Start. Every
-    /// format: the set, where its packs come from and the deal. A pile:
-    /// the pack size. Arena: the history its offers are weighted by.
-    /// Booster draft: the opponents, and a guide and balance test.
-    pub(super) fn setup_page(&self, cx: &Context<Self>) -> Div {
-        let subtitle = if self.limited().is_some() { self.set.name.clone() } else { "No set yet".into() };
-        let mut page = stack()
-            .gap_3()
-            .child(ui::page_heading(super::start::title(self.format), subtitle, cx))
-            .child(self.set_picker(cx));
-        if self.limited().is_none() {
-            return page
-                .child(self.no_set(cx))
-                .child(self.blocked_start("Can’t start yet: there is no set to play.", cx));
-        }
-        let boosters: Vec<(usize, String)> =
-            self.sources.iter().enumerate().filter(|(_, s)| s.1).map(|(i, s)| (i, s.0.clone())).collect();
-        // One booster file is used without asking, unless it can't be: then
-        // all the print runs may have been chosen in its place.
-        let pile = matches!(&self.selected, Some((name, false)) if name == ALL_RUNS);
-        if boosters.len() > 1 || (pile && !boosters.is_empty()) {
-            let mut choices = row().child(div().w(pt(96.)).child("Boosters"));
-            for (i, name) in boosters {
-                let active = self.selected.as_ref().is_some_and(|s| s.1 && s.0 == name);
-                // The booster file itself, not its place in a list that may change.
-                let source = (name.clone(), true);
-                choices = choices.child(
-                    button(cx, ("source", i), name, active, move |v, _| {
-                        v.selected = Some(source.clone());
-                        v.prepare(v.new_seed());
-                        Ok(())
-                    })
-                    .test_support(),
-                );
-            }
-            if pile {
-                choices = choices.child(button(cx, "source-pile", "All print runs", true, |_, _| Ok(())));
-            }
-            page = page.child(choices);
-        }
-        if self.format != Format::Arena && matches!(self.selected, Some((_, false))) {
-            page = page.child(row().child(div().w(pt(96.)).child("Cards per pack")).children(
-                card::draft::why::PACK_SIZES.map(|size| {
-                    button(cx, ("size", size), size.to_string(), self.size == size, move |v, _| {
-                        v.size = size;
-                        v.prepare(v.new_seed());
-                        Ok(())
-                    })
-                    .test_support()
-                }),
-            ));
-        }
-        if self.format == Format::Arena && self.selected.is_some() {
-            let mut sampling = row().child("History for Arena offers");
-            for (i, (f, label)) in [(Filter::Human, "Human"), (Filter::Llm, "LLM")].into_iter().enumerate() {
-                sampling = sampling.child(
-                    button(cx, ("sampling", i), label, self.sampling == f, move |v, _| {
-                        v.sampling = f;
-                        v.prepare(v.preview.as_ref().map(|d| d.seed));
-                        Ok(())
-                    })
-                    .test_support(),
-                );
-            }
-            page = page.child(stack().child(sampling).child(self.arena_settings(cx)).child(note(
-                "At 100%, top Booster and Arena picks and frequent Sealed inclusions get the full history bonus. \
-                 With little history, offers stay close to random. Non-LLM bots’ picks never weigh in.",
-                cx,
-            )));
-        }
-        let Some(deal) = self.preview.clone() else { return page.child(self.blocked_page(cx)) };
-        let detail = match deal.format {
-            Format::Booster => format!("24 packs × {} cards   ·   {} left over", deal.size(), deal.leftovers),
-            Format::Sealed => {
-                format!("6 packs × {} cards   ·   {} cards in your pool", deal.size(), 6 * deal.size())
-            }
-            Format::Arena if self.selected.is_none() => "45 rounds   ·   Original offers, unchanged".into(),
-            Format::Arena if self.arena_strength == 0 => "Uniform draw   ·   All cards equally likely".into(),
-            Format::Arena if deal.arena_ranked == 0 => "No matching history   ·   All cards equally likely".into(),
-            Format::Arena => format!("Matching history for {} of {} cards", deal.arena_ranked, deal.cards.len()),
-        };
-        let mut info =
-            row().child(heading(deal_title(&deal))).child(detail).child(note(format!("Seed {}", deal.seed), cx));
-        if self.selected.is_some() {
-            info = info.child(button(cx, "shuffle", "Reshuffle", false, |v, _| {
-                v.prepare(Some(chrono::Utc::now().timestamp_micros() as u64));
-                Ok(())
-            }));
-        }
-        let runs = deal.runs.keys().cloned().collect::<Vec<_>>().join("   +   ");
-        let from = match &self.selected {
-            Some((_, true)) => format!("Booster file   ·   draws from {runs}"),
-            _ if pile => format!(
-                "All the set’s print runs as one pile, basic lands left out: {runs}. \
-                 A booster file gives proper rarity slots (Print ▸ New Boosters…)."
-            ),
-            _ => runs,
-        };
-        page = page.child(panel(cx).child(info).child(note(from, cx)));
-        // Only a Booster draft has opponents: the bots you pass packs to.
-        // Sealed and Arena are you building a deck, nobody else.
-        let bots = self.format == Format::Booster;
-        if bots {
-            page = page.child(self.opponents(cx));
-        }
-        if bots && !self.local {
-            let requests = bots::requests(&deal);
-            let forced =
-                if deal.forced_picks_per_seat() > 0 { " (each pack’s last card is taken without one)" } else { "" };
-            page = page.child(note(format!("Starting sends each opponent’s visible cards and strategy to the provider. {requests} requests including seven builds{forced}, plus any retries. Provider limits and charges may apply."), cx));
-        } else if bots && self.bots.is_none() {
-            page = page.child(self.set_up_ai(cx));
-        } else if bots {
-            page = page.child(note(
-                "Non-LLM bots score cards offline by color, curve and deck fit, and explain each pick. Their picks are labeled Non-LLM.",
-                cx,
-            ));
-        }
-        if bots {
-            let mut guide = row().child(div().w(pt(96.)).child("Pick order"));
-            for (id, label, enabled) in
-                [("guide", "Human guide · LLM breaks ties", true), ("blind", "Blind draft", false)]
-            {
-                guide = guide.child(
-                    button(cx, id, label, self.guided == enabled, move |v, _| {
-                        v.guided = enabled;
-                        Ok(())
-                    })
-                    .test_support(),
-                );
-            }
-            page = page.child(guide);
-            let hint = if !self.guided {
-                "You and the bots draft without ranks. Your picks still count toward future guides.".into()
-            } else {
-                match self.guide(&deal).len() {
-                    0 => "No matching picks yet. This draft will help rank cards for the next one.".into(),
-                    n => format!(
-                        "{n} cards ranked. Use the guide on your first pick or when choosing colors. Once settled, favor deck fit."
-                    ),
-                }
-            };
-            page = page.child(note(hint, cx));
-        }
-        let start = self.start_label();
-        page.child(note(
-            "Packs, picks, strategy notes and decks are saved to drafts/ in the set repository, visible to collaborators.",
-            cx,
-        ))
-        .child(row().child(button(cx, "start", start, true, |v, cx| v.start(cx)).test_support()))
-        .when(self.format == Format::Booster && self.selected.is_some(), |el| el.child(self.batch_panel(cx)))
-    }
-}
-
-/// What the setup page's deal is called: a Booster draft's packs by their
-/// source ("Draft night"); Sealed's pool and Arena's offers as what they
-/// are, from that source ("Sealed pool · Draft night").
-pub(super) fn deal_title(deal: &Deal) -> String {
-    match deal.format {
-        Format::Booster => deal.name.clone(),
-        Format::Sealed => format!("Sealed pool   ·   {}", deal.name),
-        Format::Arena => format!("Arena offers   ·   {}", deal.name),
     }
 }
 

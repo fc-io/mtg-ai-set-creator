@@ -113,7 +113,7 @@ fn setup(cx: &mut TestAppContext, root: &Path, d: &Draft) -> Entity<DraftView> {
     let view = cx.new(|cx| DraftView::new(root.to_owned(), cx));
     view.update(cx, |v, _| {
         v.frozen.background = true;
-        v.navigate(Page::Setup);
+        v.navigate(Page::Lobby);
         v.preview = Some(d.deal.clone());
         v.local = true;
     });

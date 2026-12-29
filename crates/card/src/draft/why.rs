@@ -19,7 +19,7 @@ use crate::{Card, CardLayout, card_ids};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-/// The pack sizes a pile is dealt in, as New event offers them.
+/// The pack sizes a pile is dealt in, as the Draft Lobby offers them.
 pub const PACK_SIZES: [usize; 5] = [9, 12, 14, 15, 16];
 
 /// A print run or booster file, by the name it has in the file tree.

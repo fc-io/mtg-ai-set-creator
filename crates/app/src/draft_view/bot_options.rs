@@ -1,4 +1,4 @@
-//! New event's pickers beside the LLM bots' model: the thinking level
+//! The Draft Lobby's pickers beside the LLM bots' model: the thinking level
 //! (the agent's reasoning effort, [`models::EFFORTS`]) and the speed
 //! ([`Speed`]), each offering only what the model's CLI says it has
 //! ([`model_options::offer`]). Default and Standard keep the bots'

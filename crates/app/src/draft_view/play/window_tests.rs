@@ -336,7 +336,7 @@ fn a_card_picked_since_stays_in_the_deck_at_every_step(cx: &mut TestAppContext) 
     let deal = draft::supply::deal(&sample, "draft-night", true, Some(7), 15).unwrap();
     window
         .update(cx, |v, window, cx| {
-            v.navigate(super::super::Page::Setup);
+            v.navigate(super::super::Page::Lobby);
             v.preview = Some(deal);
             v.start(cx).unwrap();
             v.keys.focus(window, cx);

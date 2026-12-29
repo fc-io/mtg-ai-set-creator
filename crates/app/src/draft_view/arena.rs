@@ -2,8 +2,27 @@
 use super::{pages::*, *};
 
 impl DraftView {
-    pub(super) fn arena_settings(&self, cx: &Context<Self>) -> Div {
-        let mut options = row().child("History strength");
+    /// Whose history weights the offers, and how much.
+    pub(super) fn arena_history(&self, cx: &Context<Self>) -> Div {
+        let mut sampling = row().child(super::lobby::label("History"));
+        for (i, (f, label)) in [(Filter::Human, "Human"), (Filter::Llm, "LLM")].into_iter().enumerate() {
+            sampling = sampling.child(
+                button(cx, ("sampling", i), label, self.sampling == f, move |v, _| {
+                    v.sampling = f;
+                    v.prepare(v.preview.as_ref().map(|d| d.seed));
+                    Ok(())
+                })
+                .test_support(),
+            );
+        }
+        stack().child(sampling).child(self.arena_strengths(cx)).child(note(
+            "At 100%, top Booster and Arena picks and frequent Sealed inclusions get the full history bonus. \
+             With little history, offers stay close to random. Non-LLM bots’ picks never weigh in.",
+            cx,
+        ))
+    }
+    fn arena_strengths(&self, cx: &Context<Self>) -> Div {
+        let mut options = row().child(super::lobby::label("Strength"));
         for n in [0u8, 25, 50, 75, 100] {
             let label = if n == 0 { "Uniform".into() } else { format!("{n}%") };
             options =

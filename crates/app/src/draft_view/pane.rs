@@ -18,7 +18,7 @@ use super::*;
 /// A part of Limited: what a page of the old window shows, or a pane.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
-    /// New event: the formats, then the chosen one's setup.
+    /// The Draft Lobby: a new event, and those to go on with.
     Lobby,
     /// The set's events, saved in its `drafts/`.
     Events,
@@ -38,7 +38,7 @@ impl Part {
     /// The page that shows it.
     fn page(self) -> Page {
         match self {
-            Part::Lobby => Page::Formats,
+            Part::Lobby => Page::Lobby,
             Part::Events => Page::History,
             Part::Table | Part::Deck => Page::Table,
             Part::Results => Page::Results,
@@ -149,7 +149,7 @@ impl DraftView {
             (Page::Table, Some(_)) => Part::Table,
             (Page::Results, Some(_)) => Part::Results,
             (Page::Replay, Some(_)) => Part::Replay,
-            (Page::Formats | Page::Setup, _) => Part::Lobby,
+            (Page::Lobby, _) => Part::Lobby,
             (Page::Rank, _) if set => Part::PickOrder,
             (Page::Analytics, _) if set => Part::Analytics,
             (Page::Game, _) => Part::Games,
@@ -168,8 +168,7 @@ impl DraftView {
             }
             (Part::Results, Some(d)) => self.results(d, cx),
             (Part::Replay, Some(d)) => self.replay(d, window, cx),
-            (Part::Lobby, _) if self.page == Page::Setup => self.setup_page(cx),
-            (Part::Lobby, _) => self.formats_page(cx),
+            (Part::Lobby, _) => self.lobby_page(window, cx),
             (Part::PickOrder | Part::Analytics, _) => self.ranks(cx),
             (Part::Games, _) => div(),
             (Part::Events | Part::Table | Part::Deck | Part::Results | Part::Replay, _) => self.home_page(window, cx),

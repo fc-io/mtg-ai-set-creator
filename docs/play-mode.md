@@ -25,16 +25,18 @@ Plain **Play Mode** opens on its start screen. **Limited** and
 **Constructed** skip it, straight to that mode. Once Play Mode is open,
 plain Play Mode brings it forward as it is; Limited and Constructed
 switch it to their mode, and on macOS Play Mode's own window has them in
-its Play Mode menu too.
+its Play Mode menu too. From a set's editor, Limited opens that set's
+[Draft Lobby](#the-draft-lobby); a draft or another Limited page already
+open stays as it is.
 
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
 while editor windows switch sets or close, until you close it (`⌘W`) or
 quit; everything in it saves as it goes, so close it whenever you like and
 pick up from Limited's **Home** later. It remembers its size and position.
-**Simulate Draft** on a booster file's tab goes straight to the Booster
-draft's setup with that booster file; on a print run's tab, with the
-set's own source.
+**Simulate Draft** on a booster file's tab goes straight to the Draft
+Lobby, on a Booster draft with that booster file; on a print run's tab,
+with the set's own source.
 
 ## Limited and Constructed
 
@@ -42,12 +44,11 @@ A new Play Mode window starts with two choices, **Limited** and
 **Constructed**. Each has its own menu along the top; **Play Mode** at its
 left goes back to the two choices.
 
-- **Limited:** **Home** · **New event** · **Pick order** · **Set
+- **Limited:** **Home** · **Draft Lobby** · **Pick order** · **Set
   analytics** · **Games** (the set's games). While a draft is open: **←
   Home** · **Draft table** (once drafting ends, **Deck builder**) ·
-  **Results** · **Replay**. Choosing Limited opens **New event**: Booster
-  draft, Sealed or Arena, each opening its own setup page with what that
-  format needs and **Start** ([choose a format](#choose-a-format)).
+  **Results** · **Replay**. Choosing Limited opens the
+  [**Draft Lobby**](#the-draft-lobby), where events start.
   **Home** has the set and its draft history.
 - **Constructed:** **← Home** (back to the start) · **Decks** (the
   collections and their decks) · **Active Games** · **Game Lobby**.
@@ -55,14 +56,14 @@ left goes back to the two choices.
 ## Choosing sets
 
 - **Limited** is one set at a time: you draft in it and play its drafted
-  decks. Pick it under **Set** on Home or on a format's setup page. The
+  decks. Pick it under **Set** on Home or in the Draft Lobby. The
   sets listed are those Play Mode knows: the sets open in editor windows
   (first), your recent sets and the Sample Set. Opening Play Mode from a
   set's editor picks that set when Play Mode has none yet, and **Simulate
   Draft** always picks its set. Switching sets leaves an open draft or game
   the way going Home does: both are saved as they go, and they wait in
-  their set's history on Home. On a setup page, the page stays and deals
-  from the new set.
+  their set's history on Home. The Draft Lobby stays, and deals from the
+  new set.
 - **Constructed** draws from several sets: each collection you make picks its
   own sets ([Constructed](#constructed)).
 
@@ -71,6 +72,28 @@ can't be picked; the line under the list says why, with **Open a Set…** to
 open it from where it is now. Its cards are left out of collections, and decks naming them
 show hints rather than errors. Play Mode keeps the sets it knows in the
 Play library's `sets.toml` ([storage](#where-things-are-saved)).
+
+## The Draft Lobby
+
+One page to start an event, or go on with one, in one set. Top to bottom:
+
+- the **set**;
+- the **format**: Booster draft, Sealed or Arena
+  ([choose a format](#choose-a-format)). Another one keeps the boosters and
+  the opponents you picked;
+- **Boosters** or **Cards per pack**, only when there is a choice, and the
+  deal, with its seed and **Reshuffle**
+  ([where the packs come from](#where-the-packs-come-from)). After **Same
+  packs** or **Same offers** on Home it is that event's, and **New packs**
+  or **New offers** deals others;
+- for a Booster draft the [opponents](#opponents-and-costs) and the
+  [pick order](#pick-history-and-pick-order), for Arena
+  [what weights the offers](#how-arena-weights-offers);
+- **Start**, with what LLM bots send right above it, or
+  [why it can't start](#when-a-draft-cant-start);
+- **Go on with**: the set's unfinished events, latest first, each with
+  **Resume** or **Build deck**. An event is finished once you save a
+  build; closed ones are on Home.
 
 ## Choose a format
 
@@ -86,7 +109,7 @@ file.
   future Arena offers without creating artificial picks.
 - **Arena:** choose one of three distinct cards 45 times. Nothing passes;
   cards can appear again on later picks. Use **Human** (the default) or
-  **LLM** to select the history that weights the offers.
+  **LLM** under **History** to select the history that weights the offers.
 
 Sealed and Arena events deal only your seat: there are no bots to pick or
 build, no table to reveal and nothing sent to a provider. Events saved
@@ -96,7 +119,7 @@ alone.
 
 ### How Arena weights offers
 
-Choose **Uniform** or a history strength from 25% to 100%. The default,
+Under **Strength**, choose **Uniform** or 25% to 100%. The default,
 100%, uses the full adjustment below; 50% halves the adjustment from equal
 odds. **Why these offers?** shows each card’s relative weight, pick rate,
 and main-deck rates for drafted and Sealed copies when available. Counts
@@ -140,7 +163,7 @@ Arena decisions can inform future rankings.
 
 The set decides; there is nothing to keep track of:
 
-- **One booster file** (`boosters/*.toml`): every event uses it. New event
+- **One booster file** (`boosters/*.toml`): every event uses it. The lobby
   shows its name and the [print runs](print-runs.md) it draws from. It
   deals 24 packs from the runs assigned to its slots, using their
   collation and its seed. The booster file is not a second pool. Edits to
@@ -152,7 +175,7 @@ The set decides; there is nothing to keep track of:
   pile (its basic-land runs left out), dealt in packs of the size you pick
   under **Cards per pack**. A booster file gives proper rarity slots:
   make one with **Print ▸ New Boosters…**.
-- **No print runs at all:** nothing can be dealt yet; the setup page leads
+- **No print runs at all:** nothing can be dealt yet; the lobby leads
   to **New Boosters…**, which makes them too.
 
 Check the deal's packs, copies left over and seed. **Reshuffle** changes
@@ -165,8 +188,8 @@ single print run before this still open, replay and offer **Same packs**.
 
 ## When a draft can't start
 
-A Booster draft, Sealed or Arena that can't be dealt says why on its setup
-page, above a grayed-out Start: every reason, most important first, each
+A Booster draft, Sealed or Arena that can't be dealt says why in the Draft
+Lobby, above a grayed-out Start: every reason, most important first, each
 with its numbers, what to do and a button that goes there in the set's
 editor window (opened if there is none). Reasons put right in the same
 place share one button, and print runs and booster files go by their file
@@ -224,7 +247,7 @@ A Booster draft has opponents: choose who drafts against you.
   [thinking level and speed](#thinking-level-and-speed).
 - **Non-LLM bots** score cards by colors, curve and deck fit, offline and
   free, and explain each pick. They're the only choice until an AI is set
-  up; the setup page then says so and links to **Set Up AI…**, which opens
+  up; the lobby then says so and links to **Set Up AI…**, which opens
   that page in an editor window.
 
 ### Thinking level and speed
@@ -261,7 +284,7 @@ pick it gets its own visible cards, pool, relevant keyword text and latest
 strategy. No editing chat or other players' pools are included. Inspect
 the instructions in **Help ▸ AI Prompts**.
 
-Starting an LLM draft sends that text to your provider; New event says so,
+Starting an LLM draft sends that text to your provider; the lobby says so,
 with the number of requests, whenever LLM bots are chosen. Each pick with
 a choice asks for a brief explanation and a fresh assessment of the plan.
 The last card of a booster pack is a **forced pick**: every bot takes it
@@ -480,10 +503,10 @@ up to 12 comparisons, favoring larger samples. Balance watch needs 20 offers,
 of at least 70% with inclusion of at least 75%, or at most 30% with inclusion
 of at most 25%. Check the packs and decks before drawing conclusions.
 
-In **New event → Booster draft**, use **Balance test** to run 5, 10 or 25
+In the **Draft Lobby**, on a Booster draft, use **Balance test** to run 5, 10 or 25
 tables with eight Non-LLM bots. Each uses the selected source and a consecutive
 seed starting with the preview. The report shows deck colors, inclusion and
-pick counts. Cancel or leave setup to discard the test. Nothing is written
+pick counts. Cancel or leave the lobby to discard the test. Nothing is written
 to draft history, used for Arena or sent to an AI provider.
 
 ## Games

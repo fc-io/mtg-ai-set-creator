@@ -49,7 +49,7 @@ pub(super) struct Pinned {
     /// Tests only: deal in the background, as the app always does;
     /// otherwise a test deals at once and reads the table right after.
     #[cfg(test)]
-    background: bool,
+    pub(super) background: bool,
 }
 
 impl Default for Pinned {
@@ -112,7 +112,7 @@ impl Pinned {
 impl DraftView {
     /// Pins `d`, a new draft, to the set's version its cards are dealt
     /// from, then saves and opens it ([`Self::dealt`]). In the background
-    /// with "Dealing…" meanwhile; dropped if setup was left or another
+    /// with "Dealing…" meanwhile; dropped if the lobby was left or another
     /// draft opened before it finished.
     pub(super) fn deal(&mut self, mut d: Draft, cx: &mut Context<Self>) -> Result<()> {
         if self.frozen.dealing {
@@ -138,7 +138,7 @@ impl DraftView {
                 if v.notice == "Dealing…" {
                     v.notice.clear();
                 }
-                if v.epoch == epoch && v.page == Page::Setup && v.current.is_none() {
+                if v.epoch == epoch && v.page == Page::Lobby && v.current.is_none() {
                     (d.deal.commit, d.deal.live) = (pin.commit(), pin.live());
                     if let Err(e) = v.dealt(d, cx) {
                         v.error = Some(save_problem(&e, &v.root, "drafts"));

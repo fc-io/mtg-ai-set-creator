@@ -50,7 +50,7 @@ impl DraftView {
                     "arena" => Format::Arena,
                     _ => Format::Booster,
                 };
-                self.navigate(Page::Setup);
+                self.navigate(Page::Lobby);
                 self.local = true;
                 self.start(cx)
             }

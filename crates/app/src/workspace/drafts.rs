@@ -84,7 +84,8 @@ fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
 
 /// Opens Play Mode, or brings it to the front. `set` (an editor's) is the
 /// set to draft in when the window opens, or when Play Mode has none yet;
-/// with `switch`, also when it drafts in another (Simulate Draft).
+/// with `switch`, also when it drafts in another (Simulate Draft). The
+/// Draft Lobby `mode` leads to is always that set's.
 /// `editors` are the sets editor windows have open. With `mode`, Play Mode
 /// goes to it, skipping the start screen ([`DraftView::open_mode`]);
 /// without, a new window starts there and an open one stays as it is.
@@ -96,9 +97,11 @@ fn open(
     mode: Option<Mode>,
     cx: &mut App,
 ) -> anyhow::Result<Entity<DraftView>> {
-    let view = open_window(set, switch, editors, display, cx)?;
-    if mode.is_some() {
-        view.update(cx, |view, cx| view.open_mode(mode, cx));
+    let view = open_window(set.clone(), switch, editors, display, cx)?;
+    match mode {
+        Some(Mode::Limited) => view.update(cx, |view, cx| view.open_limited_in(set, cx)),
+        Some(_) => view.update(cx, |view, cx| view.open_mode(mode, cx)),
+        None => {}
     }
     Ok(view)
 }

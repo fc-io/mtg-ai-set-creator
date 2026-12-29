@@ -1,4 +1,4 @@
-//! Why an event can't start, where it would: a format's setup page lists
+//! Why an event can't start, where it would: the Draft Lobby lists
 //! every reason ([`card::draft::why`]) with what to do and a button that
 //! goes there, then what can be played meanwhile, and a grayed-out Start
 //! that says why beside it as well as on hover. Nothing is changed for the
@@ -120,7 +120,7 @@ pub(crate) fn cant_start(n: usize) -> String {
 
 /// An event's name in a sentence.
 fn called(format: Format) -> &'static str {
-    super::start::title(format)
+    super::lobby::title(format)
 }
 
 impl DraftView {
@@ -248,7 +248,7 @@ impl DraftView {
             .child(note(why.to_owned(), cx))
     }
 
-    /// The setup page's end while the event can't start.
+    /// The lobby from the deal down while the event can't start.
     pub(super) fn blocked_page(&self, cx: &Context<Self>) -> Div {
         let why = cant_start(self.blocked.reasons.len());
         stack().gap_3().child(self.blocked_panel(cx)).child(self.instead_panel(cx)).child(self.blocked_start(&why, cx))

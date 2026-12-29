@@ -644,6 +644,33 @@ fn keyboard_shortcuts_open_at_the_windows_own_section(cx: &mut TestAppContext) {
     assert_eq!(cx.cx.windows().len(), windows + 1, "Play Mode's window, and still one page");
 }
 
+/// Play Mode ▸ Limited from a set's editor is that set's Draft Lobby, also
+/// when Play Mode was on another set's.
+#[gpui_kit::test]
+fn limited_from_an_editor_opens_that_sets_lobby(cx: &mut TestAppContext) {
+    use crate::draft_view::Mode;
+    let _library = library();
+    let (dir, other) = (set_folder("name = \"Test\"\n", &[]), set_folder("name = \"Other\"\n", &[]));
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |this, cx| this.root(cx));
+    let (handle, view) = open(&workspace, cx);
+    let other = card::platform::canonical_or_same(other.path());
+    for mode in [Mode::Limited, Mode::Constructed] {
+        view.update(cx, |view, cx| {
+            view.use_set(Some(other.clone()), cx);
+            view.open_mode(Some(mode), cx);
+        });
+        workspace.update_in(cx, |this, window, cx| this.open_drafts_in(Mode::Limited, window, cx));
+        cx.run_until_parked();
+        assert_eq!(view.read_with(cx, |view, _| view.limited().map(Path::to_path_buf)), Some(root.clone()), "{mode:?}");
+        let mut play = VisualTestContext::from_window(handle, cx);
+        play.update(|window, cx| {
+            window.render_frame(cx);
+            assert!(window.try_find("start-blocked").is_some(), "{mode:?}: the lobby");
+        });
+    }
+}
+
 /// Play Mode's buttons for what stops a draft, all the way: the editor
 /// that has the set, what it makes there, and the draft that starts.
 #[gpui_kit::test]

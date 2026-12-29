@@ -137,7 +137,7 @@ impl Render for DraftView {
                 .child(div().text_color(colors.text_muted).child("›"));
         }
         let nav = nav.child(heading(title)).children(self.menu().into_iter().enumerate().map(|(i, (page, label))| {
-            button(cx, ("tab", i), label, self.tab_active(page), move |v, cx| {
+            button(cx, ("tab", i), label, self.page == page, move |v, cx| {
                 v.open_tab(page, cx);
                 Ok(())
             })

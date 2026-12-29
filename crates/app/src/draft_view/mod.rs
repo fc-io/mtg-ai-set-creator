@@ -24,6 +24,7 @@ mod frozen;
 mod home;
 mod insights;
 mod jobs;
+mod lobby;
 mod pages;
 mod pane;
 mod play;
@@ -60,10 +61,9 @@ enum Page {
     Start,
     /// Limited's Home: the set and its draft history.
     History,
-    /// Limited's New event: the formats to choose from ([`start`]).
-    Formats,
-    /// The chosen format's setup page ([`setup`]).
-    Setup,
+    /// Limited's Draft Lobby: a new event, and those to go on with
+    /// ([`lobby`]).
+    Lobby,
     Table,
     Results,
     Replay,
@@ -107,6 +107,9 @@ pub struct DraftView {
     /// Where Home's history rows were last drawn ([`home::Seen`]).
     history_rows: home::Seen,
     closed_rows: home::Seen,
+    lobby_rows: home::Seen,
+    /// A saved draft doesn't read, so there is no history to show.
+    unread: bool,
     current: Option<Draft>,
     sources: Vec<(String, bool)>,
     selected: Option<(String, bool)>,
@@ -245,6 +248,8 @@ impl DraftView {
             show_closed: false,
             history_rows: Default::default(),
             closed_rows: Default::default(),
+            lobby_rows: Default::default(),
+            unread: false,
             current: None,
             sources: vec![],
             selected: None,
@@ -344,11 +349,11 @@ impl DraftView {
                 self.error =
                     Some("Draft changed outside this window. Reopen it from History before continuing.".into());
             }
-        } else if logs || self.page == Page::Setup {
+        } else if logs || self.page == Page::Lobby {
             self.refresh();
             // "Same packs" shows a deal of its own, from no source.
             let replay = self.selected.is_none() && self.preview.is_some();
-            if self.page == Page::Setup
+            if self.page == Page::Lobby
                 && self.limited().is_some()
                 && !replay
                 && (!logs || self.format == Format::Arena || self.preview.is_none())
@@ -367,6 +372,7 @@ impl DraftView {
     }
     fn refresh(&mut self) {
         self.sources = setup::sources(&self.root);
+        self.unread = false;
         if self.limited().is_none() {
             self.history.clear();
             self.closed.clear();
@@ -376,11 +382,15 @@ impl DraftView {
             Ok(drafts) => (self.closed, self.history) = drafts.into_iter().partition(|d| d.closed),
             Err(e) => {
                 eprintln!("mtg-ai-set-creator: the draft history: {e:#}");
-                self.error = Some(
-                    "One of the set's saved drafts can't be read, so its draft history isn't shown. You can still \
-                     start a new event."
-                        .into(),
-                );
+                self.unread = true;
+                // The lobby says so where its events would be.
+                if self.page != Page::Lobby {
+                    self.error = Some(
+                        "One of the set's saved drafts can't be read, so its draft history isn't shown. You can \
+                         still start a new event."
+                            .into(),
+                    );
+                }
             }
         }
     }
@@ -399,14 +409,7 @@ impl DraftView {
         self.version = None;
         if matches!(
             page,
-            Page::Start
-                | Page::History
-                | Page::Formats
-                | Page::Setup
-                | Page::Rank
-                | Page::Analytics
-                | Page::Game
-                | Page::Decks
+            Page::Start | Page::History | Page::Lobby | Page::Rank | Page::Analytics | Page::Game | Page::Decks
         ) {
             self.job = None;
             self.epoch += 1;
@@ -416,11 +419,11 @@ impl DraftView {
             self.refresh();
             self.refresh_translations();
         }
-        if page == Page::History {
-            // Read in the background as Home draws ([`Self::reload_home`]).
+        if self.lists_sets() {
+            // Read in the background as the page draws ([`Self::reload_home`]).
             self.play.stale = true;
         }
-        if page == Page::Setup {
+        if page == Page::Lobby {
             self.set_bots(bots::configured());
             self.guided = true;
             self.selected = self.sources.first().cloned();
@@ -472,11 +475,13 @@ impl DraftView {
         game.update(cx, |game, _| game.setup_from_draft(&d));
         Ok(())
     }
-    /// New event, from a booster file's or print run's Simulate Draft: that
+    /// The lobby, from a booster file's or print run's Simulate Draft: a
+    /// Booster draft of that
     /// booster file, else the set's default source ([`setup::sources`]),
     /// never one print run on its own.
     pub fn setup(&mut self, stem: String, recipe: bool, cx: &mut Context<Self>) {
-        self.navigate(Page::Setup);
+        self.format = Format::Booster;
+        self.navigate(Page::Lobby);
         let source = (stem, recipe);
         if recipe && self.sources.contains(&source) && self.selected.as_ref() != Some(&source) {
             self.selected = Some(source);

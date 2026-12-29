@@ -52,7 +52,7 @@ fn new_event_picks_a_thinking_level_and_speed_and_the_draft_keeps_them(cx: &mut 
         })
     };
     view(cx, &|v| {
-        v.navigate(Page::Setup);
+        v.navigate(Page::Lobby);
         v.models = Some(demo_models());
         v.set_bots(Some(Choice::new(Engine::Codex, "gpt-quick")));
     })

@@ -24,7 +24,7 @@ impl Seen {
 
     /// Follows `list`'s rows: a row coming near the screen, or leaving it,
     /// draws `view` again.
-    fn track(&self, list: Div, drawn: Vec<bool>, view: EntityId) -> Div {
+    pub(super) fn track(&self, list: Div, drawn: Vec<bool>, view: EntityId) -> Div {
         let seen = self.clone();
         list.on_children_prepainted(move |rows, window, cx| {
             let height = window.viewport_size().height;
@@ -44,10 +44,19 @@ pub(super) fn near(bounds: &Bounds<Pixels>, height: Pixels) -> bool {
 impl DraftView {
     /// A history row's card: the most costly one you drafted
     /// ([`Draft::signature_card`]), as dealt; an empty outline before your
-    /// first pick, or while the row is far from the screen.
-    fn signature(&self, d: &Draft, ix: usize, shown: bool, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+    /// first pick, or while the row is far from the screen. `width` is in
+    /// points.
+    pub(super) fn signature(
+        &self,
+        d: &Draft,
+        ix: usize,
+        width: f32,
+        shown: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         // Points that zoom with the window, as `pt` lengths do.
-        let width = px(64. * crate::zoom::get(cx));
+        let width = px(width * crate::zoom::get(cx));
         let Some(id) = d.signature_card().filter(|_| shown) else {
             let height = crate::card_image::height_for(width);
             let c = theme::colors(cx);
@@ -93,7 +102,7 @@ impl DraftView {
     }
 
     /// The set to draft in: the sets Play Mode knows, those open in an
-    /// editor first. On Home and each format's setup page.
+    /// editor first. On Home and in the Draft Lobby.
     pub(super) fn set_picker(&self, cx: &Context<Self>) -> Div {
         let mut picker = row().child(div().w(pt(96.)).child("Set"));
         let known = self.play.picker();
@@ -133,19 +142,13 @@ impl DraftView {
     fn draft_history(&self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let mut list = stack().child(heading("Draft history"));
         if self.history.is_empty() {
-            list = list.child(note("Your saved events will appear here: start one under New event.", cx));
+            list = list.child(note("Your saved events will appear here: start one in the Draft Lobby.", cx));
         }
         let drawn: Vec<bool> = (0..self.history.len()).map(|ix| self.history_rows.near(ix)).collect();
         let mut rows = stack();
         for (i, d) in self.history.iter().enumerate() {
             let n = d.pool(0).len();
-            let title = if d.revealed {
-                "Review"
-            } else if d.complete() {
-                "Build deck"
-            } else {
-                "Resume"
-            };
+            let title = super::lobby::open_label(d);
             // Each button keeps its draft's id, not its row: the list may
             // change (a sync, the watcher) before the click.
             let id = d.id.clone();
@@ -159,24 +162,27 @@ impl DraftView {
             }
             if d.complete() {
                 let same = d.id.clone();
-                actions = actions.child(button(
-                    cx,
-                    ("redraft", i),
-                    if d.deal.format == Format::Arena { "Same offers" } else { "Same packs" },
-                    false,
-                    move |v, _| {
-                        let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
-                        let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
-                        v.format = deal.format;
-                        v.navigate(Page::Setup);
-                        v.selected = None;
-                        // An old Sealed or Arena event of eight seats
-                        // replays with your seat's packs alone.
-                        v.preview = Some(deal.only_your_seat());
-                        v.error = None;
-                        Ok(())
-                    },
-                ));
+                actions = actions.child(
+                    button(
+                        cx,
+                        ("redraft", i),
+                        if d.deal.format == Format::Arena { "Same offers" } else { "Same packs" },
+                        false,
+                        move |v, _| {
+                            let deal = v.history.iter().find(|d| d.id == same).map(|d| d.deal.clone());
+                            let deal = deal.ok_or_else(|| anyhow::anyhow!("That draft is gone."))?;
+                            v.format = deal.format;
+                            v.navigate(Page::Lobby);
+                            v.selected = None;
+                            // An old Sealed or Arena event of eight seats
+                            // replays with your seat's packs alone.
+                            v.preview = Some(deal.only_your_seat());
+                            v.error = None;
+                            Ok(())
+                        },
+                    )
+                    .test_support(),
+                );
             }
             if d.complete() || !d.picks.is_empty() {
                 let exclude = d.id.clone();
@@ -200,7 +206,7 @@ impl DraftView {
                     },
                 ));
             }
-            let card = self.signature(d, i, drawn[i], window, cx);
+            let card = self.signature(d, i, 64., drawn[i], window, cx);
             let details = stack()
                 .flex_1()
                 .child(
@@ -262,7 +268,7 @@ impl DraftView {
                 Format::Sealed => format!("{} cards in pool", d.pool(0).len()),
                 _ => format!("{} / {} picks", d.pool(0).len(), d.deal.picks_per_seat()),
             };
-            let card = self.signature(d, 10_000 + i, drawn[i], window, cx);
+            let card = self.signature(d, 10_000 + i, 64., drawn[i], window, cx);
             let reopen = button(cx, ("reopen", i), "Reopen", false, move |v, cx| v.reopen_draft(&id, cx));
             rows = rows.child(
                 row().items_start().gap_3().child(card).child(

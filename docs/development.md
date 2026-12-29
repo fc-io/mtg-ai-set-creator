@@ -344,8 +344,9 @@ picked (`workspace/drafts/routes.rs`):
 The library has its own watcher and commits (`Library::commit`). Tests:
 `workspace/drafts/tests.rs` (no set, one window for two editors, both
 routes, the hand-over, an editor closing, the library, constructed games)
-and `draft_view/tests.rs` (sources, bots, switching the limited set,
-closed drafts).
+`draft_view/tests.rs` (sources, bots, switching the limited set, closed
+drafts), `draft_view/lobby_tests.rs` (the Draft Lobby) and
+`draft_view/blocked_tests.rs` (what stops an event, each with its button).
 
 ## Shortcuts
 
@@ -1805,10 +1806,10 @@ Steps: `wait:<ms>`, `open:<path in project>`, `key:<keystroke>`,
 Play Mode on the editor's set and target its window, `play` to open it as
 from no editor (the set it drafted in last; a fresh `MTG_PLAY_DIR` has
 none; it opens on the start screen), `play:start`, `play:limited`,
-`play:constructed-mode` (the two modes), `play:home`, `play:formats`
-(Limited's New event), `play:setup`, `play:bots-demo` or
+`play:constructed-mode` (the two modes), `play:home`, `play:lobby`
+(the Draft Lobby), `play:bots-demo` or
 `play:bots-demo=<engine:model>` (LLM bots on made-up models, to look at
-the thinking and speed menus with no CLI), `play:setup=booster|sealed|arena`,
+the thinking and speed menus with no CLI), `play:lobby=booster|sealed|arena`,
 `play:set=<n>`, `play:games`, `play:constructed` (its games),
 `play:decks` and `play:closed` to move around in it
 without aiming clicks (`DraftView::screenshot_play`), `editor` to return

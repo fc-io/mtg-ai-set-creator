@@ -1,4 +1,4 @@
-//! Every reason a draft, Sealed or Arena can't start, on its setup page,
+//! Every reason a draft, Sealed or Arena can't start, in the Draft Lobby,
 //! clicked as a person would.
 use super::*;
 // `super::*` brings in gpui's `test` macro; `#[test]` must stay the built-in one.
@@ -283,6 +283,84 @@ fn a_broken_booster_file_opens_and_all_the_print_runs_play_meanwhile(cx: &mut Te
     fs::write(&file, good).unwrap();
     play.click(("source", 0usize));
     assert!(play.starts());
+}
+
+/// Every reason there is, each with the button to where it is put right.
+/// Which reason a set has is `card::draft::why`'s, and tested there.
+#[gpui_kit::test]
+fn every_reason_has_its_button(cx: &mut TestAppContext) {
+    use card::draft::why::{File, Packs};
+    use card::print_run::{boosters::Slot, trouble::Trouble};
+    let set = sample_copy(&["draft-night"]);
+    let mut play = open(Some(set.path()), &[set.path()], cx);
+    play.setup(Format::Booster);
+    let root = play.read(|v| v.root.clone());
+    let file =
+        |folder: Folder, name: &str| File { path: print_run::path(&root, folder, name), name: name.into(), folder };
+    let (night, sheet) = (file(Folder::Boosters, "draft-night"), file(Folder::Runs, "rare-sheet"));
+    let (settings, card) = (root.join("set.toml"), root.join("card/bear.toml"));
+    let trouble = Trouble { line: Some(7), what: "“kind” has no value after its “=”".into() };
+    let cards = vec!["Bear".to_owned()];
+    let packs = Packs { count: 24, size: 15, format: Format::Booster };
+    let (slot, runs) = (Slot::Common, "common-sheet-a".to_owned());
+    let run = |in_set, sizes| Blocker::NoRunForSlot { file: night.clone(), slot, each: 10, packs, in_set, sizes };
+    let few = |in_set, sizes| {
+        let (file, runs) = (night.clone(), runs.clone());
+        Blocker::TooFew { file, slot, runs, have: 3, each: 10, packs, in_set, sizes }
+    };
+    let out = |sizes| Blocker::RunsOut { file: night.clone(), first_short: 9, has: 100, packs, sizes };
+    let open_night = EditorTask::Open(night.path.clone(), None);
+    let open_sheet = EditorTask::Open(sheet.path.clone(), None);
+    let size = EditorTask::SizeRuns(night.path.clone(), 24);
+    let reasons = [
+        (Blocker::SetGone, EditorTask::OpenSet),
+        (
+            Blocker::SetUnreadable { path: settings.clone(), trouble: trouble.clone() },
+            EditorTask::Open(settings, Some(7)),
+        ),
+        (Blocker::NoCards { tokens: 2, unreadable: 1 }, EditorTask::SetPage),
+        (Blocker::NoPrintRuns, EditorTask::NewBoosters),
+        (Blocker::FileGone { file: night.clone(), used_by: None }, EditorTask::NewBoosters),
+        (Blocker::FileGone { file: sheet.clone(), used_by: Some(night.clone()) }, open_night.clone()),
+        (
+            Blocker::FileUnreadable { file: sheet.clone(), trouble: trouble.clone() },
+            EditorTask::Open(sheet.path.clone(), Some(7)),
+        ),
+        (Blocker::OutOfDate(sheet.clone()), open_sheet.clone()),
+        (Blocker::CardsGone { file: sheet.clone(), cards: cards.clone() }, open_sheet.clone()),
+        (
+            Blocker::CardsUnreadable { file: sheet.clone(), cards: cards.clone(), first: card.clone(), trouble },
+            EditorTask::Open(card, Some(7)),
+        ),
+        (Blocker::CardsLinked { file: sheet.clone(), cards: cards.clone() }, EditorTask::SetPage),
+        (Blocker::CardsShared { file: sheet, cards }, open_sheet),
+        (Blocker::PackSize { file: night.clone(), size: 101 }, open_night.clone()),
+        (run(0, None), EditorTask::SetPage),
+        (run(5, None), open_night.clone()),
+        (run(5, Some(24)), size.clone()),
+        (few(0, None), EditorTask::SetPage),
+        (few(5, None), open_night.clone()),
+        (few(5, Some(24)), size.clone()),
+        (out(None), open_night),
+        (out(Some(24)), size),
+        (Blocker::PileTooSmall { have: 40, packs }, EditorTask::NewBoosters),
+        (Blocker::TooFewDifferent { have: 2 }, EditorTask::SetPage),
+        (Blocker::Unknown, EditorTask::SetPage),
+    ];
+    for (reason, task) in reasons {
+        play.told.borrow_mut().clear();
+        play.window
+            .update(&mut play.cx, |v, _, cx| {
+                v.preview = None;
+                v.blocked = Blocked { reasons: vec![reason.clone()], instead: vec![] };
+                cx.notify();
+            })
+            .unwrap();
+        play.draw();
+        assert!(play.shown("start-blocked") && !play.shown("start"), "{reason:?}");
+        play.click(("fix", 0usize));
+        assert_eq!(play.asked(), Some(task), "{reason:?}");
+    }
 }
 
 #[gpui_kit::test]

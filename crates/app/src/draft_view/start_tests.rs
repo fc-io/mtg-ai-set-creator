@@ -1,5 +1,5 @@
-//! Play Mode's start screen, Limited's New event and each format's setup
-//! page, and each mode's menu, clicked as a person would.
+//! Play Mode's start screen, each mode's menu, and what the Draft Lobby's
+//! choices deal, clicked as a person would.
 use super::sets::Play;
 use super::start::Mode;
 use super::{DraftView, Page};
@@ -65,9 +65,9 @@ fn the_start_screen_offers_only_limited_and_constructed(cx: &mut TestAppContext)
     assert!(menu(window, cx).is_empty());
     assert!(!shown(cx, ("tab", 0usize)) && !shown(cx, ("format", 0usize)) && !shown(cx, "play-mode-start"));
 
-    // Limited: New event, its formats.
+    // Limited: its Draft Lobby.
     click(cx, "mode-limited");
-    assert_eq!(read(window, cx, |v| (v.page, v.mode())), (Page::Formats, Some(Mode::Limited)));
+    assert_eq!(read(window, cx, |v| (v.page, v.mode())), (Page::Lobby, Some(Mode::Limited)));
     // Back to the start, then Constructed: its decks, for now.
     click(cx, "play-mode-start");
     assert_eq!(read(window, cx, |v| v.page), Page::Start);
@@ -80,7 +80,7 @@ fn each_mode_has_its_own_menu(cx: &mut TestAppContext) {
     let (window, mut cx, _dirs) = play_mode(cx);
     let cx = &mut cx;
     click(cx, "mode-limited");
-    assert_eq!(menu(window, cx), ["Home", "New event", "Pick order", "Set analytics", "Games"]);
+    assert_eq!(menu(window, cx), ["Home", "Draft Lobby", "Pick order", "Set analytics", "Games"]);
     // Home: the set and its draft history, not a format, game or deck.
     click(cx, ("tab", 0usize));
     assert_eq!(read(window, cx, |v| v.page), Page::History);
@@ -104,43 +104,24 @@ fn each_mode_has_its_own_menu(cx: &mut TestAppContext) {
     assert_eq!(read(window, cx, |v| v.mode()), None);
 }
 
+/// Its title and what each format shows of its own are in `lobby_tests.rs`.
 #[gpui_kit::test]
-fn new_event_lists_only_the_formats_and_each_opens_its_own_setup(cx: &mut TestAppContext) {
+fn a_pile_has_a_pack_size_and_names_its_deal(cx: &mut TestAppContext) {
     let (window, mut cx, _dirs) = play_mode(cx);
     let cx = &mut cx;
     click(cx, "mode-limited");
-    assert!(shown(cx, ("format", 0usize)) && shown(cx, ("format", 1usize)) && shown(cx, ("format", 2usize)));
-    assert!(!shown(cx, ("format", 3usize)) && !shown(cx, "start") && !shown(cx, ("limited-set", 0usize)));
-    let captions: Vec<_> = super::start::FORMATS.iter().map(|(_, title, caption)| (*title, *caption)).collect();
-    assert_eq!(
-        captions,
-        [
-            ("Booster draft", None),
-            ("Sealed", None),
-            ("Arena", Some("Choose one of three cards, 45 times. No passing.")),
-        ]
-    );
-    for (i, format) in [Format::Booster, Format::Sealed, Format::Arena].into_iter().enumerate() {
-        click(cx, ("tab", 1usize));
-        assert_eq!(read(window, cx, |v| v.page), Page::Formats);
+    for (i, (format, want)) in [
+        (Format::Booster, "All print runs"),
+        (Format::Sealed, "Sealed pool   ·   All print runs"),
+        (Format::Arena, "Arena offers   ·   All print runs"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
         click(cx, ("format", i));
-        assert_eq!(read(window, cx, |v| (v.page, v.format)), (Page::Setup, format));
-        // New event stays the active tab; each page has the set and Start.
-        assert!(read(window, cx, |v| v.tab_active(Page::Formats)));
-        assert!(shown(cx, ("limited-set", 0usize)) && shown(cx, "start"));
-        // Opponents only where there are some: the Booster draft's bots.
-        assert_eq!(shown(cx, "non-llm-bots"), format == Format::Booster, "{format:?}");
-        assert_eq!(shown(cx, "guide"), format == Format::Booster);
-        assert_eq!(shown(cx, "blind"), format == Format::Booster);
-        // A pack size for a pile, but Arena's offers are always three.
+        // Arena's offers are always three.
         assert_eq!(shown(cx, ("size", 12usize)), format != Format::Arena, "{format:?}");
-        assert_eq!(shown(cx, ("sampling", 0usize)), format == Format::Arena, "{format:?}");
-        let title = read(window, cx, |v| v.preview.as_ref().map(super::setup::deal_title));
-        let want = match format {
-            Format::Booster => "All print runs",
-            Format::Sealed => "Sealed pool   ·   All print runs",
-            Format::Arena => "Arena offers   ·   All print runs",
-        };
+        let title = read(window, cx, |v| v.preview.as_ref().map(super::lobby::deal_title));
         assert_eq!(title.as_deref(), Some(want));
     }
 }
@@ -188,9 +169,9 @@ fn booster_defaults_to_combined_even_after_blind_and_a_different_review_filter(c
     assert_eq!(read(window, cx, |v| v.current.as_ref().unwrap().guide[0].clone()), stem);
 }
 
-/// What each setup page sets reaches the deal it starts.
+/// What the lobby sets for each format reaches the deal it starts.
 #[gpui_kit::test]
-fn each_setup_pages_options_reach_the_deal(cx: &mut TestAppContext) {
+fn each_formats_options_reach_the_deal(cx: &mut TestAppContext) {
     let (window, mut cx, _dirs) = play_mode(cx);
     let cx = &mut cx;
     click(cx, "mode-limited");
@@ -237,9 +218,9 @@ fn each_setup_pages_options_reach_the_deal(cx: &mut TestAppContext) {
     assert_eq!((format, seats, filter, offers), (Format::Arena, 1, Some(Filter::Llm), 45));
 }
 
-/// A set picked on a setup page deals from that set, on the same page.
+/// A set picked in the lobby deals from that set, in the same format.
 #[gpui_kit::test]
-fn picking_a_set_on_a_setup_page_keeps_the_page(cx: &mut TestAppContext) {
+fn picking_a_set_in_the_lobby_keeps_the_format(cx: &mut TestAppContext) {
     let (window, mut cx, _dirs) = play_mode(cx);
     let cx = &mut cx;
     click(cx, "mode-limited");
@@ -251,5 +232,5 @@ fn picking_a_set_on_a_setup_page_keeps_the_page(cx: &mut TestAppContext) {
         })
         .unwrap();
     let (page, format, dealt) = read(window, cx, |v| (v.page, v.format, v.preview.is_some()));
-    assert_eq!((page, format, dealt), (Page::Setup, Format::Sealed, true));
+    assert_eq!((page, format, dealt), (Page::Lobby, Format::Sealed, true));
 }

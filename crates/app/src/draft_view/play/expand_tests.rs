@@ -150,7 +150,7 @@ fn while_picking_the_packs_keys_go_back_and_pick_nothing_unseen(cx: &mut TestApp
     let deal = card::draft::supply::deal(&sample, "draft-night", true, Some(7), 15).unwrap();
     window
         .update(cx, |v, window, cx| {
-            v.navigate(Page::Setup);
+            v.navigate(Page::Lobby);
             v.preview = Some(deal);
             v.local = true;
             v.start(cx).unwrap();

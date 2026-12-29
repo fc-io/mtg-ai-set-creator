@@ -150,9 +150,9 @@ impl DraftView {
 
     /// Drafts and plays limited in the set at `root` from now on (`None`:
     /// none), remembered in `sets.toml`. An open draft or game is left as
-    /// Home leaves it: both are saved as they go, so nothing is lost. A
-    /// format's setup page stays, dealing from the new set; the start
-    /// screen and New event stay too; any other page goes to Home.
+    /// Home leaves it: both are saved as they go, so nothing is lost. The
+    /// lobby stays, dealing from the new set, and so does the start screen;
+    /// any other page goes to Home.
     pub(crate) fn use_set(&mut self, root: Option<PathBuf>, cx: &mut Context<Self>) {
         let root = root.map(|root| card::platform::canonical_or_same(&root));
         if root.as_deref() == self.limited() {
@@ -166,7 +166,7 @@ impl DraftView {
         self.closed.clear();
         self.set_games(cx);
         self.navigate(match self.page {
-            page @ (Page::Start | Page::Formats | Page::Setup) => page,
+            page @ (Page::Start | Page::Lobby) => page,
             _ => Page::History,
         });
         if let Some(code) = root.as_deref().and_then(|root| self.play.code_of(root))
@@ -176,6 +176,11 @@ impl DraftView {
         }
         cx.emit(DraftEvent::Limited(root));
         cx.notify();
+    }
+
+    /// Whether the page lists the sets to pick from.
+    pub(super) fn lists_sets(&self) -> bool {
+        matches!(self.page, Page::History | Page::Lobby)
     }
 
     /// Reads Home's sets again in the background; what an
@@ -200,7 +205,7 @@ impl DraftView {
 
     /// Reads Home's lists when they're due and Home shows: as it draws.
     pub(super) fn reload_home_if_stale(&mut self, cx: &mut Context<Self>) {
-        if self.play.stale && self.page == Page::History {
+        if self.play.stale && self.lists_sets() {
             self.reload_home(cx);
         }
     }
@@ -241,7 +246,7 @@ impl DraftView {
                     ];
                 }
             }
-            if self.page == Page::History {
+            if self.lists_sets() {
                 self.reload_home(cx);
             }
         }
@@ -267,7 +272,7 @@ impl DraftView {
     /// edit): Home's sets follow (now when it shows, else
     /// as it opens), and so does the constructed game at the table.
     pub(crate) fn library_changed(&mut self, paths: &std::collections::HashSet<PathBuf>, cx: &mut Context<Self>) {
-        if self.page == Page::History {
+        if self.lists_sets() {
             self.reload_home(cx);
         } else {
             self.play.stale = true;
@@ -364,15 +369,16 @@ impl DraftView {
 
     /// A `play:<command>` screenshot step: `start`, `limited`,
     /// `constructed-mode` (the modes, as the start screen opens them),
-    /// `home`, `formats` (New event), `bots-demo` or `bots-demo=<engine:model>` (LLM
-    /// bots on made-up models, [`Self::screenshot_bots_demo`]), `setup` (the format last chosen),
-    /// `setup=booster|sealed|arena`, `set=<n>` (the picker's nth set),
+    /// `home`, `lobby` (the Draft Lobby, on the format last chosen),
+    /// `lobby=booster|sealed|arena`, `bots-demo` or
+    /// `bots-demo=<engine:model>` (LLM bots on made-up models,
+    /// [`Self::screenshot_bots_demo`]), `set=<n>` (the picker's nth set),
     /// `games`, `constructed` (its games), `decks`, `closed`.
     #[cfg(feature = "screenshot")]
     pub(crate) fn screenshot_play(&mut self, command: &str, cx: &mut Context<Self>) {
         match command.split_once('=') {
             Some(("bots-demo", key)) => self.screenshot_bots_demo(key),
-            Some(("setup", format)) => {
+            Some(("lobby", format)) => {
                 let format = match format {
                     "sealed" => Format::Sealed,
                     "arena" => Format::Arena,
@@ -388,9 +394,8 @@ impl DraftView {
                 "start" => self.open_start(cx),
                 "limited" => self.open_limited(cx),
                 "constructed-mode" => self.open_constructed_mode(cx),
-                "formats" => self.navigate(Page::Formats),
+                "lobby" => self.navigate(Page::Lobby),
                 "home" => self.navigate(Page::History),
-                "setup" => self.navigate(Page::Setup),
                 "bots-demo" => self.screenshot_bots_demo("codex:gpt-quick"),
                 "games" => self.open_games(cx),
                 "constructed" => self.open_constructed_games(cx),

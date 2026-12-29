@@ -1195,7 +1195,7 @@ adds 10 more, and it follows every new commit
 
 **Play Mode** (the menu bar's Play Mode menu, `⌘⇧D`, or Play Mode in the
 project tree) opens a window of its own, one for the app, with or without a set open. It starts with two
-choices, **Limited** (one set: New event, its format pages, draft history,
+choices, **Limited** (one set: its [Draft Lobby](play-mode.md#the-draft-lobby), draft history,
 pick order, analytics and games) and **Constructed** (collections of the
 sets you pick, and their decks), each with its own menu; the Play Mode
 menu's **Limited** and **Constructed** skip that choice. Drafts and their
