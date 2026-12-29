@@ -230,6 +230,8 @@ pub(crate) struct Eyes<P> {
     pub(super) expanded: Option<Expanded<P>>,
     /// What stands for the page's scroll meanwhile: nothing scrolls.
     pub(super) still: ScrollHandle,
+    /// The page space reserved for each section in columns, separate from Free.
+    pub(super) columns: RefCell<HashMap<P, super::columns::Heights>>,
     /// How high each free section is, in points, and for how many cards.
     heights: RefCell<HashMap<P, (f32, usize)>>,
     /// A card was dropped on a free section: it stays as high as it is.
@@ -255,6 +257,7 @@ impl<P> Default for Eyes<P> {
             moving: None,
             expanded: None,
             still: ScrollHandle::new(),
+            columns: Default::default(),
             heights: Default::default(),
             dropped: Cell::new(None),
             subscriptions: Vec::new(),
@@ -285,6 +288,10 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
         let all = before.entry(part).or_default();
         *all = (all.0 + columns, all.1 + rows);
         self.landed.insert(part);
+        self.hold_columns();
+        if let Some(heights) = self.columns.borrow_mut().get_mut(&part) {
+            heights.prepend(rows);
+        }
         self.widths.borrow_mut().iter_mut().flatten().for_each(|width| width.held = true);
     }
 
@@ -335,6 +342,7 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
         self.before.borrow_mut().clear();
         self.landed.clear();
         *self.widths.borrow_mut() = Default::default();
+        self.columns.borrow_mut().clear();
         self.heights.borrow_mut().clear();
     }
 
@@ -357,6 +365,7 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
             if let Some(expanded) = self.filling(part) {
                 expanded.fit_again();
             }
+            self.columns.borrow_mut().remove(&part);
             self.heights.borrow_mut().remove(&part);
         }
     }
@@ -392,8 +401,16 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
         *height
     }
 
+    /// A drop can empty a different section, or several in one move.
+    fn hold_columns(&self) {
+        for heights in self.columns.borrow_mut().values_mut() {
+            heights.moving = true;
+        }
+    }
+
     /// A card is about to be dropped on the free section `part`.
     pub fn dropping(&self, part: P) {
+        self.hold_columns();
         if self.filling(part).is_some() {
             // Back in the page it is as high as its cards need.
             if let Some((_, had)) = self.heights.borrow_mut().get_mut(&part) {

@@ -270,6 +270,85 @@ fn cards_stay_as_large_after_a_drop_until_the_window_is_another(cx: &mut TestApp
     assert_eq!(window.update(cx, |v, _, _| v.eyes.of(Part::Main)).unwrap(), Eye::default());
 }
 
+/// A single stack, without other columns tall enough to mask a shrinking row.
+fn stack(cx: &mut TestAppContext, fixture: &Fixture, n: usize) -> (Window, VisualTestContext) {
+    let key = fixture.library.new_deck("Mixed", "Stack").unwrap();
+    let mut deck = fixture.deck_file(&key);
+    deck.main = vec![format!("{n} {BOLT}")];
+    fixture.library.save_deck(&key, &deck).unwrap();
+    super::window::deck_window(cx, fixture, &key)
+}
+
+#[gpui_kit::test]
+fn splitting_two_cards_keeps_the_frame_and_view_through_undo(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx) = stack(cx, &fixture, 2);
+    let cx = &mut cx;
+    look(window, cx, Part::Main, (32., 12.), 0.9);
+    let geometry = |cx: &mut VisualTestContext| {
+        (
+            bounds(cx, "main-frame"),
+            bounds(cx, "side-area").top(),
+            bounds(cx, copy("main", BOLT, 0)).origin,
+            window.update(cx, |v, _, _| v.eyes.of(Part::Main)).unwrap(),
+        )
+    };
+    let before = geometry(cx);
+    drag(cx, copy("main", BOLT, 1), "main-new");
+    assert_eq!(open(window, cx).layout.main.columns.len(), 2);
+    assert_eq!(geometry(cx), before);
+    for keys in ["secondary-z", "secondary-shift-z"] {
+        press(cx, keys);
+        assert_eq!(geometry(cx), before, "{keys}");
+    }
+    // A real resize fits the shorter columns again, even at the same width.
+    cx.simulate_resize(size(px(1600.), px(3600.)));
+    draw(cx);
+    assert!(bounds(cx, "main-frame").size.height < before.0.size.height);
+}
+
+#[gpui_kit::test]
+fn later_rows_stay_put_and_released_space_still_takes_drops(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx) = stack(cx, &fixture, 4);
+    let cx = &mut cx;
+    let first = bounds(cx, "main-frame");
+    drag(cx, copy("main", BOLT, 3), place("main", 1, 0));
+    let tall = bounds(cx, "main-frame");
+    assert!(tall.size.height > first.size.height);
+    let last = bounds(cx, copy("main", BOLT, 3)).origin;
+    drag(cx, copy("main", BOLT, 2), place("main", 0, 1));
+    assert_eq!(bounds(cx, copy("main", BOLT, 3)).origin, last);
+    assert_eq!(bounds(cx, "main-frame"), tall);
+    drag(cx, copy("main", BOLT, 2), ("main-end", 0usize));
+    assert_eq!(open(window, cx).layout.main.columns[0].len(), 3);
+    drag(cx, copy("main", BOLT, 3), "side-new");
+    assert_eq!(open(window, cx).part_count(Part::Main), 3);
+    assert_eq!(bounds(cx, "main-frame"), tall, "last row gone");
+    pick_sort(cx, "main", 1);
+    assert!(bounds(cx, "main-frame").size.height < tall.size.height);
+}
+
+#[gpui_kit::test]
+fn a_drop_between_sections_keeps_each_sections_own_space(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx) = stack(cx, &fixture, 2);
+    let cx = &mut cx;
+    let height = |cx: &mut VisualTestContext, id: &str| bounds(cx, format!("{id}-frame")).size.height;
+    let main = height(cx, "main");
+    let empty = height(cx, "side");
+    drag(cx, copy("main", BOLT, 1), "side-new");
+    let side = height(cx, "side");
+    assert!(side > empty && side < main);
+    assert_eq!(height(cx, "main"), main);
+    drag(cx, copy("side", BOLT, 0), "interest-new");
+    draw(cx);
+    assert_eq!(open(window, cx).part_count(Part::Interest), 1);
+    assert_eq!(height(cx, "side"), side);
+    assert_eq!(height(cx, "interest"), side);
+    assert_eq!(height(cx, "main"), main);
+}
+
 #[gpui_kit::test]
 fn a_free_section_has_no_grid(cx: &mut TestAppContext) {
     let fixture = Fixture::new();

@@ -506,6 +506,29 @@ fn the_count_to_forty_comes_when_the_picks_are_done(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn splitting_the_tallest_draft_stack_keeps_the_section_height(cx: &mut TestAppContext) {
+    let folder = tempfile::tempdir().unwrap();
+    let (window, mut cx) = builder(cx, folder.path());
+    let cx = &mut cx;
+    let frame = |cx: &mut VisualTestContext| cx.update(|window, _| window.find("main-frame").bounds());
+    // Make a single tallest column even if the deal had tied stacks.
+    let d = draft(window, cx);
+    let piles = &d.layout.main.columns;
+    let (at, stack) = piles.iter().enumerate().max_by_key(|(_, pile)| pile.len()).unwrap();
+    let card = piles.iter().enumerate().find(|(i, pile)| *i != at && !pile.is_empty()).unwrap().1[0];
+    drag(cx, tile(true, card), tile(true, stack[0]));
+    let before = frame(cx);
+    drag(cx, tile(true, card), "main-new");
+    assert_eq!(draft(window, cx).layout.main.columns.last().unwrap(), &[card]);
+    assert_eq!(frame(cx), before);
+    for redo in [false, true] {
+        window.update(cx, |v, _, cx| v.step_back(redo, cx)).unwrap();
+        draw(cx);
+        assert_eq!(frame(cx), before);
+    }
+}
+
+#[gpui_kit::test]
 fn a_drafts_sections_have_ready_columns_and_a_row(cx: &mut TestAppContext) {
     let folder = tempfile::tempdir().unwrap();
     let (window, mut cx) = builder(cx, folder.path());

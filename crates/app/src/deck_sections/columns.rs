@@ -60,6 +60,38 @@ struct Row {
     height: f32,
 }
 
+/// The page's row heights and the whole section's height. A shorter stack
+/// must not move later rows, and losing a trailing row must not move the
+/// next section. Nothing here becomes part of the deck's layout.
+#[derive(Default)]
+pub(super) struct Heights {
+    room: (Size<Pixels>, f32, f32, f32),
+    rows: Vec<f32>,
+    bottom: f32,
+    pub(super) moving: bool,
+}
+
+impl Heights {
+    /// Keep a row's space with it when a drop adds rows above it or is undone.
+    pub(super) fn prepend(&mut self, rows: i32) {
+        if rows > 0 {
+            self.rows.splice(..0, std::iter::repeat_n(0., rows as usize));
+        } else if rows < 0 {
+            self.rows.drain(..self.rows.len().min((-rows) as usize));
+        }
+    }
+
+    fn begin(&mut self, room: (Size<Pixels>, f32, f32, f32), count: usize) {
+        // Deleting the last card restores the usual empty target. Moving it
+        // elsewhere keeps the space, including on subsequent redraws.
+        if self.room != room || (count == 0 && !self.rows.is_empty() && !self.moving) {
+            *self = Self { room, ..Self::default() };
+        }
+        self.moving = false;
+        self.rows.resize(count, 0.);
+    }
+}
+
 /// The space under a column's last card: a drop target that lights up while
 /// a card is over it.
 fn drop_zone<V: Sections>(id: impl Into<ElementId>, part: V::Part, cell: Cell, cx: &mut Context<V>) -> Stateful<Div> {
@@ -178,10 +210,18 @@ pub(crate) fn columns<V: Sections>(
     let named: Vec<(Option<String>, usize)> = columns.iter().enumerate().map(named).collect();
     let labels = headings(&named, |c| begins.contains(&c));
     let bare = heading + full + line * FOOT;
+    // Filling the window has its own frame and card size. It must neither
+    // use nor overwrite the space reserved on the page.
+    let whole = v.eyes().filling(part).map(|expanded| expanded.height(zoom, cx));
+    let mut page = v.eyes().columns.borrow_mut();
+    let mut filled = Heights::default();
+    let heights = if whole.is_some() { &mut filled } else { page.entry(part).or_default() };
+    heights.begin((window.viewport_size(), room, width, zoom), lines.len());
     let mut top = 0.;
     let mut laid: Vec<Row> = Vec::with_capacity(lines.len() + 1);
-    for (first, &used) in starts(&lines).zip(&lines) {
-        let height = (first..first + used).map(high).fold(bare, f32::max);
+    for ((first, &used), held) in starts(&lines).zip(&lines).zip(&mut heights.rows) {
+        let height = (first..first + used).map(high).fold(bare.max(*held), f32::max);
+        *held = height;
         laid.push(Row { first, used, top, height });
         top += height + gap;
     }
@@ -197,6 +237,9 @@ pub(crate) fn columns<V: Sections>(
         };
         bottom = top + height;
     }
+    bottom = bottom.max(heights.bottom);
+    heights.bottom = bottom;
+    drop(page);
     let step = width + gap;
     let longest = lines.iter().max().copied().unwrap_or(0);
 
@@ -212,7 +255,6 @@ pub(crate) fn columns<V: Sections>(
     let has_cards = |row: &Row| columns[row.first..row.first + row.used].iter().map(|col| !col.is_empty()).collect();
     let rows = laid.iter().map(|row| Line { top: row.top / zoom, height: row.height / zoom, cards: has_cards(row) });
     let grid = Rc::new(Grid { width: width / zoom, empty: bare / zoom, lines: rows.collect() });
-    let whole = v.eyes().filling(part).map(|expanded| expanded.height(zoom, cx));
     let size = (room / zoom, whole.unwrap_or(bottom) / zoom);
     let framed = Frame { size, cards, reach, columns: true };
     v.eyes().follow(part, &grid, framed);

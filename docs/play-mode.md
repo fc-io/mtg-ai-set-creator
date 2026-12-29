@@ -1030,6 +1030,12 @@ them lies there, and nothing else moves on the screen: neither the other
 cards nor their size, until the window, the sort or the layout is another.
 Undo takes it back the same way.
 
+In both Constructed and Limited, a row or section grows when cards need
+more room. Splitting a stack or dragging cards to another section leaves
+the space available for drops, so the rows and sections below stay put.
+Sorting, switching layouts, resizing the window or reopening the deck fits
+the cards again. The deck file doesn't store the extra space.
+
 - An empty row is as high as one with a card. Several cards dropped above the
   others make their row higher, upward.
 - The deck keeps the empty columns and rows between, before the others too.
