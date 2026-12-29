@@ -60,7 +60,11 @@ impl Workspace {
     }
 
     /// Shows the Filters tab, opening it if it isn't open.
+    /// In Constructed, the active tab's collection's.
     pub(super) fn open_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_constructed() {
+            return self.open_collection_filters(window, cx);
+        }
         if self.show_existing(|tab, _| matches!(tab, TabItem::Filters(_)), window, cx) {
             return;
         }
@@ -71,7 +75,7 @@ impl Workspace {
     pub(super) fn new_filters(&mut self, cx: &mut Context<Self>) -> TabItem {
         let root = self.root(cx);
         let state = self.filters.clone();
-        TabItem::Filters(cx.new(|cx| FiltersView::new(&root, state, cx)))
+        TabItem::Filters(cx.new(|cx| FiltersView::new(&root, None, state, cx)))
     }
 
     /// Clears the card filter and the search.

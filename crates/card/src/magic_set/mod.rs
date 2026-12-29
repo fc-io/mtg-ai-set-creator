@@ -31,6 +31,7 @@ pub use map::{Art, Mapped, mapped};
 /// set = "dsk"
 /// printings = 417
 /// written = 3
+/// released = "2024-09-27"
 /// ```
 pub const MARK: &str = "scryfall";
 
@@ -104,6 +105,21 @@ const WRITTEN: &str = "written";
 /// 2: ability words in italics. 3: with their Scryfall IDs.
 const VERSION: i64 = 3;
 
+/// In the mark: the day the set came out, where Scryfall says.
+const RELEASED: &str = "released";
+
+/// When a set from Scryfall came out, to sort by: "2024-09-27", or only the
+/// year ("2024", from its copyright line) for one an earlier version
+/// downloaded. `None` for any other set.
+pub fn released(set: &SetMeta) -> Option<String> {
+    let mark = set.extra.get(MARK)?;
+    if let Some(day) = mark.get(RELEASED).and_then(|day| day.as_str()) {
+        return Some(day.to_owned());
+    }
+    let mut numbers = set.copyright.split(|c: char| !c.is_ascii_digit());
+    Some(numbers.find(|number| number.len() == 4).unwrap_or_default().to_owned())
+}
+
 /// How many printings Scryfall had of the set last time.
 pub fn printings_then(set: &SetMeta) -> Option<usize> {
     usize::try_from(set.extra.get(MARK)?.get(PRINTINGS)?.as_integer()?).ok()
@@ -117,11 +133,15 @@ pub fn can_update(set: &SetMeta, printings: usize) -> bool {
     scryfall_code(set).is_some() && (written < VERSION || printings_then(set).is_none_or(|then| printings > then))
 }
 
-/// `set.toml`'s `text` with `printings` as the number fetched.
-pub fn with_printings(text: &str, printings: usize) -> anyhow::Result<String> {
+/// `set.toml`'s `text` with `info`'s number of printings as the one fetched,
+/// and the day it came out.
+pub fn with_fetched(text: &str, info: &scryfall::SetInfo) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse()?;
-    doc[MARK][PRINTINGS] = toml_edit::value(printings as i64);
+    doc[MARK][PRINTINGS] = toml_edit::value(info.card_count as i64);
     doc[MARK][WRITTEN] = toml_edit::value(VERSION);
+    if !info.released_at.is_empty() {
+        doc[MARK][RELEASED] = toml_edit::value(info.released_at.as_str());
+    }
     Ok(doc.to_string())
 }
 
@@ -149,6 +169,9 @@ pub fn set_meta(info: &scryfall::SetInfo, code: &str) -> SetMeta {
     let mut mark = toml::Table::from_iter([("set".to_owned(), toml::Value::String(info.code.clone()))]);
     mark.insert(PRINTINGS.to_owned(), toml::Value::Integer(info.card_count as i64));
     mark.insert(WRITTEN.to_owned(), toml::Value::Integer(VERSION));
+    if !info.released_at.is_empty() {
+        mark.insert(RELEASED.to_owned(), toml::Value::String(info.released_at.clone()));
+    }
     SetMeta {
         name: info.name.clone(),
         code: code.to_owned(),

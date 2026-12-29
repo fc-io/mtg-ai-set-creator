@@ -459,7 +459,10 @@ impl Workspace {
                 item
             }
             TabItem::Settings(_) => self.new_settings(window, cx),
-            TabItem::Filters(_) => self.new_filters(cx),
+            TabItem::Filters(view) => match self.collection_of_filters(view.read(cx).path()) {
+                Some(folder) => self.new_collection_filters(&folder, cx)?,
+                None => self.new_filters(cx),
+            },
             TabItem::Resolve(view) => {
                 let root = view.read(cx).root().to_path_buf();
                 self.new_resolve(&root, window, cx)

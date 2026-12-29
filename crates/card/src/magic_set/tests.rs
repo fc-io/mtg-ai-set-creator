@@ -355,3 +355,18 @@ fn a_color_the_cost_doesnt_tell_is_kept() {
     assert_eq!(of("", "", "Land"), (String::new(), vec![]));
     assert_eq!(layouts()["dryad_arbor"].card.colors(), [Green]);
 }
+
+#[test]
+fn a_set_says_when_it_came_out() {
+    let meta = set_meta(&info("dsk", "2024-09-27"), "DSK");
+    assert_eq!(released(&meta).as_deref(), Some("2024-09-27"));
+    // Downloaded by an earlier version: the year of its copyright line,
+    // until Update Set writes the day.
+    let old = meta.to_toml().replace("released = \"2024-09-27\"\n", "");
+    let read = |text: &str| released(&toml::from_str(text).unwrap());
+    assert_eq!(read(&old).as_deref(), Some("2024"));
+    assert_eq!(read(&with_fetched(&old, &info("dsk", "2024-09-27")).unwrap()).as_deref(), Some("2024-09-27"));
+    // No day known: a Magic set still.
+    assert_eq!(released(&set_meta(&info("abc", ""), "ABC")).as_deref(), Some(""));
+    assert_eq!(read("name = \"Mine\"\ncopyright = \"2024 Me\""), None, "not from Scryfall");
+}

@@ -1,6 +1,6 @@
 //! The Filters tab, laid out as the Settings tab: a section per part of
-//! the card filter ([`Criterion`]: color, rarity, card type, mana value,
-//! costs, rules text, lints, art, review),
+//! the card filter ([`Criterion`]: color, rarity, card type, set (a deck
+//! collection's), mana value, costs, rules text, lints, art, review),
 //! each with a header, a line on what it does, its choices and a Reset,
 //! and "Clear All Filters" at the top. Every click changes the shared
 //! [`FilterState`] at once.
@@ -9,6 +9,7 @@ use crate::zoom::pt;
 use std::path::PathBuf;
 
 use card::filter::{CardFilter, ColorMode};
+use card::play::SetChoice;
 use card::stats::ColorGroup;
 use gpui_kit::component::button::{Button, ButtonVariants as _};
 use gpui_kit::component::{Disableable as _, Sizable as _};
@@ -31,18 +32,40 @@ const COLORS: [(char, &str, u32, u32); 5] = [
 
 pub struct FiltersView {
     path: PathBuf,
+    /// The name of the deck collection whose filter it is; none for a set's.
+    collection: Option<String>,
     state: Entity<FilterState>,
     _subscription: Subscription,
 }
 
 impl FiltersView {
-    pub fn new(root: &std::path::Path, state: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
+    pub fn new(
+        root: &std::path::Path,
+        collection: Option<String>,
+        state: Entity<FilterState>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subscription = cx.observe(&state, |_, _, cx| cx.notify());
-        Self { path: root.join(TAB_FILE), state, _subscription: subscription }
+        Self { path: root.join(TAB_FILE), collection, state, _subscription: subscription }
     }
 
     pub fn path(&self) -> &std::path::Path {
         &self.path
+    }
+
+    /// Its tab's title: a collection's says whose it is.
+    pub fn title(&self) -> SharedString {
+        match &self.collection {
+            Some(name) => format!("{name} · Filters").into(),
+            None => "Filters".into(),
+        }
+    }
+
+    /// Its collection's folder is `root` now, and its name `name`.
+    pub fn set_collection(&mut self, root: &std::path::Path, name: String, cx: &mut Context<Self>) {
+        self.path = root.join(TAB_FILE);
+        self.collection = Some(name);
+        cx.notify();
     }
 
     fn change(&mut self, change: impl FnOnce(&mut CardFilter), cx: &mut Context<Self>) {
@@ -271,6 +294,20 @@ impl FiltersView {
         self.section(Criterion::CardType, filter, row, cx)
     }
 
+    /// A chip per set of the collection, as Set ▾ of the bar lists them.
+    fn set_section(&self, filter: &CardFilter, sets: &[SetChoice], cx: &mut Context<Self>) -> AnyElement {
+        let mut row = chips();
+        for (ix, set) in sets.iter().enumerate() {
+            let (on, code) = (filter.sets.contains(&set.code), set.code.clone());
+            let selector = format!("filters-set-{code}");
+            row = row.child(
+                self.chip(("filters-set", ix), set.label(), on, move |f| f.toggle_set(&code), cx)
+                    .debug_selector(move || selector.clone()),
+            );
+        }
+        self.section(Criterion::Set, filter, row, cx)
+    }
+
     /// "From [0 ▾] to [Any ▾]": the compact bar's selects
     /// ([`filter_bar::mana_range`]), at the tab's size.
     fn mana_section(&self, filter: &CardFilter, cx: &mut Context<Self>) -> AnyElement {
@@ -298,19 +335,31 @@ impl Render for FiltersView {
         let state = self.state.read(cx);
         let filter = state.filter().clone();
         let words = state.type_words().to_vec();
+        let sets = state.sets().to_vec();
         let (shown, total) = state.counts();
         let active = filter.active_groups().len();
-        let status = if active == 0 {
-            format!("No filter: all {total} cards show")
-        } else {
-            format!("{} · {shown} of {total} cards show", crate::ui::count(active, "filter", "filters"))
+        let filters = crate::ui::count(active, "filter", "filters");
+        let status = match (active, total) {
+            // A collection's cards are counted once its overview reads them.
+            (0, 0) if self.collection.is_some() => "No filter".into(),
+            (_, 0) if self.collection.is_some() => filters,
+            (0, _) => format!("No filter: all {total} cards show"),
+            _ => format!("{filters} · {shown} of {total} cards show"),
+        };
+        let about = match self.collection {
+            Some(_) => "For this deck collection's Cards overview.".to_owned(),
+            None => format!(
+                "For every card view: the file tree's cards (other files stay) and the set overview. Go to File \
+                 ({}), print runs and printing always use every card.",
+                crate::keys::label("secondary-p")
+            ),
         };
         // A section per criterion, in their order.
-        let sections: Vec<AnyElement> = Criterion::ALL
-            .into_iter()
+        let sections: Vec<AnyElement> = Criterion::shown(!sets.is_empty())
             .map(|criterion| match criterion {
                 Criterion::Colour => self.colour_section(&filter, cx),
                 Criterion::CardType => self.type_section(&filter, &words, cx),
+                Criterion::Set => self.set_section(&filter, &sets, cx),
                 Criterion::ManaValue => self.mana_section(&filter, cx),
                 Criterion::Rarity
                 | Criterion::Costs
@@ -353,11 +402,7 @@ impl Render for FiltersView {
                                 ),
                         ),
                 )
-                .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(format!(
-                    "For every card view: the file tree's cards (other files stay) and the set overview. Go to File \
-                         ({}), print runs and printing always use every card.",
-                    crate::keys::label("secondary-p")
-                )))
+                .child(div().pb_2().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(about))
                 .children(sections),
         )
     }

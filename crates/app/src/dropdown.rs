@@ -26,16 +26,18 @@ pub fn tagged_choice(
     selector: impl Fn() -> String + Clone + 'static,
 ) -> PopupMenuItem {
     let label: SharedString = label.into();
-    PopupMenuItem::element(move |_, cx| {
-        let colors = theme::colors(cx);
-        div()
-            .debug_selector(selector.clone())
-            .flex()
-            .flex_row()
-            .items_center()
-            .child(div().flex_none().w(px(16.)).text_color(colors.border_focused).child(tick(checked)))
-            .child(label.clone())
-    })
+    PopupMenuItem::element(move |_, cx| row(label.clone(), checked, selector.clone(), cx))
+}
+
+/// What a choice's row draws: the tick column, then the label.
+pub fn row(label: SharedString, checked: bool, selector: impl Fn() -> String + 'static, cx: &App) -> Div {
+    div()
+        .debug_selector(selector)
+        .flex()
+        .flex_row()
+        .items_center()
+        .child(div().flex_none().w(px(16.)).text_color(theme::colors(cx).border_focused).child(tick(checked)))
+        .child(label)
 }
 
 #[cfg(test)]

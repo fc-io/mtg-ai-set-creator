@@ -90,7 +90,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::News(_) => plain("Set News".into()),
         TabItem::Timeline(_) => plain("Set History".into()),
         TabItem::Settings(_) => plain("Settings".into()),
-        TabItem::Filters(_) => plain("Filters".into()),
+        TabItem::Filters(view) => plain(view.read(cx).title()),
         TabItem::Resolve(_) => plain("Resolve Changes".into()),
         TabItem::AiPrompts(_) => plain("AI Prompts".into()),
         TabItem::Licenses(_) => plain("Open Source Licenses".into()),

@@ -316,6 +316,8 @@ impl Workspace {
             self.new_settings(window, cx)
         } else if rel == crate::filters::TAB_FILE {
             self.new_filters(cx)
+        } else if let Some(folder) = self.collection_of_filters(&path) {
+            self.new_collection_filters(&folder, cx)?
         } else if rel == crate::ai_prompts::view::TAB_FILE {
             self.new_ai_prompts(cx)
         } else if rel == crate::licenses_view::TAB_FILE {

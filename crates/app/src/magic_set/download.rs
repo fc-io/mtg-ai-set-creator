@@ -351,7 +351,7 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
     }
     save_seen(root, &numbers)?;
     let file = root.join(card::project::SET_FILE);
-    let text = magic_set::with_printings(&card::platform::read_text(&file)?, info.card_count)?;
+    let text = magic_set::with_fetched(&card::platform::read_text(&file)?, info)?;
     card::project::atomic_write(&file, &text)?;
     Ok(Added { root: root.to_path_buf(), notes })
 }

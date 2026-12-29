@@ -13,6 +13,7 @@ mod view;
 use std::path::{Path, PathBuf};
 
 use card::filter::CardFilter;
+use card::play::SetChoice;
 use gpui_kit::*;
 
 pub use view::FiltersView;
@@ -30,6 +31,9 @@ pub struct FilterState {
     search_flagged: bool,
     /// The type words to offer (`card::filter::type_words`).
     type_words: Vec<String>,
+    /// The sets to offer, where the cards are of several: a deck
+    /// collection's ([`Self::set_sets`]).
+    sets: Vec<SetChoice>,
     /// How many cards the filter lets through, of how many.
     counts: (usize, usize),
     /// The compact filter bar's More filters is open: one for every bar,
@@ -51,6 +55,7 @@ impl FilterState {
             search: String::new(),
             search_flagged: false,
             type_words: card::filter::MAIN_TYPES.map(str::to_owned).to_vec(),
+            sets: Vec::new(),
             counts: (0, 0),
             more_open: false,
         }
@@ -72,6 +77,28 @@ impl FilterState {
 
     pub fn type_words(&self) -> &[String] {
         &self.type_words
+    }
+
+    /// The sets to choose from, in order; none where there is no choice.
+    pub fn sets(&self) -> &[SetChoice] {
+        &self.sets
+    }
+
+    /// Offers `sets`; one alone is no choice. A set that is gone from them
+    /// must not stay chosen, unseen.
+    pub fn set_sets(&mut self, mut sets: Vec<SetChoice>, cx: &mut Context<Self>) {
+        if sets.len() < 2 {
+            sets.clear();
+        }
+        if self.sets != sets {
+            self.sets = sets;
+            cx.notify();
+        }
+        let offered = |code: &String| self.sets.iter().any(|set| set.code == *code);
+        if !self.filter.sets.iter().all(offered) {
+            let kept = self.filter.sets.iter().filter(|code| offered(code)).cloned().collect();
+            self.change(|filter| filter.sets = kept, cx);
+        }
     }
 
     /// (cards shown, cards in the set), by the filter without the search.
@@ -111,6 +138,14 @@ impl FilterState {
     pub fn set_more_open(&mut self, open: bool, cx: &mut Context<Self>) {
         if self.more_open != open {
             self.more_open = open;
+            cx.notify();
+        }
+    }
+
+    /// How many cards a collection's overview shows, of how many.
+    pub fn set_counts(&mut self, counts: (usize, usize), cx: &mut Context<Self>) {
+        if self.counts != counts {
+            self.counts = counts;
             cx.notify();
         }
     }

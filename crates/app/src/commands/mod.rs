@@ -557,7 +557,11 @@ pub static COMMANDS: &[Command] = &[
         .both(),
     // Filters
     command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)).both(),
-    command("View: Filters…", When::Always, || Box::new(OpenFilters)).menu(ViewMenu, 37).separated(),
+    command("View: Filters…", When::Always, || Box::new(OpenFilters))
+        .menu(ViewMenu, 37)
+        .separated()
+        .enabled_if(|s| s.constructed.is_none() || s.scope.collection)
+        .both(),
     command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 38),
     // Card
     command("Card: Toggle Preview / TOML", When::Views, || Box::new(ToggleCardView))

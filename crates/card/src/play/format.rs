@@ -128,3 +128,72 @@ pub fn legality(deck: &DeckFile, collection: &Collection, names: impl Fn(&str) -
     }
     out
 }
+
+/// A set of a format as the card filter offers it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SetChoice {
+    /// The library's code for it.
+    pub code: String,
+    pub name: String,
+}
+
+impl SetChoice {
+    /// "DMU Dominaria United".
+    pub fn label(&self) -> String {
+        format!("{} {}", self.code, self.name).trim_end().to_owned()
+    }
+}
+
+impl Format {
+    /// Its sets that are on this computer, for the card filter to offer: the
+    /// person's own first, as the format lists them, then Magic's, the newest
+    /// first. Reads each set's `set.toml`.
+    pub fn set_choices(&self, sets: &super::Sets) -> Vec<SetChoice> {
+        let mut choices = Vec::new();
+        for code in &self.sets {
+            let Some(set) = sets.get(code).filter(|set| !set.is_missing()) else { continue };
+            let released = crate::magic_set::released(&crate::project::load_set(&set.path).unwrap_or_default());
+            choices.push((released, SetChoice { code: code.clone(), name: set.name.trim().to_owned() }));
+        }
+        // Stable: own sets, and sets of the same day, stay as listed.
+        choices.sort_by(|(a, _), (b, _)| a.is_some().cmp(&b.is_some()).then_with(|| b.cmp(a)));
+        choices.into_iter().map(|(_, choice)| choice).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Format;
+    use crate::play::{Candidate, Library};
+
+    #[test]
+    fn the_filter_offers_own_sets_first_then_magics_newest_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let magic = |day: &str| format!("[scryfall]\nset = 'x'\nreleased = '{day}'\n");
+        let sets = [
+            ("ICE", "Ice Age", magic("1995-06-03")),
+            ("SWE", "Swedish Folk Tales", String::new()),
+            ("DSK", "Duskmourn", magic("2024-09-27")),
+            // From an earlier version: only a year is known.
+            ("DMU", "Dominaria United", "copyright = '© 2022 Wizards'\n[scryfall]\nset = 'dmu'\n".to_owned()),
+            ("NOR", "Nordic", String::new()),
+            ("GON", "Gone", magic("2025-01-01")),
+        ];
+        let candidates = sets.map(|(code, name, more)| {
+            let path = dir.path().join(name);
+            std::fs::create_dir_all(&path).unwrap();
+            std::fs::write(path.join("set.toml"), format!("name = '{name}'\ncode = '{code}'\n{more}")).unwrap();
+            Candidate { path, name: name.into(), code: code.into() }
+        });
+        let library = Library::open(&dir.path().join("play")).unwrap();
+        library.register(&candidates).unwrap();
+        std::fs::remove_dir_all(dir.path().join("Gone")).unwrap();
+        let format = Format::of(&["ICE", "SWE", "GON", "DMU", "DSK", "NOR", "ZZZ"].map(String::from));
+        let labels: Vec<String> = format.set_choices(&library.sets().0).iter().map(|set| set.label()).collect();
+        assert_eq!(
+            labels,
+            ["SWE Swedish Folk Tales", "NOR Nordic", "DSK Duskmourn", "DMU Dominaria United", "ICE Ice Age"],
+            "none that isn't here"
+        );
+    }
+}

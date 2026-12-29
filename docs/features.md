@@ -808,6 +808,14 @@ adds 10 more, and it follows every new commit
   itself; the Filters tab has the same two), multiple types, rules text, lints, art and review flags. When closed it counts
   active filters hidden inside; hover to see which ones. **Clear all** resets
   the card filter without clearing Search.
+- **Set** (only for a [deck collection's cards](play-mode.md#deck-collections),
+  when its format has two sets or more): beside Type, tick one set or several,
+  and cards of any of them show; **All sets** unticks them. Your own sets come
+  first, as the format lists them, then Magic's, the newest first (one
+  downloaded by an earlier version of the app goes by its year until **Update
+  Set** has something new for it). With more than eight sets there is a box to
+  type a code or a name in; the arrow keys, Enter and Escape work too. The
+  collection's Filters tab has the same sets.
 - Use the bar in Cards, Creature, Mana cost and Set overviews, above the
   file list (**Card filters**), in an art style's Preview or in either
   art batch dialog. On Set overview, open **Cards overview** to see

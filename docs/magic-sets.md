@@ -99,6 +99,7 @@ it out before you share that set.
 set = "dsk"     # its code at Scryfall
 printings = 417 # how many printings it had there when its cards came
 written = 3     # how the app wrote its cards
+released = "2024-09-27" # the day it came out
 ```
 
 and each card its `scryfall_id`, the ID of its printing. Cockatrice's own

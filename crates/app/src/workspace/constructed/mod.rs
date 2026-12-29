@@ -63,6 +63,8 @@ mod reviews_tests;
 #[cfg(feature = "screenshot")]
 mod script;
 #[cfg(test)]
+mod set_filter_tests;
+#[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
 mod tests;
@@ -74,7 +76,7 @@ mod tree;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use card::play::{Collection, DeckSummary, Library, Sets, deck_key, split_key};
+use card::play::{Collection, DeckSummary, Library, SetChoice, Sets, deck_key, split_key};
 use gpui_kit::*;
 
 use super::*;
@@ -84,7 +86,7 @@ use crate::constructed_view::{
     ShowOverview,
 };
 use crate::deck_view::{DeckEvent, DeckSteps, DeckView, Told};
-use crate::filters::FilterState;
+use crate::filters::{FilterState, FiltersView};
 
 pub(super) use actions::bind_constructed_keys;
 pub use actions::*;
@@ -131,8 +133,11 @@ pub(super) struct Constructed {
     pub(super) views: HashMap<String, WeakEntity<DeckView>>,
     /// Each deck's undo and redo, by key, whether it is open or not.
     pub(super) steps: HashMap<String, DeckSteps>,
-    /// Each collection's card filter, shared by its overviews.
+    /// Each collection's card filter, shared by its overviews and Filters
+    /// tabs.
     filters: HashMap<String, Entity<FilterState>>,
+    /// The sets each collection's filter offers, by its folder.
+    set_choices: HashMap<String, Vec<SetChoice>>,
     /// Where each collection stands with GitHub, by its folder.
     pub(super) syncs: super::sync_roots::CollectionSyncs,
     /// Paste Deck List…'s or Import Deck…'s dialog.
@@ -153,8 +158,9 @@ pub(super) struct Constructed {
     reading: Option<Task<()>>,
 }
 
-/// What the sidebar lists: the sets, the collections and their decks.
-type LibraryRead = (Sets, Vec<Collection>, HashMap<String, Vec<DeckSummary>>);
+/// What the sidebar lists: the sets, the collections and their decks; and
+/// the sets each collection's card filter offers.
+type LibraryRead = (Sets, Vec<Collection>, HashMap<String, Vec<DeckSummary>>, HashMap<String, Vec<SetChoice>>);
 
 fn read_library(library: &Library) -> LibraryRead {
     let (sets, _) = library.sets();
@@ -163,7 +169,9 @@ fn read_library(library: &Library) -> LibraryRead {
     for (collection, deck) in library.all_decks(&sets) {
         decks.entry(collection.folder).or_default().push(deck);
     }
-    (sets, library.collections().0.list, decks)
+    let collections = library.collections().0.list;
+    let choices = collections.iter().map(|c| (c.folder.clone(), c.format.set_choices(&sets))).collect();
+    (sets, collections, decks, choices)
 }
 
 impl Workspace {
@@ -176,7 +184,7 @@ impl Workspace {
     ) -> Self {
         let root = card::platform::canonical_or_same(library.root());
         let library = Library::open(&root).unwrap_or(library);
-        let (sets, collections, decks) = read_library(&library);
+        let (sets, collections, decks, set_choices) = read_library(&library);
         let constructed = Constructed {
             library,
             sets,
@@ -185,6 +193,7 @@ impl Workspace {
             views: HashMap::new(),
             steps: HashMap::new(),
             filters: HashMap::new(),
+            set_choices,
             syncs: Default::default(),
             import: None,
             imported: None,
@@ -423,6 +432,58 @@ impl Workspace {
         Some(PlayTab::Format(page))
     }
 
+    /// The card filter of the collection in `folder`, read from its
+    /// `session.toml` the first time, with the sets it offers.
+    fn collection_filters(&mut self, folder: &str, cx: &mut Context<Self>) -> Option<Entity<FilterState>> {
+        let constructed = self.constructed.as_mut()?;
+        if let Some(filters) = constructed.filters.get(folder) {
+            return Some(filters.clone());
+        }
+        let dir = constructed.library.collection_dir(folder);
+        let sets = constructed.set_choices.get(folder).cloned();
+        let filters = cx.new(|cx| {
+            let mut filters = FilterState::load(&dir);
+            if let Some(sets) = sets {
+                filters.set_sets(sets, cx);
+            }
+            filters
+        });
+        constructed.filters.insert(folder.to_owned(), filters.clone());
+        Some(filters)
+    }
+
+    /// The collection whose Filters tab `path` is
+    /// (`collections/<folder>/.mtg/filters`).
+    pub(super) fn collection_of_filters(&self, path: &Path) -> Option<String> {
+        let folder = self.collection_of(path)?;
+        let is = *path == self.collection_path(&folder).join(crate::filters::TAB_FILE);
+        (is && self.collection(&folder).is_some()).then_some(folder)
+    }
+
+    pub(super) fn collection_name(&self, folder: &str) -> String {
+        self.collection(folder).map_or_else(|| folder.to_owned(), |collection| collection.name.clone())
+    }
+
+    /// Shows the Filters tab of the active tab's collection.
+    pub(super) fn open_collection_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(folder) = self.active_collection(cx) else { return };
+        let path = self.collection_path(&folder).join(crate::filters::TAB_FILE);
+        if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
+            return;
+        }
+        if let Some(item) = self.new_collection_filters(&folder, cx) {
+            self.add_tab(item, window, cx);
+        }
+    }
+
+    /// A tab on the card filter of the collection in `folder`.
+    pub(super) fn new_collection_filters(&mut self, folder: &str, cx: &mut Context<Self>) -> Option<TabItem> {
+        let dir = self.collection_path(folder);
+        let name = self.collection_name(folder);
+        let filters = self.collection_filters(folder, cx)?;
+        Some(TabItem::Filters(cx.new(|cx| FiltersView::new(&dir, Some(name), filters, cx))))
+    }
+
     /// A tab on the card overview of the collection in `folder`.
     pub(super) fn new_format_cards(
         &mut self,
@@ -431,12 +492,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<TabItem> {
         let library = self.library()?.clone();
-        let dir = library.collection_dir(folder);
-        let filters = match self.constructed.as_ref()?.filters.get(folder) {
-            Some(filters) => filters.clone(),
-            None => cx.new(|_| FilterState::load(&dir)),
-        };
-        self.constructed.as_mut()?.filters.insert(folder.to_owned(), filters.clone());
+        let filters = self.collection_filters(folder, cx)?;
         let view = cx.new(|cx| FormatCards::new(library, folder, filters, cx));
         self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &OverviewEvent, _, cx| match event {
             OverviewEvent::AddTo { deck, keys, part } => {
@@ -506,10 +562,17 @@ impl Workspace {
         cx.emit(ConstructedEvent::Library);
     }
 
-    fn take_library(&mut self, (sets, collections, decks): LibraryRead, cx: &mut Context<Self>) {
+    fn take_library(&mut self, (sets, collections, decks, choices): LibraryRead, cx: &mut Context<Self>) {
         let Some(constructed) = self.constructed.as_mut() else { return };
         let changed = constructed.collections != collections;
         (constructed.sets, constructed.collections, constructed.decks) = (sets, collections, decks);
+        for (folder, filters) in &constructed.filters {
+            // One renamed or deleted is on its way to its new name, or out.
+            if let Some(sets) = choices.get(folder) {
+                filters.update(cx, |filters, cx| filters.set_sets(sets.clone(), cx));
+            }
+        }
+        constructed.set_choices = choices;
         let roots = self.sync_roots(cx);
         if let Some(constructed) = self.constructed.as_mut() {
             constructed.syncs.retain(|root, _| roots.contains(root));
@@ -571,6 +634,13 @@ impl Workspace {
         for item in self.all_items() {
             if let TabItem::FormatCards(view) = item {
                 view.update(cx, |view, cx| view.collection_changed(cx));
+            }
+            // Its name, in the tab's title.
+            if let TabItem::Filters(view) = item
+                && let Some(folder) = self.collection_of_filters(view.read(cx).path())
+            {
+                let (dir, name) = (self.collection_path(&folder), self.collection_name(&folder));
+                view.update(cx, |view, cx| view.set_collection(&dir, name, cx));
             }
         }
         for (_, deck) in self.open_deck_views() {
@@ -644,6 +714,12 @@ impl Workspace {
                     }
                     TabItem::Decks(view) if view.read(cx).folder() == old => {
                         view.update(cx, |view, cx| view.refolder(new, cx))
+                    }
+                    TabItem::Filters(view)
+                        if view.read(cx).path() == self.collection_path(old).join(crate::filters::TAB_FILE) =>
+                    {
+                        let dir = self.collection_path(new);
+                        view.update(cx, |view, cx| view.set_collection(&dir, new.to_owned(), cx))
                     }
                     TabItem::Card(tab) => match tab.read(cx).play_tab().cloned() {
                         Some(PlayTab::Collection(page)) => page.update(cx, |page, cx| page.refolder(old, new, cx)),

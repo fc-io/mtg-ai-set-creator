@@ -63,6 +63,7 @@ pub(in crate::workspace) fn bind_constructed_keys(cx: &mut App) {
 impl Workspace {
     /// Constructed's actions, in place of the set's.
     pub(in crate::workspace) fn constructed_actions(&self, el: Stateful<Div>, cx: &mut Context<Self>) -> Stateful<Div> {
+        let el = el.on_action(cx.listener(|this, _: &OpenFilters, window, cx| this.open_filters(window, cx)));
         /// An action on the collection in the active tab.
         fn on_collection(
             this: &mut Workspace,

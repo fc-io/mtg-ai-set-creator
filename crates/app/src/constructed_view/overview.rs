@@ -202,7 +202,7 @@ impl FormatCards {
 
     /// Works out the cards shown: the filter's, set by set in the
     /// collection's order, then by collector number.
-    pub(crate) fn refilter(&mut self, cx: &App) {
+    pub(crate) fn refilter(&mut self, cx: &mut Context<Self>) {
         let filter = self.filters.read(cx).with_search();
         let order = |code: &str| {
             self.collection.as_ref().and_then(|f| f.format.sets.iter().position(|c| c == code)).unwrap_or(usize::MAX)
@@ -210,12 +210,17 @@ impl FormatCards {
         let mut shown: Vec<(usize, (u32, String, String), String)> = self
             .pool
             .iter()
-            .filter(|card| !card.is_token() && filter.matches(card.card, card::filter::Facts::default()))
+            .filter(|card| !card.is_token() && filter.in_set(card.set))
+            .filter(|card| filter.matches(card.card, card::filter::Facts::default()))
             .map(|card| (order(card.set), card::stats::collector_key(card.card), card.key.to_owned()))
             .collect();
         shown.sort();
         self.shown = shown.into_iter().map(|(_, _, key)| key).collect();
         self.selection.keep(&self.shown);
+        if self.loaded {
+            let counts = self.counts();
+            self.filters.update(cx, |filters, cx| filters.set_counts(counts, cx));
+        }
         let len = FIRST_ROW + self.shown.len().div_ceil(self.columns.max(1)).max(1);
         resize_rows(&self.list, len);
     }

@@ -962,6 +962,16 @@ passing parts (`compare::Sample::entries_of_card`, `entries_of_reference`
 for the goal's face rows). `CardFilter::active_groups` names the parts
 that filter, for the funnel's count and tooltip.
 
+`CardFilter::sets` holds library set codes, for a deck collection's cards. A
+`Card` doesn't say its set, so `matches` leaves them out and the overview
+(`constructed_view/overview.rs`) asks `in_set` beside it. In Constructed there
+is one `FilterState` per collection (`Workspace::collection_filters`), shared
+by its overviews and its Filters tab (`collections/<folder>/.mtg/filters`).
+`play::Format::set_choices` lists the sets to offer, read with the library;
+`FilterState::set_sets` takes them, offers none when there is only one, and
+lets go of a chosen set the format lost. A set's own editor offers none, so
+`Criterion::shown` leaves `Criterion::Set` out there.
+
 One `filters::FilterState` entity per set holds it, made by the workspace
 (`workspace/filters.rs`), with the Search box's words (its text is never
 kept) and what the workspace works out from the tree's index
@@ -1007,7 +1017,8 @@ scrolling div (`filter_bar_tests::pages_with_the_bar_scroll_whole`). A
 batch confirmation scrolls its title, bar and list together above its
 fixed buttons. The dock
 stacks labels above their choices and scrolls independently of the files.
-The bar's first row includes L for Land. More filters shows the mana range
+The bar's first row includes L for Land, and Set ▾ in a deck collection
+(`filter_bar/sets.rs`, the kit's multi-select `Combobox`). More filters shows the mana range
 (two dropdowns, `filter_bar::mana_range`, the Filters tab's too;
 `criteria::set_mana_min`/`set_mana_max` keep the range from emptying) and other
 criteria; when closed it counts active hidden criteria and

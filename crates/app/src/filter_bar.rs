@@ -1,5 +1,6 @@
 //! The compact filter bar: every part of the card filter the Filters tab
-//! has, for any view to embed. Its first row has Type ▾, the color
+//! has, for any view to embed. Its first row has Type ▾, a deck
+//! collection's Set ▾ ([`sets`]), the color
 //! toggles (with L for Land) with their match
 //! mode and costs, and the rarities. "More filters ▾" opens a section with a row of its own per
 //! other part ([`Place`]), its title on the left, drawn from the same criteria as the Filters tab
@@ -21,6 +22,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 pub(crate) mod row;
+mod sets;
 use crate::filters::FilterState;
 use crate::filters::criteria::{self, Criterion, MANA_CHOICES};
 use crate::zoom::pt;
@@ -40,7 +42,7 @@ pub enum Place {
 
 pub fn place(criterion: Criterion) -> Place {
     match criterion {
-        Criterion::Colour | Criterion::Rarity | Criterion::Costs => Place::Row,
+        Criterion::Colour | Criterion::Rarity | Criterion::Set | Criterion::Costs => Place::Row,
         Criterion::CardType => Place::RowAndMore,
         Criterion::ManaValue | Criterion::RulesText | Criterion::Lints | Criterion::Art | Criterion::Review => {
             Place::More
@@ -176,7 +178,7 @@ pub fn more_groups(filter: &CardFilter, words: &[&str]) -> Vec<Group> {
         .map(|criterion| {
             let items = match criterion {
                 // All in the row (`Place::Row`, left out above).
-                Criterion::Colour => Vec::new(),
+                Criterion::Colour | Criterion::Set => Vec::new(),
                 Criterion::CardType => words
                     .iter()
                     .map(|&word| Item::Chip {
@@ -275,6 +277,7 @@ fn bar<V: 'static>(
     let filter = state.filter().clone();
     let open = state.more_open();
     let words = state.type_words().to_vec();
+    let choose_sets = !state.sets().is_empty();
     let hidden = hidden(&filter);
     let filtered = !filter.is_empty();
     let marked = !open && !hidden.is_empty();
@@ -317,6 +320,7 @@ fn bar<V: 'static>(
     let [types, colours, rarities] = row::controls(id, filters, cx);
     let first = row::row(side)
         .child(types)
+        .when(choose_sets, |el| el.child(sets::SetSelect { id, filters: filters.clone() }))
         .child(colours)
         .child(rarities)
         .child(toggle)

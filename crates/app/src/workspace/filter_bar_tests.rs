@@ -69,7 +69,7 @@ fn more_filters_hold_every_criterion_and_count_the_hidden_ones(cx: &mut gpui_kit
     assert!(!shows(Criterion::RulesText, cx), "closed at first");
     click("cards-filter-more", cx);
     assert!(filters.read_with(cx, |state, _| state.more_open()));
-    for criterion in Criterion::ALL {
+    for criterion in Criterion::shown(false) {
         assert!(shows(criterion, cx), "{criterion:?} isn't in the bar");
     }
     // On a panel of its own, below the first row, holding every row.
@@ -220,7 +220,7 @@ fn the_filters_tabs_mana_value_selects_work_by_keyboard(cx: &mut gpui_kit::TestA
     });
     let filters = cx.new(|_| crate::filters::FilterState::load(dir.path()));
     let window = cx.add_window(|window, cx| {
-        let view = cx.new(|cx| crate::filters::FiltersView::new(dir.path(), filters.clone(), cx));
+        let view = cx.new(|cx| crate::filters::FiltersView::new(dir.path(), None, filters.clone(), cx));
         gpui_kit::base::Root::new(view, window, cx)
     });
     let cx = VisualTestContext::from_window(window.into(), cx).into_mut();
@@ -316,7 +316,8 @@ fn the_compact_bar_has_every_criterion_of_the_filters_tab(cx: &mut gpui_kit::Tes
     draw(cx);
     let on_page: Vec<Criterion> =
         Criterion::ALL.into_iter().filter(|c| bounds(&format!("filters-section-{}", c.id()), cx).is_some()).collect();
-    assert_eq!(on_page, Criterion::ALL, "the Filters tab draws a section per criterion");
+    assert!(!on_page.contains(&Criterion::Set), "one set's cards have no sets to choose from");
+    assert_eq!(on_page, Criterion::shown(false).collect::<Vec<_>>(), "a section per criterion");
     workspace.update_in(cx, |this, window, cx| this.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
     draw(cx);
     click("cards-filter-more", cx);

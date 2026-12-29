@@ -1,0 +1,205 @@
+//! The card filter's sets, of a deck collection's cards: Set ▾ in the bar
+//! by mouse and by keys, the Filters tab's Set section, and that the two
+//! follow each other, are kept, and forget a set the format lost.
+use std::fs;
+
+use card::play::{Candidate, Library};
+use gpui_kit::{Entity, TestAppContext, VisualTestContext};
+
+use super::tests::{at, click, draw, library, open, overview, settle, window};
+use crate::workspace::{OpenFilters, TabItem, Workspace};
+
+const SET: &str = "format-cards-filter-set";
+
+fn drawn(selector: &str, cx: &mut VisualTestContext) -> bool {
+    draw(cx);
+    cx.debug_bounds(Box::leak(selector.to_owned().into_boxed_str())).is_some()
+}
+
+/// The cards the overview of `folder` shows, and (shown, all) as told.
+fn shown(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> (Vec<String>, (usize, usize)) {
+    settle(cx);
+    overview(view, folder, cx).read_with(cx, |o, cx| (o.shown.clone(), o.filters.read(cx).counts()))
+}
+
+fn chosen(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> Vec<String> {
+    overview(view, folder, cx).read_with(cx, |o, cx| o.filters.read(cx).filter().sets.clone())
+}
+
+fn open_cards(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) {
+    view.update_in(cx, |this, window, cx| this.open_format_cards(folder, window, cx));
+    settle(cx);
+}
+
+/// `n` more sets, S01 on, a card each, known to `library`.
+fn more_sets(dir: &std::path::Path, library: &Library, n: usize) -> Vec<String> {
+    let set = |ix: usize| {
+        let (name, code) = (format!("Set Number {ix:02}"), format!("S{ix:02}"));
+        let path = dir.join(&name);
+        fs::create_dir_all(path.join("card")).unwrap();
+        fs::write(path.join("set.toml"), format!("name = '{name}'\ncode = '{code}'\n")).unwrap();
+        fs::write(path.join("card/one.toml"), "name='One'\ntype_line='Instant'").unwrap();
+        Candidate { path, name, code }
+    };
+    let sets: Vec<_> = (1..=n).map(set).collect();
+    library.register(&sets).unwrap();
+    sets.into_iter().map(|set| set.code).collect()
+}
+
+#[gpui_kit::test]
+fn the_bars_dropdown_picks_sets_and_the_filters_tab_follows(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    library.new_collection(&["BET".into(), "ALP".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    open_cards(&view, "Both", cx);
+    assert_eq!(shown(&view, "Both", cx), (vec!["BET:owl".into(), "ALP:bolt".into(), "ALP:bear".into()], (3, 3)));
+
+    // It stays open for a second pick.
+    click(cx, SET.into());
+    assert!(drawn(&format!("{SET}-all"), cx));
+    click(cx, format!("{SET}-ALP"));
+    assert_eq!(shown(&view, "Both", cx), (vec!["ALP:bolt".into(), "ALP:bear".into()], (2, 3)));
+    click(cx, format!("{SET}-BET"));
+    assert_eq!(chosen(&view, "Both", cx), ["ALP", "BET"]);
+    assert_eq!(shown(&view, "Both", cx).1, (3, 3));
+    click(cx, format!("{SET}-ALP"));
+    assert_eq!(shown(&view, "Both", cx), (vec!["BET:owl".into()], (1, 3)));
+    cx.simulate_keystrokes("escape");
+    assert!(!drawn(&format!("{SET}-ALP"), cx), "Escape closes it");
+
+    // The Filters tab has the pick, and changes it.
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    view.read_with(cx, |this, cx| match this.active_item() {
+        Some(TabItem::Filters(tab)) => assert_eq!(tab.read(cx).title(), "Both · Filters"),
+        _ => panic!("the Filters tab isn't active"),
+    });
+    click(cx, "filters-set-BET".into());
+    click(cx, "filters-set-ALP".into());
+    assert_eq!(chosen(&view, "Both", cx), ["ALP"]);
+
+    // And back: the dropdown has it, and adds to it.
+    open_cards(&view, "Both", cx);
+    assert_eq!(shown(&view, "Both", cx).1, (2, 3));
+    click(cx, SET.into());
+    click(cx, format!("{SET}-BET"));
+    assert_eq!(chosen(&view, "Both", cx), ["ALP", "BET"]);
+    click(cx, format!("{SET}-all"));
+    assert_eq!(chosen(&view, "Both", cx), Vec::<String>::new());
+
+    // Clear all clears it, also in the list.
+    click(cx, format!("{SET}-ALP"));
+    cx.simulate_keystrokes("escape");
+    click(cx, "format-cards-filter-clear".into());
+    assert_eq!(shown(&view, "Both", cx).1, (3, 3));
+    click(cx, SET.into());
+    click(cx, format!("{SET}-BET"));
+    assert_eq!(chosen(&view, "Both", cx), ["BET"], "not ALP too");
+}
+
+#[gpui_kit::test]
+fn the_dropdown_works_by_keys_and_a_long_one_by_typing(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    let mut codes = more_sets(dir.path(), &library, 30);
+    codes.push("ALP".into());
+    library.new_collection(&codes, Some("Many")).unwrap();
+    let (view, cx) = window(cx, &library);
+    open_cards(&view, "Many", cx);
+    click(cx, SET.into());
+    // It scrolls: the last ones aren't drawn, or are outside the list.
+    assert!(drawn(&format!("{SET}-S01"), cx) && !drawn(&format!("{SET}-ALP"), cx));
+    cx.simulate_input("alpha");
+    settle(cx);
+    assert!(drawn(&format!("{SET}-ALP"), cx) && !drawn(&format!("{SET}-S01"), cx), "by name");
+    click(cx, format!("{SET}-ALP"));
+    assert_eq!(chosen(&view, "Many", cx), ["ALP"]);
+    assert!(!drawn(&format!("{SET}-S01"), cx), "what is typed stays after a pick");
+    // By code, picked with the arrows and Enter; the first pick stays.
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") { "cmd-a" } else { "ctrl-a" });
+    cx.simulate_input("s07");
+    settle(cx);
+    cx.simulate_keystrokes("down enter");
+    settle(cx);
+    assert_eq!(chosen(&view, "Many", cx), ["ALP", "S07"]);
+    assert_eq!(shown(&view, "Many", cx), (vec!["S07:one".into(), "ALP:bolt".into(), "ALP:bear".into()], (3, 32)));
+    // Escape closes it and Enter opens it again.
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!drawn(&format!("{SET}-S01"), cx) && !drawn(&format!("{SET}-S07"), cx));
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    assert!(drawn(&format!("{SET}-all"), cx), "opened by Enter, with every set again");
+    // Tab reaches it from Type ▾, as it does the others.
+    cx.simulate_keystrokes("escape shift-tab tab enter");
+    settle(cx);
+    assert!(drawn(&format!("{SET}-all"), cx), "opened from the keyboard alone");
+}
+
+#[gpui_kit::test]
+fn the_sets_chosen_come_back_and_one_the_format_loses_is_let_go(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    let more = more_sets(dir.path(), &library, 1);
+    library.new_collection(&["ALP".into(), "BET".into(), more[0].clone()], Some("Three")).unwrap();
+    {
+        let (view, cx) = window(cx, &library);
+        open_cards(&view, "Three", cx);
+        cx.dispatch_action(OpenFilters);
+        settle(cx);
+        click(cx, "filters-set-ALP".into());
+        click(cx, "filters-set-BET".into());
+        assert!(view.update(cx, |this, cx| this.may_close(cx)));
+        cx.update(|window, _| window.remove_window());
+        cx.run_until_parked();
+    }
+    let (view, cx) = open(cx, &library);
+    view.read_with(cx, |this, _| assert!(matches!(this.active_item(), Some(TabItem::Filters(_))), "the tab is back"));
+    assert_eq!(chosen(&view, "Three", cx), ["ALP", "BET"]);
+    let pick = |sets: &[&str]| {
+        let mut format = library.collection("Three").unwrap().format;
+        format.sets = sets.iter().map(|s| s.to_string()).collect();
+        fs::write(
+            library.collection_dir("Three").join("format.toml"),
+            format!("sets = [{}]\n", sets.iter().map(|s| format!("'{s}'")).collect::<Vec<_>>().join(", ")),
+        )
+        .unwrap();
+    };
+    pick(&["ALP", "S01"]);
+    view.update(cx, |this, cx| this.library_edited(cx));
+    settle(cx);
+    assert_eq!(chosen(&view, "Three", cx), ["ALP"]);
+    assert_eq!(shown(&view, "Three", cx).1, (2, 3));
+    assert!(drawn("filters-set-S01", cx) && !drawn("filters-set-BET", cx));
+    // Of one set there is nothing to choose, and nothing stays chosen.
+    pick(&["S01"]);
+    view.update(cx, |this, cx| this.library_edited(cx));
+    settle(cx);
+    assert_eq!(shown(&view, "Three", cx).1, (1, 1));
+    assert!(!drawn("filters-section-set", cx));
+    open_cards(&view, "Three", cx);
+    assert!(!drawn(SET, cx));
+}
+
+#[gpui_kit::test]
+fn a_renamed_collections_filters_tab_follows_it(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    library.new_collection(&["ALP".into(), "BET".into()], Some("Old")).unwrap();
+    let (view, cx) = window(cx, &library);
+    open_cards(&view, "Old", cx);
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    click(cx, "filters-set-BET".into());
+    view.update_in(cx, |this, window, cx| this.rename_collection("Old", "New", window, cx)).unwrap();
+    settle(cx);
+    view.read_with(cx, |this, cx| {
+        let Some(TabItem::Filters(tab)) = this.active_item() else { panic!("the Filters tab isn't active") };
+        assert_eq!(tab.read(cx).title(), "New · Filters");
+        assert_eq!(tab.read(cx).path(), library.collection_dir("New").join(".mtg/filters"));
+    });
+    assert_eq!(shown(&view, "New", cx), (vec!["BET:owl".into()], (1, 3)));
+    // One tab for it: the command shows this one.
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    let tabs = view.read_with(cx, |this, _| this.all_items().filter(|tab| matches!(tab, TabItem::Filters(_))).count());
+    assert_eq!(tabs, 1);
+    at(cx, "filters-set-ALP".into());
+}

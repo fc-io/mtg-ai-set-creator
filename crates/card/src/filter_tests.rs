@@ -343,3 +343,23 @@ fn a_type_word_is_read_from_the_type_line_never_the_layout() {
         assert!(passes(&with("", "Token Creature — Elf"), "token"));
     }
 }
+
+#[test]
+fn sets_pass_the_cards_of_any_chosen_one() {
+    let mut filter = CardFilter::default();
+    assert!(filter.in_set("DMU") && filter.in_set("BRO"), "none chosen: all of them");
+    filter.toggle_set("DMU");
+    assert!(filter.in_set("DMU") && !filter.in_set("BRO"));
+    filter.toggle_set("SWE");
+    assert!(filter.in_set("DMU") && filter.in_set("SWE") && !filter.in_set("BRO"));
+    assert!(!filter.in_set("dmu"), "codes are as the library has them");
+    assert_eq!(filter.active_groups(), ["Set: DMU, SWE"], "one part, however many sets");
+    // Kept with the others, and left out when none is chosen.
+    let text = toml::to_string(&filter).unwrap();
+    assert_eq!(toml::from_str::<CardFilter>(&text).unwrap(), filter);
+    filter.toggle_set("DMU");
+    assert_eq!(filter.sets, ["SWE"]);
+    filter.clear();
+    assert!(filter.is_empty() && filter.sets.is_empty());
+    assert!(!toml::to_string(&filter).unwrap().contains("sets"));
+}

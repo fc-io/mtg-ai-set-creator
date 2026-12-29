@@ -642,9 +642,11 @@ The sidebar mirrors the files. Each collection is a folder holding:
 
 - **Cards overview**: every card of the format's sets, as the set
   editor's Cards overview shows a set's: the same grid, the same filter
-  bar (colors, rarity, type, mana value and the rest under More filters)
+  bar (colors, rarity, type, mana value and the rest under More filters),
+  with **Set** to show only the cards of [the sets you tick](features.md#filters),
   and a search box for names, type lines and rules text. Tokens are left
-  out. Each collection has its own, with its own filter.
+  out. Each collection has its own, with its own filter; **View ▸ Filters…**
+  opens it as a tab.
 - **Collection overview**: a table of the collection's decks
   ([below](#the-collection-overview)).
 - **collection.toml**: what is about the collection. Its **Preview** has the

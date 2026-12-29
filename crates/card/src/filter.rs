@@ -4,6 +4,11 @@
 //! kept). Each part left at its default lets
 //! every card through; parts are AND-ed, the choices within a part OR-ed.
 //!
+//! Sets keeps the cards of any chosen set, where cards of several sets show
+//! together (a deck collection's Cards overview). A card doesn't say its
+//! set, so the view that knows asks [`CardFilter::in_set`] beside
+//! [`CardFilter::matches`].
+//!
 //! Flagged keeps the cards flagged for review ([`crate::flags`]).
 //!
 //! Rules text keeps the cards with any, vanilla cards (none) or French
@@ -199,6 +204,10 @@ pub struct CardFilter {
     /// Lowercase type words: `"creature"`, `"token"`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub types: Vec<String>,
+    /// The library's codes of the sets chosen ([`crate::play::KnownSet`]),
+    /// in the order picked: `"DMU"`. Only a deck collection's filter has any.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sets: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mana_min: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -324,6 +333,22 @@ impl CardFilter {
         self.types.push(word.to_owned());
     }
 
+    /// Chooses the set `code`, or no longer.
+    pub fn toggle_set(&mut self, code: &str) {
+        match self.sets.iter().position(|set| set == code) {
+            Some(ix) => {
+                self.sets.remove(ix);
+            }
+            None => self.sets.push(code.to_owned()),
+        }
+    }
+
+    /// Whether cards of the set `code` pass the sets chosen: any does while
+    /// none is.
+    pub fn in_set(&self, code: &str) -> bool {
+        self.sets.is_empty() || self.sets.iter().any(|set| set == code)
+    }
+
     /// This filter with its type left out, counted the same way: what a
     /// type's share is out of. With [`CostMode::EachFace`] and a type
     /// chosen, every type is chosen instead, so each face that passes
@@ -374,6 +399,9 @@ impl CardFilter {
         if !self.types.is_empty() {
             groups.push(format!("Card type: {}", self.types.join(", ").replace('_', " ")));
         }
+        if !self.sets.is_empty() {
+            groups.push(format!("Set: {}", self.sets.join(", ")));
+        }
         match (self.mana_min, self.mana_max) {
             (None, None) => {}
             (Some(min), None) => groups.push(format!("Mana value: {min}+")),
@@ -400,6 +428,7 @@ impl CardFilter {
         groups
     }
 
+    /// Whether the card passes every part but the sets ([`Self::in_set`]).
     pub fn matches(&self, card: &Card, facts: Facts) -> bool {
         (self.rarities.is_empty() || self.rarities.iter().any(|r| r == card.rarity().name()))
             && match self.lints {

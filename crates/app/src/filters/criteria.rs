@@ -6,7 +6,7 @@
 //! for the Filters tab only: the compact bar shows labels, never help),
 //! whether it filters, its reset, a line for a hover list
 //! ([`Criterion::summary`]) and, for the plain ones, its [`Choice`]s.
-//! Color, card type and mana value have controls of their own.
+//! Color, card type, set and mana value have controls of their own.
 
 use card::filter::{ArtFilter, CardFilter, ColorMode, CostMode, LintFilter, RulesFilter};
 
@@ -15,6 +15,8 @@ pub enum Criterion {
     Colour,
     Rarity,
     CardType,
+    /// Where cards of several sets show together: [`Criterion::shown`].
+    Set,
     ManaValue,
     Costs,
     RulesText,
@@ -147,10 +149,11 @@ pub fn set_mana_max(f: &mut CardFilter, max: Option<u32>) {
 
 impl Criterion {
     /// In the Filters tab's order.
-    pub const ALL: [Criterion; 9] = [
+    pub const ALL: [Criterion; 10] = [
         Criterion::Colour,
         Criterion::Rarity,
         Criterion::CardType,
+        Criterion::Set,
         Criterion::ManaValue,
         Criterion::Costs,
         Criterion::RulesText,
@@ -159,12 +162,19 @@ impl Criterion {
         Criterion::Review,
     ];
 
+    /// Those a filter shows: [`Criterion::Set`] only with `sets` to choose
+    /// from (a deck collection of several; a set's own editor has none).
+    pub fn shown(sets: bool) -> impl Iterator<Item = Criterion> {
+        Criterion::ALL.into_iter().filter(move |criterion| sets || *criterion != Criterion::Set)
+    }
+
     /// Its key in element ids and debug selectors: "rules", "art".
     pub fn id(self) -> &'static str {
         match self {
             Criterion::Colour => "color",
             Criterion::Rarity => "rarity",
             Criterion::CardType => "type",
+            Criterion::Set => "set",
             Criterion::ManaValue => "mana",
             Criterion::Costs => "costs",
             Criterion::RulesText => "rules",
@@ -179,6 +189,7 @@ impl Criterion {
             Criterion::Colour => "Color",
             Criterion::Rarity => "Rarity",
             Criterion::CardType => "Card type",
+            Criterion::Set => "Set",
             Criterion::ManaValue => "Mana value",
             Criterion::Costs => "Costs",
             Criterion::RulesText => "Rules text",
@@ -202,6 +213,7 @@ impl Criterion {
                                     layout (split, adventure, …; a frame, as a planeswalker's, isn't a type). \
                                     Tokens, sagas, double-faced cards and the like show once the set has one."
                 .into(),
+            Criterion::Set => "Cards of any chosen set: your own first, then Magic's, the newest first.".into(),
             Criterion::ManaValue => "Cards whose mana value is in the range (lands and tokens count as 0).".into(),
             Criterion::Costs => "What card type, color and mana value judge, and the overviews count. Each face: \
                                  with a card type chosen, an adventure, each half of a split card and each face of \
@@ -230,6 +242,7 @@ impl Criterion {
             Criterion::Colour => !f.colors.is_empty() || f.multicolor || f.colorless || f.land,
             Criterion::Rarity => !f.rarities.is_empty(),
             Criterion::CardType => !f.types.is_empty(),
+            Criterion::Set => !f.sets.is_empty(),
             Criterion::ManaValue => f.mana_min.is_some() || f.mana_max.is_some(),
             Criterion::Costs => f.costs != CostMode::default(),
             Criterion::RulesText => f.rules_text != RulesFilter::Any,
@@ -251,6 +264,7 @@ impl Criterion {
             }
             Criterion::Rarity => f.rarities.clear(),
             Criterion::CardType => f.types.clear(),
+            Criterion::Set => f.sets.clear(),
             Criterion::ManaValue => (f.mana_min, f.mana_max) = (None, None),
             Criterion::Costs => f.costs = CostMode::default(),
             Criterion::RulesText => f.rules_text = RulesFilter::Any,
@@ -260,11 +274,11 @@ impl Criterion {
         }
     }
 
-    /// The plain criteria's choices, as chips; none for Color, Card type
-    /// and Mana value, which have controls of their own.
+    /// The plain criteria's choices, as chips; none for Color, Card type,
+    /// Set and Mana value, which have controls of their own.
     pub fn choices(self) -> &'static [Choice] {
         match self {
-            Criterion::Colour | Criterion::CardType | Criterion::ManaValue => &[],
+            Criterion::Colour | Criterion::CardType | Criterion::Set | Criterion::ManaValue => &[],
             Criterion::Rarity => &RARITY,
             Criterion::Costs => &COSTS,
             Criterion::RulesText => &RULES,
@@ -282,7 +296,7 @@ impl Criterion {
         }
         let value = match self {
             // As the search box's funnel lists them.
-            Criterion::Colour | Criterion::CardType | Criterion::ManaValue => {
+            Criterion::Colour | Criterion::CardType | Criterion::Set | Criterion::ManaValue => {
                 let prefix = format!("{}: ", self.title());
                 let groups = f.active_groups();
                 return groups.into_iter().find(|g| g.starts_with(&prefix));
@@ -309,6 +323,7 @@ mod tests {
             land: true,
             rarities: vec!["rare".into()],
             types: vec!["creature".into()],
+            sets: vec!["DMU".into(), "BRO".into()],
             mana_min: Some(2),
             mana_max: Some(4),
             rules_text: RulesFilter::Vanilla,
@@ -322,7 +337,7 @@ mod tests {
     #[test]
     fn the_criteria_cover_every_part_of_the_filter() {
         let mut filter = everything();
-        assert_eq!(filter.active_groups().len(), 8, "a group per part but Costs");
+        assert_eq!(filter.active_groups().len(), 9, "a group per part but Costs");
         for criterion in Criterion::ALL {
             assert!(criterion.active(&filter), "{criterion:?}");
             assert!(criterion.summary(&filter).is_some(), "{criterion:?}");
