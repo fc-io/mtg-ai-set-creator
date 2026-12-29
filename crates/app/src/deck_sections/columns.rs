@@ -29,6 +29,12 @@ const MORE: f32 = 20.;
 /// a card's height: the main deck's, and the other sections'.
 const SPARE: (f32, f32) = (0.6, 0.3);
 
+/// How high a section without cards is in the page, in either layout, a card
+/// being `full` high.
+pub(super) fn empty_height(full: f32, main: bool) -> f32 {
+    full * if main { 1. } else { SPARE.0 }
+}
+
 /// How many columns `width` wide fit in `room`.
 pub(crate) fn fitting(room: f32, width: f32, zoom: f32) -> usize {
     let gap = GAP * zoom;
@@ -183,15 +189,11 @@ pub(crate) fn columns<V: Sections>(
     // The page shows some of the row under them.
     let mut bottom = top - gap;
     if laid.len() < MAX_ROWS {
-        // An empty section's only row is the one to drop on.
-        let share = match (laid.is_empty(), main) {
-            (true, true) => 1.,
-            (true, false) | (false, true) => SPARE.0,
-            (false, false) => SPARE.1,
-        };
         let height = match v.eyes().filling(part) {
             Some(_) => bare,
-            None => full * share,
+            // An empty section's only row is the one to drop on.
+            None if laid.is_empty() => empty_height(full, main),
+            None => full * if main { SPARE.0 } else { SPARE.1 },
         };
         bottom = top + height;
     }

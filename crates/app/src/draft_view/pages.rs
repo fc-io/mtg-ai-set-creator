@@ -147,7 +147,7 @@ impl Render for DraftView {
         }
         if let Some(d) = &self.current {
             for main in [true, false] {
-                self.eyes.laid_out(main, d.layout.area(main).sort, Default::default());
+                self.eyes.laid_out(main, (d.layout.area(main).sort, Default::default()), false);
             }
         }
         let filled = filling.map(|main| self.filled(main, window, cx));

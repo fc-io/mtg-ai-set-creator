@@ -236,7 +236,7 @@ impl DeckView {
         let body = if area.is_free() {
             // Arranged by hand they are as large as when they were put there.
             let own = area.card_width.map(|points| (points * crate::zoom::get(cx)).round());
-            let (room, sorted) = ((available, own.unwrap_or(width)), !area.keeps_places());
+            let (room, sorted) = ((available, own.unwrap_or(width), width), !area.keeps_places());
             deck_sections::free(self, &area.places, part, (room, sorted), window, cx)
         } else {
             let room = (available, width);
@@ -250,7 +250,9 @@ impl DeckView {
         let Some(open) = &self.open else { return div() };
         let mut layout = open.deck.shown_layout(&self.pool.cards);
         for part in Part::ALL {
-            self.eyes.laid_out(part, layout.area(part).sort, layout.area(part).spread);
+            let area = layout.area(part);
+            let empty = open.deck.part_count(part) == 0;
+            self.eyes.laid_out(part, (area.sort, area.spread), empty);
         }
         let z = crate::zoom::get(cx);
         let mut width = self.eyes.card_width((available, z), || self.column_width(available, &layout, cx));

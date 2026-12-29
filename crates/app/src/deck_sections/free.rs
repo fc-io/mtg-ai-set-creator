@@ -2,6 +2,7 @@
 //! card where it was put, whole; a card dropped anywhere on it lands
 //! there. One partly outside is cut off at the section's edge, and panning
 //! shows the rest.
+use super::columns::empty_height;
 use super::eye::{Area, Frame, Seen, frame};
 use super::{At, Drag, Grab, Nth, Place, Sections, done, ghost, select, tile};
 use crate::{theme, ui::note, zoom::pt};
@@ -30,12 +31,13 @@ impl Field {
 
 /// A free section's field, in `room`: `places` are its cards and where each
 /// sits, in points from its top left at 100%; `sorted`: its sort put them
-/// there, for this width.
+/// there, for this width. `page` is how wide the cards of columns are: an
+/// empty section is as high as it is in columns.
 pub(crate) fn free<V: Sections>(
     v: &V,
     places: &[(V::Slot, f32, f32)],
     part: V::Part,
-    ((room, width), sorted): ((f32, f32), bool),
+    ((room, width, page), sorted): ((f32, f32, f32), bool),
     window: &mut Window,
     cx: &mut Context<V>,
 ) -> AnyElement {
@@ -47,6 +49,11 @@ pub(crate) fn free<V: Sections>(
     let cards = places.iter().map(|(_, x, y)| whole(*x, *y)).reduce(Area::with).unwrap_or_default();
     let height = match v.eyes().filling(part) {
         Some(expanded) => expanded.height(z, cx) / z,
+        None if places.is_empty() => {
+            // What is dropped on it has the room of a whole card.
+            v.eyes().height_sorted(part, card.1 + 24., 0);
+            empty_height(f32::from(crate::card_image::height_for(px(page))), part == V::PARTS[0]) / z
+        }
         None if sorted => v.eyes().height_sorted(part, cards.bottom.max(card.1) + 24., places.len()),
         None => v.eyes().height(part, cards.bottom.max(card.1) + 24., places.len()),
     };

@@ -341,17 +341,19 @@ impl<P: Copy + Eq + Hash> Eyes<P> {
     /// `part` is sorted by `sort` and laid out on `spread` now: otherwise
     /// than before, whoever changed it, it is seen as at first. Not a free
     /// one now arranged by hand: its cards lie where they lay. Nor columns a
-    /// card was dropped in ([`Self::landed`]).
-    pub fn laid_out(&mut self, part: P, sort: Sort, spread: Spread) {
-        let now = (sort, spread);
+    /// card was dropped in ([`Self::landed`]). An `empty` one has no cards to
+    /// lay out anew, and those of the other sections stay as large as they are.
+    pub fn laid_out(&mut self, part: P, now: (Sort, Spread), empty: bool) {
         let before = self.sorts.insert(part, now);
-        if self.landed.remove(&part) && before.is_some_and(|before| before.1 == spread) {
+        if self.landed.remove(&part) && before.is_some_and(|before| before.1 == now.1) {
             return;
         }
         if before.is_some_and(|before| before != now && (before.1, now) != (Spread::Free, (Sort::Custom, Spread::Free)))
         {
             self.of.borrow_mut().remove(&part);
-            self.widths.borrow_mut().iter_mut().flatten().for_each(|width| width.held = false);
+            if !empty {
+                self.widths.borrow_mut().iter_mut().flatten().for_each(|width| width.held = false);
+            }
             if let Some(expanded) = self.filling(part) {
                 expanded.fit_again();
             }

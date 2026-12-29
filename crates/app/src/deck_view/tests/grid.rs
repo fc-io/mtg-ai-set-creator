@@ -26,7 +26,7 @@ fn find(cx: &mut VisualTestContext, id: SharedString) -> Option<Bounds<Pixels>> 
     cx.update(|window, _| window.try_find(id).map(|el| el.bounds()))
 }
 
-fn look(window: Window, cx: &mut VisualTestContext, part: Part, pan: (f32, f32), zoom: f32) {
+pub(super) fn look(window: Window, cx: &mut VisualTestContext, part: Part, pan: (f32, f32), zoom: f32) {
     window
         .update(cx, |v, window, cx| {
             v.eyes.set(part, Eye { pan, zoom });

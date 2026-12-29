@@ -1005,6 +1005,7 @@ each is a step to [undo](#undo-in-a-deck).
   they were columns come back as exactly those columns.
 
 A sorted section stays sorted whichever layout you pick.
+A section without cards is as large in one layout as in the other.
 
 #### The grid
 

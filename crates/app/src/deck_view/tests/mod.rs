@@ -436,6 +436,7 @@ fn open_and_notice(view: &Entity<DeckView>, cx: &mut TestAppContext) -> (String,
 mod closing;
 mod copies;
 mod drops;
+mod empty;
 mod expand;
 mod grid;
 mod hover;
