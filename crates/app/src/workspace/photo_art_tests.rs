@@ -335,5 +335,5 @@ fn a_file_that_isnt_a_photo_says_so_without_naming_it(cx: &mut TestAppContext) {
     stage.cx.simulate_path_prompt_response(|_| Some(vec![file]));
     stage.cx.run_until_parked();
     assert!(!stage.asking());
-    assert_eq!(stage.notice(), "Pick a JPEG, PNG or WebP photo");
+    assert_eq!(stage.notice(), "Pick a JPEG, PNG, WebP or HEIC photo");
 }

@@ -92,8 +92,8 @@ the first. The art lints check every prompt
 ### Generate with Reference
 
 **Generate with Reference**, under Generate art, draws one new version with
-a real person as its main character. It asks for a photo (JPEG, PNG or
-WebP; HEIC can't be read, so save it as a JPEG first), then says who the
+a real person as its main character. It asks for a photo (JPEG, PNG, WebP
+or an iPhone's HEIC), then says who the
 photo is sent to and has you tick "This is me, or I have the person's
 permission, and they're an adult." Both are asked every time: no answer
 and no photo is kept, and next time you pick it again.

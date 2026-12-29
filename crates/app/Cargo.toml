@@ -40,6 +40,9 @@ lsp-types = "0.97"
 # Card images: the disk cache (QOI), scaling, exports (PNG); a reference
 # photo for art may be WebP (src/art/photo.rs).
 image = { workspace = true, features = ["jpeg", "qoi", "webp"] }
+# iPhone photos as a reference (HEIC; src/art/photo.rs): pure Rust with no
+# unsafe code, so nothing to install or bundle on any platform. Decoding only.
+heifer = { version = "1.12", default-features = false, features = ["heic"] }
 # TOML highlighting in the card's TOML view; test-support for rendering
 # frames offscreen (screenshots).
 gpui-kit = { workspace = true, features = ["tree-sitter-toml", "test-support"] }

@@ -23,6 +23,8 @@ const MAX_BYTES: u64 = 50 * 1024 * 1024;
 /// The long side it is scaled down to: enough for a face, quick to send.
 const LONG_SIDE: u32 = 1536;
 const JPEG_QUALITY: u8 = 92;
+/// The most pixels a HEIC may have: twice an iPhone's 48 megapixels.
+const MAX_PIXELS: u64 = 100_000_000;
 
 /// A photo picked for one request, as it is sent: turned upright, scaled
 /// down and encoded again as a JPEG, so without the camera's data (place,
@@ -51,19 +53,9 @@ impl Photo {
         Self::decode(&std::fs::read(path).context("The photo can't be read")?)
     }
 
-    /// The photo in `bytes`, a JPEG, PNG or WebP file.
+    /// The photo in `bytes`, a JPEG, PNG, WebP or HEIC file.
     pub fn decode(bytes: &[u8]) -> anyhow::Result<Self> {
-        if is_heic(bytes) {
-            bail!("HEIC photos can't be read. Save it as a JPEG first (on a Mac: Preview ▸ File ▸ Export…)");
-        }
-        let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
-        if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
-            bail!("Pick a JPEG, PNG or WebP photo");
-        }
-        let mut decoder = reader.into_decoder().context("The photo can't be read")?;
-        let orientation = decoder.orientation().context("The photo can't be read")?;
-        let mut image = DynamicImage::from_decoder(decoder).context("The photo can't be read")?;
-        image.apply_orientation(orientation);
+        let mut image = if is_heif(bytes) { decode_heic(bytes)? } else { decode_other(bytes)? };
         if image.width().max(image.height()) > LONG_SIDE {
             image = image.resize(LONG_SIDE, LONG_SIDE, image::imageops::FilterType::CatmullRom);
         }
@@ -79,15 +71,35 @@ impl Photo {
     }
 }
 
-/// Whether `bytes` are an iPhone's HEIC (or another HEIF), which the
-/// decoder can't read.
-fn is_heic(bytes: &[u8]) -> bool {
+/// A JPEG, PNG or WebP, upright.
+fn decode_other(bytes: &[u8]) -> anyhow::Result<DynamicImage> {
+    let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format()?;
+    if !matches!(reader.format(), Some(ImageFormat::Jpeg | ImageFormat::Png | ImageFormat::WebP)) {
+        bail!("Pick a JPEG, PNG, WebP or HEIC photo");
+    }
+    let mut decoder = reader.into_decoder().context("The photo can't be read")?;
+    let orientation = decoder.orientation().context("The photo can't be read")?;
+    let mut image = DynamicImage::from_decoder(decoder).context("The photo can't be read")?;
+    image.apply_orientation(orientation);
+    Ok(image)
+}
+
+/// An iPhone's HEIC, upright (the file's own rotation; its camera data's
+/// says the same again and is left out) and with its colors in sRGB, as an
+/// iPhone's are in Display P3.
+fn decode_heic(bytes: &[u8]) -> anyhow::Result<DynamicImage> {
+    let options = heifer::Options::new().with_max_pixels(MAX_PIXELS).with_fallback_to_coded_color(true);
+    let image =
+        heifer::decode_srgb_rgba8(bytes, &options).context("This HEIC photo can't be read. Save it as a JPEG first")?;
+    let (width, height) = (image.width, image.height);
+    let pixels = image::RgbaImage::from_raw(width, height, image.data).context("The photo can't be read")?;
+    Ok(DynamicImage::ImageRgba8(pixels))
+}
+
+/// Whether `bytes` are HEIC or another HEIF (an ISO media file), which
+/// the `image` crate can't read.
+fn is_heif(bytes: &[u8]) -> bool {
     bytes.get(4..8) == Some(b"ftyp")
-        && bytes.get(8..12).is_some_and(|brand| {
-            [b"heic", b"heix", b"heim", b"heis", b"hevc", b"hevx", b"mif1", b"msf1"]
-                .iter()
-                .any(|known| brand == known.as_slice())
-        })
 }
 
 /// What the folders of [`PhotoFile`]s are called: this, the app's process
@@ -240,11 +252,55 @@ pub(crate) mod tests {
         assert!(!has(photo.jpeg(), b"SECRETCAM") && !has(photo.jpeg(), b"Exif"));
     }
 
+    /// The colors in the middle of `photo`'s quarters, by name: top left,
+    /// top right, bottom left, bottom right.
+    fn quarters(photo: &Photo) -> [&'static str; 4] {
+        let image = image::load_from_memory(photo.jpeg()).unwrap().to_rgb8();
+        let (w, h) = image.dimensions();
+        [(w / 4, h / 4), (w * 3 / 4, h / 4), (w / 4, h * 3 / 4), (w * 3 / 4, h * 3 / 4)].map(|(x, y)| {
+            match image.get_pixel(x, y).0.map(|channel| channel > 120) {
+                [true, false, false] => "red",
+                [false, true, false] => "green",
+                [false, false, true] => "blue",
+                [true, true, true] => "white",
+                _ => "?",
+            }
+        })
+    }
+
+    /// `turned.heic` is a generated pattern (red, green over blue, white;
+    /// 96 × 64) that says to turn it a quarter clockwise, with a camera and
+    /// a place in its EXIF; `tiled.heic` is the same pattern, not turned, at
+    /// 1600 × 1200 in tiles, as an iPhone's photos are. Both made with
+    /// macOS's `sips`.
+    #[test]
+    fn a_heic_is_turned_upright_and_loses_the_cameras_data() {
+        let bytes = include_bytes!("../../tests/fixtures/turned.heic");
+        let photo = Photo::decode(bytes).unwrap();
+        assert_eq!((photo.width, photo.height), (64, 96));
+        assert_eq!(quarters(&photo), ["blue", "red", "white", "green"]);
+        let has = |bytes: &[u8], text: &[u8]| bytes.windows(text.len()).any(|window| window == text);
+        assert!(has(bytes, b"SECRETCAM") && has(bytes, b"Exif"));
+        assert!(!has(photo.jpeg(), b"SECRETCAM") && !has(photo.jpeg(), b"Exif"));
+        let tiled = Photo::decode(include_bytes!("../../tests/fixtures/tiled.heic")).unwrap();
+        assert_eq!((tiled.width, tiled.height), (1536, 1152));
+        assert_eq!(quarters(&tiled), ["red", "green", "blue", "white"]);
+    }
+
+    #[test]
+    fn a_damaged_heic_is_an_error() {
+        let bytes = include_bytes!("../../tests/fixtures/tiled.heic");
+        for end in [12, 100, 700, bytes.len() / 2] {
+            assert!(Photo::decode(&bytes[..end]).is_err(), "cut at {end}");
+        }
+    }
+
     #[test]
     fn reads_webp_and_says_what_it_cant_read() {
         let mut webp = Vec::new();
         image::RgbImage::new(8, 6).write_to(&mut Cursor::new(&mut webp), ImageFormat::WebP).unwrap();
         assert_eq!(Photo::decode(&webp).unwrap().width, 8);
+        // A HEIF that isn't a readable HEIC.
         let heic = Photo::decode(b"\0\0\0\x18ftypheic\0\0\0\0mif1heic").unwrap_err().to_string();
         assert!(heic.contains("HEIC") && heic.contains("JPEG"), "{heic}");
         assert!(Photo::decode(b"GIF89a\x01\0\x01\0").unwrap_err().to_string().contains("Pick a JPEG"));
