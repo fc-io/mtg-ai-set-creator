@@ -26,14 +26,14 @@ impl Workspace {
     pub(super) fn sync_root(&self, cx: &App) -> Option<PathBuf> {
         match self.library() {
             Some(library) => Some(library.collection_dir(&self.active_collection(cx)?)),
-            None => Some(self.root(cx)),
+            None => self.is_set_editor().then(|| self.root(cx)),
         }
     }
 
     /// Every folder the window syncs, shared or not; the one the menus act
     /// on first.
     pub(super) fn sync_roots(&self, cx: &App) -> Vec<PathBuf> {
-        let Some(library) = self.library() else { return vec![self.root(cx)] };
+        let Some(library) = self.library() else { return self.sync_root(cx).into_iter().collect() };
         let mut roots: Vec<PathBuf> =
             self.collections().iter().map(|collection| library.collection_dir(&collection.folder)).collect();
         let active = self.sync_root(cx);

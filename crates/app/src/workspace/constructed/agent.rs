@@ -88,6 +88,8 @@ impl Workspace {
     /// Constructed, which would write a set's files, and Constructed's in a
     /// set's editor.
     pub(in crate::workspace) fn check_play_actions(&self, actions: &[AgentAction]) -> Result<()> {
+        // Limited's agent changes nothing yet.
+        ensure!(self.kind() != WorkspaceKind::Limited || actions.is_empty(), "The agent can't change files in Limited");
         let play = self.is_constructed();
         let own = |action: &AgentAction| matches!(action, AgentAction::Play(_)) == play;
         ensure!(

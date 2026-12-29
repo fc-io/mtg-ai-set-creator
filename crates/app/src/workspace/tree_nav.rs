@@ -186,7 +186,7 @@ impl Workspace {
         let root = self.root(cx);
         let mut changed = false;
         // A set's virtual rows are in no folder; a format's cards are.
-        if self.is_constructed() || super::set_views::Virtual::of(&root, &path).is_none() {
+        if !self.is_set_editor() || super::set_views::Virtual::of(&root, &path).is_none() {
             let mut opened = false;
             for folder in path.ancestors().skip(1).take_while(|folder| *folder != root && folder.starts_with(&root)) {
                 if folder.ends_with(card::history::APP_DIR) {
@@ -355,7 +355,7 @@ impl Workspace {
         }
         let root = self.root(cx);
         let is_card = !row.is_dir && files::is_card_file(&row.path);
-        if !is_card && (row.is_dir || self.is_constructed() || !file_delete::can_delete(&root, &row.path)) {
+        if !is_card && (row.is_dir || !self.is_set_editor() || !file_delete::can_delete(&root, &row.path)) {
             self.notice = Some(format!("{} can't be moved to the archive", super::render::file_name(&row.path)).into());
             cx.notify();
             return;

@@ -257,7 +257,7 @@ impl Workspace {
         let row = self.tree_selected.clone().and_then(|path| self.entries.iter().find(|entry| entry.path == path));
         match row.map(|entry| (entry.path.clone(), entry.is_dir)) {
             Some((path, _)) if self.library_row_name(&path).is_some() => self.start_rename(path, window, cx),
-            Some((path, is_dir)) if !self.is_constructed() && can_rename(&root, &path, is_dir) => {
+            Some((path, is_dir)) if self.is_set_editor() && can_rename(&root, &path, is_dir) => {
                 self.start_rename(path, window, cx)
             }
             _ => self.open_selected_row(false, window, cx),
@@ -271,7 +271,7 @@ impl Workspace {
     pub(super) fn rename_field(&self, path: &Path, cx: &mut Context<Self>) -> Option<AnyElement> {
         let rename = self.renaming.as_ref().filter(|rename| rename.path == path)?;
         let colors = theme::colors(cx);
-        let extension = if self.is_constructed() { None } else { name_and_extension(path).1 };
+        let extension = if self.is_set_editor() { name_and_extension(path).1 } else { None };
         let field = Input::new(&rename.input).small().when_some(extension, |input, ext| {
             input.suffix(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(ext))
         });

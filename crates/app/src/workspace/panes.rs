@@ -302,7 +302,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let indices = self.closable(pane, indices, cx);
-        let Some(pane_ix) = self.pane_ix(pane).filter(|_| !(self.is_constructed() && indices.is_empty())) else {
+        let Some(pane_ix) = self.pane_ix(pane).filter(|_| self.is_set_editor() || !indices.is_empty()) else {
             return;
         };
         for &ix in &indices {

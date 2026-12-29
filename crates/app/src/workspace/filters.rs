@@ -18,11 +18,13 @@ pub(crate) type FilterTicket = (Entity<FilterState>, u64);
 
 impl Workspace {
     fn ai_target(&mut self, cx: &mut Context<Self>) -> Option<Entity<FilterState>> {
-        if self.is_constructed() {
-            let folder = self.active_collection(cx)?;
-            self.collection_filters(&folder, cx)
-        } else {
-            Some(self.filters.clone())
+        match self.kind() {
+            WorkspaceKind::Set => Some(self.filters.clone()),
+            WorkspaceKind::Constructed => {
+                let folder = self.active_collection(cx)?;
+                self.collection_filters(&folder, cx)
+            }
+            WorkspaceKind::Limited => None,
         }
     }
 
@@ -70,7 +72,7 @@ impl Workspace {
             }
             self.open_format_cards(&folder, window, cx);
         } else {
-            if self.is_constructed() || matches.portions.first().is_none_or(|p| p.source.root != self.root(cx)) {
+            if !self.is_set_editor() || matches.portions.first().is_none_or(|p| p.source.root != self.root(cx)) {
                 return false;
             }
             self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx);
@@ -137,8 +139,10 @@ impl Workspace {
     /// Shows the Filters tab, opening it if it isn't open.
     /// In Constructed, the active tab's collection's.
     pub(super) fn open_filters(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            return self.open_collection_filters(window, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => return self.open_collection_filters(window, cx),
+            WorkspaceKind::Limited => return,
         }
         if self.show_existing(|tab, _| matches!(tab, TabItem::Filters(_)), window, cx) {
             return;

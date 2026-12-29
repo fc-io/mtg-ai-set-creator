@@ -17,6 +17,7 @@ use gpui_kit::*;
 
 use crate::commands::{COMMANDS, Command, MenuBar, MenuSpot, MenuState};
 use crate::recent::RecentSets;
+use crate::workspace::WorkspaceKind;
 use crate::workspace::{OpenRecentSet, SwitchSet};
 
 /// File ▸ Open Recent goes here among File's items (after Open Set
@@ -51,7 +52,7 @@ pub fn tree(state: &MenuState) -> Vec<(MenuBar, Vec<Entry>)> {
                     (of == menu).then_some((order, separated, Entry::Command(command)))
                 })
                 .collect();
-            if OPEN_RECENT.0 == menu && state.constructed.is_none() {
+            if OPEN_RECENT.0 == menu && state.kind() == WorkspaceKind::Set {
                 items.push((OPEN_RECENT.1, false, Entry::OpenRecent));
             }
             items.sort_by_key(|(order, ..)| *order);

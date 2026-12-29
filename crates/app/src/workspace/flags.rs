@@ -269,14 +269,16 @@ impl Workspace {
     /// Opens Cards showing only the flagged cards; in Constructed the
     /// tree, searched for the flagged decks.
     pub(super) fn show_flagged_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            self.left_open = true;
-            self.filter.update(cx, |input, cx| input.set_value("flag:", window, cx));
-            self.search_changed(cx);
-            cx.notify();
-            return;
+        match self.kind() {
+            WorkspaceKind::Set => self.open_cards(crate::set_overview::CardsFocus::Flagged, window, cx),
+            WorkspaceKind::Constructed => {
+                self.left_open = true;
+                self.filter.update(cx, |input, cx| input.set_value("flag:", window, cx));
+                self.search_changed(cx);
+                cx.notify();
+            }
+            WorkspaceKind::Limited => {}
         }
-        self.open_cards(crate::set_overview::CardsFocus::Flagged, window, cx);
     }
 
     /// Asks the agent to look at every flagged card's thread and propose

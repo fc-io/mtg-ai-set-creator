@@ -97,9 +97,9 @@ impl Workspace {
             return;
         };
         self.write_all(cx);
-        match self.is_constructed() {
-            true => self.record_before_sync(root)(),
-            false => self.commit_history_now(None),
+        match self.is_set_editor() {
+            true => self.commit_history_now(None),
+            false => self.record_before_sync(root)(),
         }
         let (root, at) = (root.to_path_buf(), root.to_path_buf());
         let called = self.sync_called(&root);

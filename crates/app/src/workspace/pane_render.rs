@@ -125,9 +125,10 @@ impl Workspace {
     pub(super) fn render_center(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let nothing_open = self.panes.len() == 1 && self.panes[0].is_empty();
         let content = if nothing_open {
-            match self.is_constructed() {
-                true => crate::setup::welcome::render_constructed(cx),
-                false => crate::setup::welcome::render(cx),
+            match self.kind() {
+                WorkspaceKind::Set => crate::setup::welcome::render(cx),
+                WorkspaceKind::Constructed => crate::setup::welcome::render_constructed(cx),
+                WorkspaceKind::Limited => div().flex_1().into_any_element(),
             }
         } else {
             self.render_member(&self.center.root, Vec::new(), window, cx)

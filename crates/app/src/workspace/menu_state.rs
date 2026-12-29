@@ -40,6 +40,7 @@ impl Workspace {
         MenuState {
             draft_fullscreen: None,
             constructed: self.is_constructed().then_some(self.fullscreen),
+            limited: (self.kind() == WorkspaceKind::Limited).then_some(self.fullscreen),
             scope: Scope {
                 card,
                 deck: tab.is_some_and(|tab| tab.deck().is_some()),

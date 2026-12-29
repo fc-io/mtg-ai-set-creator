@@ -188,11 +188,11 @@ impl Workspace {
             .p_4()
             .child(div().text_size(px(16.)).font_weight(FontWeight::SEMIBOLD).child("Force Sync"))
             .child(div().child(confirm_text(plan)))
-            .child(muted(match self.is_constructed() {
-                false => "Nothing is lost: the versions replaced stay in History (Set ▸ History…), and can be brought \
+            .child(muted(match self.is_set_editor() {
+                true => "Nothing is lost: the versions replaced stay in History (Set ▸ History…), and can be brought \
                           back from there."
                     .into(),
-                true => "Nothing is lost: the versions replaced stay in each file's History, and can be brought back \
+                false => "Nothing is lost: the versions replaced stay in each file's History, and can be brought back \
                          from there."
                     .into(),
             }))

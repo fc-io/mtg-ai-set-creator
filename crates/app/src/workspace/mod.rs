@@ -59,6 +59,7 @@ mod history_tabs_tests;
 mod keymap;
 mod keyword_rename;
 mod keywords;
+mod kind;
 mod licenses;
 #[cfg(test)]
 mod link_routes_tests;
@@ -187,6 +188,7 @@ pub use goals::EditGoals;
 pub use keymap::bind_keys;
 pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewCardType, NewKeyword, OpenKeywords};
+pub use kind::WorkspaceKind;
 pub use licenses::OpenLicenses;
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
@@ -334,8 +336,10 @@ impl TabItem {
 
 pub struct Workspace {
     project: Entity<Project>,
-    /// What Play Mode's Constructed adds, when this is it rather than a
-    /// set's editor ([`constructed`]): its project is the Play library.
+    /// A set's editor, Constructed or Limited ([`kind`]).
+    kind: WorkspaceKind,
+    /// What Play Mode's Constructed adds, when this is it
+    /// ([`constructed`]): its project is the Play library.
     constructed: Option<Box<constructed::Constructed>>,
     /// The panes, each a row of tabs ([`pane`]), laid out by `center`
     /// ([`pane_group`]); one until a split.
@@ -508,7 +512,7 @@ fn outside_template_notice(outside: &[String]) -> Option<String> {
 
 impl Workspace {
     pub fn new(root: PathBuf, backend: Arc<dyn AgentBackend>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let mut workspace = Self::build(root.clone(), backend, None, window, cx);
+        let mut workspace = Self::build(root.clone(), backend, WorkspaceKind::Set, None, window, cx);
         workspace._subscriptions.push(switcher::register_window(window, cx));
         workspace.pick_art_backend(cx);
         workspace.retake_lock_when_active(window, cx);
@@ -517,10 +521,11 @@ impl Workspace {
     }
 
     /// The window's shell with nothing open yet: a set's editor's, or
-    /// Constructed's.
+    /// one of Play Mode's ([`kind`]).
     fn build(
         root: PathBuf,
         backend: Arc<dyn AgentBackend>,
+        kind: WorkspaceKind,
         constructed: Option<Box<constructed::Constructed>>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -564,8 +569,8 @@ impl Workspace {
                 this.write_all(cx);
                 this.save_session(cx);
                 this.archive_jobs.wait_for_running();
-                // Play Mode commits the library as it goes.
-                if !this.is_constructed() {
+                // Play Mode commits its files as it goes.
+                if this.is_set_editor() {
                     this.commit_history_now(None);
                 }
                 this.github_quit(cx);
@@ -581,6 +586,7 @@ impl Workspace {
         cx.set_global(crate::agent::AgentBackendName(agent.read(cx).backend_name().into()));
         let mut workspace = Self {
             project: cx.new(|_| Project::open(root.clone())),
+            kind,
             constructed,
             panes: vec![pane::Pane::new(pane::PaneId(0))],
             center: pane_group::PaneGroup::new(pane::PaneId(0)),
@@ -914,6 +920,10 @@ impl Workspace {
     /// [`Self::refresh_entries_from`].
     fn refresh_tree_rows(&mut self, cx: &App) {
         let root = self.root(cx);
+        if self.kind() == WorkspaceKind::Limited {
+            self.entries.clear();
+            return;
+        }
         let expanded = &self.expanded;
         if let Some(library) = self.library() {
             self.entries = constructed::library_entries(library, &|path| expanded.contains(path));
@@ -940,8 +950,10 @@ impl Workspace {
 
     /// [`Self::agent_context`] without its cards ([`Self::agent_cards`]).
     pub fn agent_context_without_cards(&self, cx: &App) -> AgentContext {
-        if self.is_constructed() {
-            return self.constructed_context(cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => return self.constructed_context(cx),
+            WorkspaceKind::Limited => return AgentContext { root: self.root(cx), ..Default::default() },
         }
         let project = self.project.read(cx);
         // A tab whose file couldn't be read gives nothing of it

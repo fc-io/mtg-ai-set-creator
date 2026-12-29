@@ -303,8 +303,8 @@ impl Workspace {
     /// Files changed: commit them once the burst is over
     /// (`history::commit_due`).
     pub(super) fn schedule_history_commit(&mut self, paths: &[PathBuf], root: &Path, cx: &mut Context<Self>) {
-        // The library's commits are Play Mode's (`drafts/routes.rs`).
-        if self.is_constructed() {
+        // What Play Mode's workspaces write, it commits (`drafts/routes.rs`).
+        if !self.is_set_editor() {
             return;
         }
         // A print run or an old folder may have come or gone.

@@ -203,10 +203,16 @@ holds what it adds. Where the two differ:
   reads the library (`open_library`). Play Mode's window (`Simulator`)
   shows the workspace whole while `DraftView` is on its Decks page, and
   watches and commits the library.
+- Which of them a workspace is, is its `WorkspaceKind` (`workspace/kind.rs`):
+  `Set`, `Constructed` or `Limited` (which nothing opens yet). Shared code
+  asks `kind()`, or `is_set_editor()` for what only a set does, and never
+  whether some kind's data is there. The kind's `title()` heads the sidebar
+  ("Set Creator", "Constructed", "Limited").
 - `render.rs` hooks up a set's actions (`set_actions`) or Constructed's
   (`constructed_actions`); the rest are both's. A `Command` is a set's
   unless it says `.both()` or `.constructed()` (`commands::Place`), so a
   new command of a set's never shows in Constructed's menus or palette.
+  Limited has only what says `.everywhere()` or `.and_limited()`.
 - The tree's rows are `constructed::library_entries` instead of the
   folder's, drawn on the same `tree_row_base`; `tree_filter::Index::of`
   indexes them for the search and Go to File. A collection's card overview

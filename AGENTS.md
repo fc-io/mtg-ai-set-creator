@@ -126,7 +126,9 @@ The crates depend one way: `card` ← `card_render` ← `app` (and `card` ←
     `workspace/constructed/` holds only what it adds
     (`docs/development.md`, "Play Mode and a set's files"). Never give it a
     bar, panel or tab of its own; a new command is a set's unless it says
-    `.both()` or `.constructed()` (`commands/mod.rs`).
+    `.both()`, `.everywhere()` (Limited too) or `.constructed()`
+    (`commands/mod.rs`). Where the workspaces differ, match on
+    `WorkspaceKind` (`workspace/kind.rs`).
   - Deck builders: Limited's (`draft_view/play/builder.rs`) and a
     constructed deck's (`deck_view/area.rs`) draw their sections with
     one component, `deck_sections/`, on one layout model,

@@ -4,7 +4,7 @@
 
 use gpui_kit::*;
 
-use super::{TabItem, Workspace};
+use super::{TabItem, Workspace, WorkspaceKind};
 use crate::about_dialog::{AboutDialog, AboutEvent};
 use crate::shortcuts::{self, Part};
 
@@ -27,8 +27,11 @@ impl Workspace {
     fn shortcuts_part(&self) -> Part {
         match self.active_item() {
             Some(TabItem::Games(_)) => Part::Gameplay,
-            _ if self.is_constructed() => Part::Constructed,
-            _ => Part::SetCreation,
+            _ => match self.kind() {
+                WorkspaceKind::Set => Part::SetCreation,
+                WorkspaceKind::Constructed => Part::Constructed,
+                WorkspaceKind::Limited => Part::Limited,
+            },
         }
     }
 

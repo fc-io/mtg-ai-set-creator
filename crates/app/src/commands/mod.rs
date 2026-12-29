@@ -35,7 +35,8 @@ mod when;
 pub use history::History;
 
 /// Which windows have a command: a set's editor, Play Mode's Constructed
-/// (the same workspace on the Play library), or both.
+/// (the same workspace on the Play library), or both. Whether Limited has
+/// it too is said apart ([`Command::limited`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Set,
@@ -98,6 +99,8 @@ pub struct MenuState {
     pub draft_fullscreen: Option<bool>,
     /// Constructed, and whether its window (Play Mode's) is in full screen.
     pub constructed: Option<bool>,
+    /// Limited, and whether its window (Play Mode's) is in full screen.
+    pub limited: Option<bool>,
     pub scope: Scope,
     /// The active card tab's card, when `scope.card`; a deck's flag.
     pub card: CardFacts,
@@ -132,6 +135,15 @@ pub struct MenuState {
 }
 
 impl MenuState {
+    /// Which workspace the window is.
+    pub fn kind(&self) -> WorkspaceKind {
+        match (self.constructed, self.limited) {
+            (Some(_), _) => WorkspaceKind::Constructed,
+            (None, Some(_)) => WorkspaceKind::Limited,
+            (None, None) => WorkspaceKind::Set,
+        }
+    }
+
     pub fn signed_in(&self) -> bool {
         self.github_user.is_some()
     }
@@ -242,6 +254,9 @@ pub struct Command {
     /// The windows that have it: a set's editor unless it says otherwise,
     /// so a new command of a set's never shows in Constructed.
     pub place: Place,
+    /// Whether Limited has it: only what says so, so that no command of a
+    /// set's or a deck's shows there.
+    pub limited: bool,
     pub action: fn() -> Box<dyn Action>,
     /// Its menu item, if it has one.
     pub menu: Option<MenuSpot>,
@@ -260,13 +275,34 @@ fn always(_: &MenuState) -> bool {
 }
 
 const fn command(name: &'static str, when: When, action: fn() -> Box<dyn Action>) -> Command {
-    Command { name, when, place: Place::Set, action, menu: None, shown: always, enabled: always, needs: None }
+    Command {
+        name,
+        when,
+        place: Place::Set,
+        limited: false,
+        action,
+        menu: None,
+        shown: always,
+        enabled: always,
+        needs: None,
+    }
 }
 
 impl Command {
     /// In a set's editor and in Constructed.
     const fn both(mut self) -> Command {
         self.place = Place::Both;
+        self
+    }
+
+    /// In every workspace: a set's editor, Constructed and Limited.
+    const fn everywhere(self) -> Command {
+        self.both().and_limited()
+    }
+
+    /// In Limited too.
+    const fn and_limited(mut self) -> Command {
+        self.limited = true;
         self
     }
 
@@ -278,10 +314,10 @@ impl Command {
 
     /// Whether the window `state` is of has it.
     fn here(&self, state: &MenuState) -> bool {
-        match self.place {
-            Place::Both => true,
-            Place::Set => state.constructed.is_none(),
-            Place::Constructed => state.constructed.is_some(),
+        match state.kind() {
+            WorkspaceKind::Set => self.place != Place::Constructed,
+            WorkspaceKind::Constructed => self.place != Place::Set,
+            WorkspaceKind::Limited => self.limited,
         }
     }
 
@@ -403,7 +439,11 @@ impl Command {
                     .replace("{app}", crate::build_info::current().full_name())
                     .replace(
                         "{fullscreen}",
-                        if state.constructed == Some(true) { "Exit Full Screen" } else { "Enter Full Screen" },
+                        if state.constructed.or(state.limited) == Some(true) {
+                            "Exit Full Screen"
+                        } else {
+                            "Enter Full Screen"
+                        },
                     )
                     .replace("{side}", state.card.flip_label())
                     .replace("{language}", state.language.as_deref().unwrap_or("the Set's Language"))
@@ -424,7 +464,7 @@ pub static COMMANDS: &[Command] = &[
         .label("Set Overview"),
     command("Set: Edit Goals", When::Always, || Box::new(EditGoals)).menu(Set, 11),
     command("Set: New Card", When::Always, || Box::new(NewCard)).menu(Set, 5),
-    command("File: Go to File…", When::Always, || Box::new(GoToFile)).menu(File, 50).both(),
+    command("File: Go to File…", When::Always, || Box::new(GoToFile)).menu(File, 50).everywhere(),
     // Magic Set Editor (docs/mse.md)
     command("File: Import Magic Set Editor Set (.mse-set)…", When::Always, || Box::new(ImportMse))
         .menu(File, 60)
@@ -556,11 +596,11 @@ pub static COMMANDS: &[Command] = &[
         .shown_if(|s| s.signed_in())
         .both(),
     // Filters
-    command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)).both(),
+    command("View: Search Files and Cards", When::Always, || Box::new(FocusSearch)).everywhere(),
     command("View: Filters…", When::Always, || Box::new(OpenFilters))
         .menu(ViewMenu, 37)
         .separated()
-        .enabled_if(|s| s.constructed.is_none() || s.scope.collection)
+        .enabled_if(|s| s.kind() == WorkspaceKind::Set || s.scope.collection)
         .both(),
     command("View: Clear Filters", When::Always, || Box::new(ClearFilters)).menu(ViewMenu, 38),
     // Card
@@ -678,15 +718,17 @@ pub static COMMANDS: &[Command] = &[
     command("Agent: Focus Input", When::Always, || Box::new(FocusAgent))
         .menu(ViewMenu, 120)
         .label("Focus Agent")
-        .both(),
+        .everywhere(),
     // View
-    command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette)).menu(ViewMenu, 10).both(),
-    command("View: Zoom In", When::Always, || Box::new(ZoomIn)).menu(ViewMenu, 70).both(),
-    command("View: Zoom Out", When::Always, || Box::new(ZoomOut)).menu(ViewMenu, 80).both(),
+    command("View: Command Palette…", When::MenuOnly, || Box::new(ToggleCommandPalette))
+        .menu(ViewMenu, 10)
+        .everywhere(),
+    command("View: Zoom In", When::Always, || Box::new(ZoomIn)).menu(ViewMenu, 70).everywhere(),
+    command("View: Zoom Out", When::Always, || Box::new(ZoomOut)).menu(ViewMenu, 80).everywhere(),
     command("View: Actual Size", When::Always, || Box::new(ResetZoom))
         .menu(ViewMenu, 90)
         .label("Actual Size ({zoom})")
-        .both(),
+        .everywhere(),
     command("View: Toggle Card Sidebar", When::Sidebar, || Box::new(ToggleCardSidebar)).menu(ViewMenu, 50).both(),
     command("View: Flip Card (front / back)", When::Card, || Box::new(FlipCard))
         .menu(CardMenu, 50)
@@ -698,88 +740,96 @@ pub static COMMANDS: &[Command] = &[
     command("View: Toggle Project Panel", When::Always, || Box::new(ToggleLeftDock))
         .menu(ViewMenu, 20)
         .separated()
-        .both(),
-    command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25).both(),
-    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30).both(),
-    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated().both(),
-    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110).both(),
-    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated().both(),
+        .everywhere(),
+    command("View: Focus Project Panel", When::Always, || Box::new(FocusProjectPanel)).menu(ViewMenu, 25).everywhere(),
+    command("View: Toggle Agent Panel", When::Always, || Box::new(ToggleRightDock)).menu(ViewMenu, 30).everywhere(),
+    command("View: Next Tab", When::Always, || Box::new(ActivateNextTab)).menu(ViewMenu, 100).separated().everywhere(),
+    command("View: Previous Tab", When::Always, || Box::new(ActivatePreviousTab)).menu(ViewMenu, 110).everywhere(),
+    command("View: Close Tab", When::Always, || Box::new(CloseActiveTab)).menu(File, 140).separated().everywhere(),
     // Tabs and panes (workspace/panes.rs)
-    command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)).both(),
-    command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)).both(),
-    command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)).both(),
-    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)).both(),
-    command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150).both(),
+    command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)).everywhere(),
+    command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)).everywhere(),
+    command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)).everywhere(),
+    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)).everywhere(),
+    command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150).everywhere(),
     command("Tab: Reopen Closed Tab", When::Always, || Box::new(ReopenClosedTab))
         .menu(File, 145)
         .label("Reopen Closed Tab")
-        .both(),
+        .everywhere(),
     // File ▸ Print…, as on macOS: the Print page (workspace/print_page.rs).
     command("File: Print…", When::Always, || Box::new(Print)).menu(File, 160).separated(),
-    command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)).both(),
+    command("Tab: Pin / Unpin", When::Always, || Box::new(TogglePinTab)).everywhere(),
     command("Tab: Toggle Read-Only", When::Card, || Box::new(ToggleReadOnlyTab)),
     command("Tab: Move to Next Pane", When::Always, || Box::new(MoveTabToNextPane))
         .menu(ViewMenu, 136)
         .submenu("Editor Layout")
         .separated()
         .label("Move Tab to Next Pane")
-        .both(),
+        .everywhere(),
     command("Pane: Split Up", When::Always, || Box::new(SplitUp))
         .menu(ViewMenu, 130)
         .separated()
         .submenu("Editor Layout")
-        .both(),
+        .everywhere(),
     command("Pane: Split Down", When::Always, || Box::new(SplitDown))
         .menu(ViewMenu, 131)
         .submenu("Editor Layout")
-        .both(),
+        .everywhere(),
     command("Pane: Split Left", When::Always, || Box::new(SplitLeft))
         .menu(ViewMenu, 132)
         .submenu("Editor Layout")
-        .both(),
+        .everywhere(),
     command("Pane: Split Right", When::Always, || Box::new(SplitRight))
         .menu(ViewMenu, 133)
         .submenu("Editor Layout")
-        .both(),
+        .everywhere(),
     command("Pane: Close Pane", When::Always, || Box::new(ClosePane))
         .menu(ViewMenu, 135)
         .submenu("Editor Layout")
-        .both(),
-    command("Pane: Close All Tabs and Panes", When::Always, || Box::new(CloseAllTabsAndPanes)).both(),
-    command("Pane: Focus Left", When::Always, || Box::new(ActivatePaneLeft)).both(),
-    command("Pane: Focus Right", When::Always, || Box::new(ActivatePaneRight)).both(),
-    command("Pane: Focus Up", When::Always, || Box::new(ActivatePaneUp)).both(),
-    command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)).both(),
+        .everywhere(),
+    command("Pane: Close All Tabs and Panes", When::Always, || Box::new(CloseAllTabsAndPanes)).everywhere(),
+    command("Pane: Focus Left", When::Always, || Box::new(ActivatePaneLeft)).everywhere(),
+    command("Pane: Focus Right", When::Always, || Box::new(ActivatePaneRight)).everywhere(),
+    command("Pane: Focus Up", When::Always, || Box::new(ActivatePaneUp)).everywhere(),
+    command("Pane: Focus Down", When::Always, || Box::new(ActivatePaneDown)).everywhere(),
     command("View: Toggle Layout Overlay", When::Card, || Box::new(ToggleLayoutOverlay)),
     // App
-    command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}").both(),
+    command("App: About", When::Always, || Box::new(ShowAbout)).menu(AppMenu, 5).label("About {app}").everywhere(),
     command("App: Settings", When::Always, || Box::new(OpenSettings))
         .menu(AppMenu, 10)
         .separated()
         .label("Settings…")
-        .both(),
-    command("App: Quit", When::Always, || Box::new(Quit)).menu(AppMenu, 20).separated().label("Quit {app}").both(),
+        .everywhere(),
+    command("App: Quit", When::Always, || Box::new(Quit))
+        .menu(AppMenu, 20)
+        .separated()
+        .label("Quit {app}")
+        .everywhere(),
     // Edit: the text fields' own actions, so menu-only.
-    command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo).both(),
-    command("Edit: Redo", When::MenuOnly, || Box::new(input::Redo)).menu(Edit, 20).os(OsAction::Redo).both(),
-    command("Edit: Cut", When::MenuOnly, || Box::new(input::Cut)).menu(Edit, 30).separated().os(OsAction::Cut).both(),
-    command("Edit: Copy", When::MenuOnly, || Box::new(input::Copy)).menu(Edit, 40).os(OsAction::Copy).both(),
-    command("Edit: Paste", When::MenuOnly, || Box::new(input::Paste)).menu(Edit, 50).os(OsAction::Paste).both(),
+    command("Edit: Undo", When::MenuOnly, || Box::new(input::Undo)).menu(Edit, 10).os(OsAction::Undo).everywhere(),
+    command("Edit: Redo", When::MenuOnly, || Box::new(input::Redo)).menu(Edit, 20).os(OsAction::Redo).everywhere(),
+    command("Edit: Cut", When::MenuOnly, || Box::new(input::Cut))
+        .menu(Edit, 30)
+        .separated()
+        .os(OsAction::Cut)
+        .everywhere(),
+    command("Edit: Copy", When::MenuOnly, || Box::new(input::Copy)).menu(Edit, 40).os(OsAction::Copy).everywhere(),
+    command("Edit: Paste", When::MenuOnly, || Box::new(input::Paste)).menu(Edit, 50).os(OsAction::Paste).everywhere(),
     command("Edit: Select All", When::MenuOnly, || Box::new(input::SelectAll))
         .menu(Edit, 60)
         .os(OsAction::SelectAll)
-        .both(),
+        .everywhere(),
     command("Edit: Duplicate", When::MenuOnly, || Box::new(crate::deck_sections::DuplicateCards))
         .menu(Edit, 55)
         .enabled_if(|s| s.scope.deck_preview)
         .constructed(),
     // Window (workspace/window_menu.rs)
-    command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10).both(),
-    command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20).both(),
+    command("Window: Minimize", When::Always, || Box::new(MinimizeWindow)).menu(Window, 10).everywhere(),
+    command("Window: Zoom", When::Always, || Box::new(ZoomWindow)).menu(Window, 20).everywhere(),
     command("Window: Bring All to Front", When::Always, || Box::new(BringAllToFront))
         .menu(Window, 30)
         .separated()
-        .both(),
+        .everywhere(),
     // Play Mode: its own window (workspace/drafts.rs), on its start screen,
     // or in a mode, skipping it. The palette keeps the names it had in the
     // app menu.
@@ -788,11 +838,11 @@ pub static COMMANDS: &[Command] = &[
         .menu(PlayMenu, 20)
         .separated()
         .label("Limited")
-        .both(),
+        .everywhere(),
     command("App: Play Mode – Constructed", When::Always, || Box::new(OpenPlayConstructed))
         .menu(PlayMenu, 30)
         .label("Constructed")
-        .both(),
+        .everywhere(),
     // Constructed (workspace/constructed/): its collections and decks, and Play
     // Mode's other pages.
     command("Decks: New Deck Collection…", When::Always, || Box::new(NewCollection)).menu(DecksMenu, 10).constructed(),
@@ -923,28 +973,29 @@ pub static COMMANDS: &[Command] = &[
         .menu(ViewMenu, 140)
         .separated()
         .label("{fullscreen}")
-        .constructed(),
+        .constructed()
+        .and_limited(),
     // Help
-    command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help").both(),
-    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcuts)).menu(Help, 20).both(),
+    command("Help: Documentation", When::Always, || Box::new(OpenDocs)).menu(Help, 10).label("{app} Help").everywhere(),
+    command("Help: Keyboard Shortcuts", When::Always, || Box::new(OpenShortcuts)).menu(Help, 20).everywhere(),
     command("Help: Set Up AI", When::Always, || Box::new(SetUpAi))
         .menu(Help, 25)
         .separated()
         .label("Set Up AI…")
-        .both(),
+        .everywhere(),
     command("Help: Set Up GitHub", When::Always, || Box::new(SetUpGitHub)).menu(Help, 26).label("Set Up GitHub…"),
-    command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated().both(),
+    command("Help: AI Prompts", When::Always, || Box::new(OpenAiPrompts)).menu(Help, 30).separated().everywhere(),
     command("Help: Open Source Licenses", When::Always, || Box::new(OpenLicenses))
         .menu(Help, 35)
         .label("Open Source Licenses…")
-        .both(),
+        .everywhere(),
     // Only in an app that updates itself (crate::updates).
     command("Help: Check for Updates", When::Always, || Box::new(crate::updates::CheckForUpdates))
         .menu(Help, 40)
         .separated()
         .shown_if(|state| state.updates)
         .label("Check for Updates…")
-        .both(),
+        .everywhere(),
 ];
 
 /// The keys bound to `action`, as the palette shows them ([`crate::keys`]); the

@@ -10,8 +10,8 @@ use std::path::Path;
 use anyhow::Context as _;
 use gpui_kit::*;
 
-use super::Workspace;
 use super::history::describe_reply;
+use super::{Workspace, WorkspaceKind};
 use crate::agent::{Applied, Back, Redone};
 
 /// Why a file changed since the Undo isn't put back.
@@ -53,8 +53,10 @@ impl Workspace {
         if !self.settle_reply("undo this reply", applied, cx) {
             return 0;
         }
-        if self.is_constructed() {
-            return self.undo_play_reply(applied, window, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => return self.undo_play_reply(applied, window, cx),
+            WorkspaceKind::Limited => return 0,
         }
         let mut undone = 0;
         let changed: Vec<usize> = (0..applied.len()).rev().filter(|&ix| applied[ix].back.is_none()).collect();
@@ -177,8 +179,10 @@ impl Workspace {
         if !self.settle_reply("redo this reply", applied, cx) {
             return None;
         }
-        if self.is_constructed() {
-            return Some(self.redo_play_reply(applied, window, cx));
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => return Some(self.redo_play_reply(applied, window, cx)),
+            WorkspaceKind::Limited => return None,
         }
         let root = self.root(cx);
         let mut redone = Redone::default();

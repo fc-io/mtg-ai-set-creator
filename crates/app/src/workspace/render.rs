@@ -166,11 +166,12 @@ impl Workspace {
         let name = self.render_title_name(cx);
         let project = self.project.read(cx);
         // In Constructed: the collection of the active tab.
-        let code = match self.is_constructed() {
-            true => {
+        let code = match self.kind() {
+            WorkspaceKind::Set => project.set.code.clone(),
+            WorkspaceKind::Constructed => {
                 self.active_collection(cx).and_then(|f| self.collection(&f).map(|f| f.name.clone())).unwrap_or_default()
             }
-            false => project.set.code.clone(),
+            WorkspaceKind::Limited => String::new(),
         };
         title_bar_frame(window, cx, |this: &mut Self| &mut this.title_bar_should_move)
             .children(menu_bar)
@@ -193,10 +194,10 @@ impl Workspace {
     /// Play Mode's other pages are.
     fn render_title_name(&self, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
-        let (constructed, open) = (self.is_constructed(), self.switcher.is_some() || self.play_menu_open());
-        let label = match constructed {
-            true => "Constructed".to_owned(),
-            false => self.project.read(cx).display_name(),
+        let (kind, open) = (self.kind(), self.switcher.is_some() || self.play_menu_open());
+        let label = match kind {
+            WorkspaceKind::Set => self.project.read(cx).display_name(),
+            WorkspaceKind::Constructed | WorkspaceKind::Limited => kind.title().to_owned(),
         };
         let name = div()
             .id("titlebar-switch-set")
@@ -214,9 +215,11 @@ impl Workspace {
             .cursor_pointer()
             .child(label)
             .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child("▾"));
-        match constructed {
-            true => self.render_play_menu(name, cx).into_any_element(),
-            false => {
+        match kind {
+            WorkspaceKind::Constructed => self.render_play_menu(name, cx).into_any_element(),
+            // Its menu comes with its workspace.
+            WorkspaceKind::Limited => name.into_any_element(),
+            WorkspaceKind::Set => {
                 name.on_click(cx.listener(|this, _, window, cx| this.toggle_switcher(window, cx))).into_any_element()
             }
         }
@@ -234,9 +237,10 @@ impl Workspace {
                 .cursor_pointer()
                 .child(label)
         };
-        let count = match self.is_constructed() {
-            true => self.library_counts(),
-            false => format!("{} cards", self.card_count()),
+        let count = match self.kind() {
+            WorkspaceKind::Set => format!("{} cards", self.card_count()),
+            WorkspaceKind::Constructed => self.library_counts(),
+            WorkspaceKind::Limited => String::new(),
         };
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
@@ -505,13 +509,14 @@ impl Render for Workspace {
         let root = root
             .on_action(cx.listener(|this, _: &AddMagicSet, window, cx| this.add_magic_set(window, cx)))
             .on_action(cx.listener(|this, _: &FindMissingCards, window, cx| this.find_missing_cards(window, cx)));
-        let root = match self.is_constructed() {
-            true => self.constructed_actions(root, cx),
-            false => self.set_actions(root, cx),
+        let root = match self.kind() {
+            WorkspaceKind::Set => self.set_actions(root, cx),
+            WorkspaceKind::Constructed => self.constructed_actions(root, cx),
+            WorkspaceKind::Limited => root,
         };
         super::tree_moves::drag_follows_keys(self.menu_bar_keys(root, cx))
             .relative()
-            .key_context(if self.is_constructed() { "Workspace Constructed" } else { "Workspace" })
+            .key_context(self.kind().key_context())
             .track_focus(&self.focus_handle)
             // The art batch's confirmation: Return generates, Escape cancels.
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {

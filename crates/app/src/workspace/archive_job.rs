@@ -15,7 +15,7 @@ use card::archive_fixups::Texts;
 use gpui_kit::*;
 
 use super::history::commit;
-use super::{TabItem, Workspace};
+use super::{TabItem, Workspace, WorkspaceKind};
 
 type ArchiveOp = Box<dyn FnOnce(&mut Workspace, &mut Window, &mut Context<Workspace>)>;
 
@@ -202,11 +202,12 @@ impl Workspace {
     /// background.
     pub(super) fn reload_archive_view(&mut self, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let decks = self.is_constructed();
+        let kind = self.kind();
         let listing = cx.background_spawn(async move {
-            match decks {
-                true => crate::archive_view::Listing::read_decks(&root),
-                false => crate::archive_view::Listing::read(&root),
+            match kind {
+                WorkspaceKind::Set => crate::archive_view::Listing::read(&root),
+                WorkspaceKind::Constructed => crate::archive_view::Listing::read_decks(&root),
+                WorkspaceKind::Limited => Default::default(),
             }
         });
         self.archive_jobs.load = Some(cx.spawn(async move |this, cx| {

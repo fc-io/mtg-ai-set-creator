@@ -116,9 +116,9 @@ impl Workspace {
                 DialogEvent::ShareCopy => this.pick_copy_folder(dialog.clone(), window, cx),
                 DialogEvent::Open(path) => {
                     this.sync.dialog = None;
-                    match this.is_constructed() {
-                        true => this.open_in_new_window(path.clone(), cx),
-                        false => this.switch_to(path.clone(), window, cx),
+                    match this.is_set_editor() {
+                        true => this.switch_to(path.clone(), window, cx),
+                        false => this.open_in_new_window(path.clone(), cx),
                     }
                 }
                 DialogEvent::OpenCollection(folder) => {

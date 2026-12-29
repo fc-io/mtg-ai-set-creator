@@ -213,14 +213,10 @@ impl Workspace {
             card_over: None,
             reading: None,
         };
-        let mut workspace = Self::build(root, backend, Some(Box::new(constructed)), window, cx);
+        let mut workspace =
+            Self::build(root, backend, WorkspaceKind::Constructed, Some(Box::new(constructed)), window, cx);
         workspace.open_library(window, cx);
         workspace
-    }
-
-    /// Whether this is Play Mode's Constructed, not a set's editor.
-    pub(super) fn is_constructed(&self) -> bool {
-        self.constructed.is_some()
     }
 
     /// The Play library, in Constructed.

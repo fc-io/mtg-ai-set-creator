@@ -125,9 +125,13 @@ impl Workspace {
     /// its card fix-ups where they still apply, and commits that, in the
     /// background ([`Self::run_archive_job`]).
     pub(super) fn restore_archived(&mut self, id: &str, open: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            let result = self.restore_deck(id, open, window, cx);
-            return self.say_error(result, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => {
+                let result = self.restore_deck(id, open, window, cx);
+                return self.say_error(result, cx);
+            }
+            WorkspaceKind::Limited => return,
         }
         let id = id.to_string();
         self.when_archive_free(move |this, window, cx| this.restore_archived_now(&id, open, window, cx), window, cx);
@@ -241,6 +245,9 @@ impl Workspace {
     /// Asks, then moves the whole archive to the macOS Trash, in the
     /// background.
     fn empty_archive(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.kind() == WorkspaceKind::Limited {
+            return;
+        }
         let archive = Archive::new(&self.root(cx));
         // Constructed's holds deleted games too, which stay.
         let decks = self.is_constructed().then(|| crate::archive_view::Listing::read_decks(&self.root(cx)).entries);

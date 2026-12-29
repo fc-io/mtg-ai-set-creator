@@ -101,7 +101,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   by its `name` and its translated one, a Markdown file by its title;
   `art:`, `card:` and `template:` narrow it, `flag:` to the cards
   flagged for review, matched by the comments of their review thread too); its words narrow
-  Cards' cards too. **Card filters** next to **PROJECT** opens the compact
+  Cards' cards too. **Card filters** next to **Set Creator** opens the compact
   bar above the files. The funnel in Search opens the Filters tab
   (below). The tree has new, duplicate,
   rename and delete for cards; delete (to the archive) for every other file

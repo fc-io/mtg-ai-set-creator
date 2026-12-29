@@ -13,7 +13,7 @@ use futures::StreamExt as _;
 use gpui_kit::*;
 use notify::Watcher as _;
 
-use super::{TabItem, Workspace};
+use super::{TabItem, Workspace, WorkspaceKind};
 
 /// A batch of paths from one watcher event, and when it came.
 type Event = (Instant, Vec<PathBuf>);
@@ -115,8 +115,10 @@ impl Workspace {
     }
 
     pub(super) fn files_changed(&mut self, paths: HashSet<PathBuf>, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            return self.library_changed(&paths, window, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => return self.library_changed(&paths, window, cx),
+            WorkspaceKind::Limited => return,
         }
         let root = self.root(cx);
         let list: Vec<PathBuf> = paths.iter().cloned().collect();

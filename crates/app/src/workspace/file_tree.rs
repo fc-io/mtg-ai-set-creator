@@ -474,9 +474,13 @@ impl Workspace {
                     .text_size(theme::TEXT_UI_SM_SIZE)
                     .text_color(colors.text_muted)
                     .justify_between()
-                    .child("PROJECT")
+                    .child(
+                        div()
+                            .debug_selector(|| format!("tree-title-{}", self.kind().title()))
+                            .child(self.kind().title()),
+                    )
                     .when(self.is_constructed(), |el| el.child(self.render_new_collection(cx)))
-                    .when(!self.is_constructed(), |el| {
+                    .when(self.is_set_editor(), |el| {
                         el.child(
                             div()
                                 .id("tree-filter-toggle")
@@ -522,7 +526,7 @@ impl Workspace {
                                         )
                                     })
                                     // The card filter: a collection's is in its Cards overview.
-                                    .when(!self.is_constructed(), |el| el.child(self.filter_button(cx))),
+                                    .when(self.is_set_editor(), |el| el.child(self.filter_button(cx))),
                             ),
                         ),
                     ),

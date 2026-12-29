@@ -55,7 +55,7 @@ impl Workspace {
     fn git_changed(&mut self, cx: &mut Context<Self>) {
         let Some(git) = crate::git_notice::known(cx).cloned() else { return };
         let before = self.git.replace(git.clone());
-        if before.as_ref() == Some(&git) || !(self.is_constructed() || self.has_set_open()) {
+        if before.as_ref() == Some(&git) || self.is_set_editor() && !self.has_set_open() {
             return;
         }
         let lacked = |able: fn(&Git) -> bool| before.as_ref().is_some_and(|before| !able(before));
@@ -72,6 +72,9 @@ impl Workspace {
     fn start_history_late(&mut self, cx: &mut Context<Self>) {
         self.write_all(cx);
         let root = self.root(cx);
+        if self.kind() == WorkspaceKind::Limited {
+            return;
+        }
         if self.is_constructed() {
             // As opening it does: what the library puts off without git
             // is made now, then what waits is recorded.

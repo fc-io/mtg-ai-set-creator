@@ -154,9 +154,13 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.clear_drop_target(cx);
-        if self.is_constructed() {
-            let how = if copy_held(window) { How::Copy } else { How::Move };
-            return self.drop_library_row(&dragged.path, path, how, window, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => {
+                let how = if copy_held(window) { How::Copy } else { How::Move };
+                return self.drop_library_row(&dragged.path, path, how, window, cx);
+            }
+            WorkspaceKind::Limited => return,
         }
         self.move_into(dragged.path.clone(), drop_folder(path, is_dir), window, cx);
     }
@@ -233,9 +237,13 @@ impl Workspace {
     /// New Folder… in `parent`: makes "New Folder" there and shows its
     /// name to edit.
     pub(super) fn new_folder(&mut self, parent: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        if self.is_constructed() {
-            let result = self.new_folder_of_decks(&parent, window, cx);
-            return self.say_error(result, cx);
+        match self.kind() {
+            WorkspaceKind::Set => {}
+            WorkspaceKind::Constructed => {
+                let result = self.new_folder_of_decks(&parent, window, cx);
+                return self.say_error(result, cx);
+            }
+            WorkspaceKind::Limited => return,
         }
         let path = card::moves::free_folder(&parent, "New Folder");
         if let Err(err) = card::links::create_dir_all(&path) {
@@ -273,7 +281,11 @@ impl Workspace {
     /// it leave the print runs, as an archived card does.
     pub(super) fn archive_folder(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
         let root = self.root(cx);
-        let library = self.is_constructed();
+        let library = match self.kind() {
+            WorkspaceKind::Set => false,
+            WorkspaceKind::Constructed => true,
+            WorkspaceKind::Limited => return,
+        };
         if !library && is_top_folder(&root, &path) {
             return;
         }
