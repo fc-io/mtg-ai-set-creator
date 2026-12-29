@@ -1429,7 +1429,7 @@ elsewhere, [cli.md](cli.md)). In it:
 
 ```
 play/
-├── sets.toml                     the sets by code, their folders, the set last used for limited
+├── sets.toml                     the sets by code, their folders, the one last used for limited, those added to it
 ├── collections/
 │   └── SWE + NOR/                a collection's folder, named after the collection: a git repository
 │       ├── collection.toml       its name

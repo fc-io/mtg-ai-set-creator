@@ -136,12 +136,13 @@ fn limited_has_no_set_or_deck_commands() {
     let has = |command: &&Command| command.applies(&limited) || command.menu_item_state(&limited).is_some();
     let names: BTreeSet<&str> = COMMANDS.iter().filter(has).map(|command| command.name).collect();
     let contexts: BTreeSet<&str> = names.iter().filter_map(|name| Some(name.split_once(':')?.0)).collect();
-    let expected = ["Agent", "App", "Edit", "File", "Help", "Pane", "Tab", "View", "Window"];
+    let expected = ["Agent", "App", "Edit", "File", "Help", "Limited", "Pane", "Tab", "View", "Window"];
     assert_eq!(contexts, BTreeSet::from(expected), "{names:?}");
     for command in COMMANDS.iter().filter(has) {
         // Full screen is Play Mode's, so not a set's.
-        let shared = command.place == Place::Both || command.name == "View: Enter Full Screen";
-        assert!(shared, "{} is one kind's own", command.name);
+        let own = matches!(command.place, Place::Both | Place::Limited);
+        let shared = own || command.name == "View: Enter Full Screen";
+        assert!(shared, "{} is another kind's", command.name);
     }
     let files: Vec<_> = names.iter().filter(|name| name.starts_with("File:")).collect();
     assert_eq!(files, [&"File: Go to File…"], "nothing that makes, opens or exports a set");
@@ -159,6 +160,9 @@ fn a_command_is_in_the_windows_its_place_says() {
         match command.place {
             Place::Set => assert!(!shows(WorkspaceKind::Constructed), "{}", command.name),
             Place::Constructed => assert!(!shows(WorkspaceKind::Set), "{}", command.name),
+            Place::Limited => {
+                assert!(!shows(WorkspaceKind::Set) && !shows(WorkspaceKind::Constructed), "{}", command.name)
+            }
             Place::Both => assert_eq!(shows(WorkspaceKind::Set), shows(WorkspaceKind::Constructed), "{}", command.name),
         }
         assert!(command.limited || !shows(WorkspaceKind::Limited), "{}", command.name);

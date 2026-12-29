@@ -61,6 +61,11 @@ impl DraftView {
         }
         match page {
             PlayPage::Start => self.open_start(cx),
+            // The workspace, while its development switch is on.
+            PlayPage::Limited if crate::workspace::limited_is_on(cx) => {
+                cx.defer(|cx| crate::workspace::open_play_mode_in(Some(Mode::Limited), cx));
+                return;
+            }
             PlayPage::Limited => self.open_limited(cx),
             PlayPage::Games => {
                 self.open_constructed_games(cx);

@@ -1,0 +1,370 @@
+//! A tab of Limited: a set's Draft Lobby, its Pick order or Set analytics,
+//! or one of its events. It keeps the tab's name and place, and draws the
+//! part of [`DraftView`] it opened. A lobby whose event starts becomes that
+//! event's tab. One whose set or event isn't there says so, and shows it
+//! once it is back.
+//!
+//! An event opens at its draft table or, once picked, its deck; the four
+//! views in one tab come with step 7 ([`Workspace::part_of`]).
+
+use std::collections::HashSet;
+
+use super::*;
+use crate::draft_view::{DraftEvent, DraftView, EditorTask, Part};
+use crate::theme;
+use crate::ui;
+
+pub struct LimitedPage {
+    root: PathBuf,
+    /// The set's code, before an overview's name.
+    code: String,
+    spot: Spot,
+    path: PathBuf,
+    title: SharedString,
+    shows: Shows,
+    /// Files changed while it was out of sight.
+    stale: HashSet<PathBuf>,
+    focus: FocusHandle,
+    _follow: Vec<Subscription>,
+}
+
+/// What a tab shows.
+enum Shows {
+    View(Entity<DraftView>),
+    /// Why there is nothing to draw, and whether it is a closed event, which
+    /// can be reopened here.
+    Note {
+        why: SharedString,
+        closed: bool,
+    },
+}
+
+impl LimitedPage {
+    fn new(set: &LimitedSet, spot: Spot, cx: &mut Context<Self>) -> Self {
+        let mut page = Self {
+            root: set.root.clone(),
+            code: set.code.clone(),
+            path: PathBuf::new(),
+            title: "".into(),
+            spot: Spot::Set,
+            shows: Shows::Note { why: "".into(), closed: false },
+            stale: HashSet::new(),
+            focus: cx.focus_handle(),
+            _follow: Vec::new(),
+        };
+        page.be(spot, None);
+        page
+    }
+
+    /// Is the tab of `spot` from now on; an event's is named `title`.
+    fn be(&mut self, spot: Spot, title: Option<String>) {
+        self.path = spot.path(&self.root);
+        let name = match &spot {
+            Spot::PickOrder => "Pick order",
+            Spot::Analytics => "Set analytics",
+            Spot::Lobby => "Draft Lobby",
+            _ => "",
+        };
+        self.title = match (&spot, title) {
+            (_, Some(title)) => title.into(),
+            (Spot::Event(id), None) => EventSummary::title_of(id).into(),
+            _ => format!("{} · {name}", self.code).into(),
+        };
+        self.spot = spot;
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    pub fn title(&self) -> SharedString {
+        self.title.clone()
+    }
+
+    pub(super) fn root(&self) -> &Path {
+        &self.root
+    }
+
+    pub(in crate::workspace) fn view(&self) -> Option<&Entity<DraftView>> {
+        match &self.shows {
+            Shows::View(view) => Some(view),
+            Shows::Note { .. } => None,
+        }
+    }
+
+    /// Why nothing shows, when nothing does.
+    #[cfg(test)]
+    pub(super) fn why(&self) -> Option<&str> {
+        match &self.shows {
+            Shows::View(_) => None,
+            Shows::Note { why, .. } => Some(why),
+        }
+    }
+
+    fn say(&mut self, why: impl Into<SharedString>, closed: bool) {
+        self.shows = Shows::Note { why: why.into(), closed };
+        self._follow.clear();
+        self.stale.clear();
+    }
+
+    pub(super) fn files_changed(&mut self, root: &Path, paths: &HashSet<PathBuf>, cx: &mut Context<Self>) {
+        // An event's own writes are its desk's.
+        let own = matches!(self.spot, Spot::Event(_)) && paths.iter().all(|path| *path == self.path);
+        if self.root == root && self.view().is_some() && !own {
+            self.stale.extend(paths.iter().cloned());
+            cx.notify();
+        }
+    }
+
+    pub(super) fn is_stale(&self) -> bool {
+        !self.stale.is_empty()
+    }
+
+    /// Takes in what changed while the tab was out of sight.
+    pub(super) fn catch_up(&mut self, cx: &mut Context<Self>) {
+        let paths = std::mem::take(&mut self.stale);
+        let Some(view) = self.view().cloned().filter(|_| !paths.is_empty()) else { return };
+        let set = paths.contains(&self.root.join(card::project::SET_FILE));
+        let set = set.then(|| card::project::load_set(&self.root).ok()).flatten();
+        let cards = card::folders::cards_dir(&self.root);
+        let cards_changed = paths.iter().any(|path| path.starts_with(&cards));
+        view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
+    }
+}
+
+/// A closed event's Reopen.
+pub(super) struct Reopen;
+impl EventEmitter<Reopen> for LimitedPage {}
+
+impl Focusable for LimitedPage {
+    fn focus_handle(&self, cx: &App) -> FocusHandle {
+        self.view().map_or_else(|| self.focus.clone(), |view| view.focus_handle(cx))
+    }
+}
+
+impl Render for LimitedPage {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (why, closed) = match &self.shows {
+            Shows::View(view) => return div().size_full().child(view.clone()),
+            Shows::Note { why, closed } => (why.clone(), *closed),
+        };
+        let reopen = closed.then(|| {
+            ui::small_button("reopen-event", "Reopen", cx).on_click(cx.listener(|_, _, _, cx| cx.emit(Reopen)))
+        });
+        let colors = theme::colors(cx);
+        let page = ui::stack().p_4().gap_3().child(ui::page_title(self.title.clone(), cx));
+        let page = page.child(ui::note(why, cx)).children(reopen.map(|button| ui::row().child(button)));
+        div()
+            .size_full()
+            .track_focus(&self.focus)
+            .bg(colors.editor_background)
+            .text_color(colors.text)
+            .child(page.debug_selector(|| "limited-note".into()))
+    }
+}
+
+impl Workspace {
+    /// Limited's tabs, each once.
+    pub(in crate::workspace) fn limited_pages(&self) -> Vec<Entity<LimitedPage>> {
+        self.all_items()
+            .filter_map(|item| match item {
+                TabItem::Limited(page) => Some(page.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Whether a tab `session.toml` names can come back: one of a set still
+    /// added, and an event whose file is there (or whose set is missing,
+    /// which may be back).
+    pub(in crate::workspace) fn limited_tab_there(&self, path: &Path) -> bool {
+        self.limited_spot(path).is_some_and(|(set, spot)| {
+            spot.is_page() && (!matches!(spot, Spot::Event(_)) || set.missing || path.is_file())
+        })
+    }
+
+    /// A tab on what of a set `path` is, if it is one of Limited's pages.
+    pub(in crate::workspace) fn new_limited_page(
+        &mut self,
+        path: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TabItem> {
+        let (set, spot) = self.limited_spot(path)?;
+        if !spot.is_page() {
+            return None;
+        }
+        let set = set.clone();
+        let page = cx.new(|cx| LimitedPage::new(&set, spot, cx));
+        self.load_page(&page, window, cx);
+        cx.subscribe_in(&page, window, |this, page, _: &Reopen, window, cx| {
+            let (root, spot) = (page.read(cx).root.clone(), page.read(cx).spot.clone());
+            if let Spot::Event(id) = spot {
+                let result = this.reopen_event(&root, &id, cx);
+                this.say_error(result, cx);
+                this.load_page(page, window, cx);
+            }
+        })
+        .detach();
+        Some(TabItem::Limited(page))
+    }
+
+    /// The part of [`DraftView`] a tab opens. Step 7's hook: an event's four
+    /// views in one tab.
+    fn part_of(spot: &Spot) -> Option<Part> {
+        Some(match spot {
+            Spot::Lobby => Part::Lobby,
+            Spot::PickOrder => Part::PickOrder,
+            Spot::Analytics => Part::Analytics,
+            // The deck builder once every card is picked.
+            Spot::Event(_) => Part::Table,
+            Spot::Set | Spot::Events | Spot::Closed | Spot::Build(..) => return None,
+        })
+    }
+
+    /// Opens what `page` is of, or has it say why it can't be.
+    pub(super) fn load_page(&mut self, page: &Entity<LimitedPage>, window: &mut Window, cx: &mut Context<Self>) {
+        let (root, spot) = (page.read(cx).root.clone(), page.read(cx).spot.clone());
+        let Some(part) = Self::part_of(&spot) else { return };
+        let missing = self.limited_set(&root).is_none_or(|set| set.missing);
+        if missing {
+            let why = format!(
+                "This set's folder isn't at {} any more. Put it back there, or remove the set from Limited and add it \
+                 from its new place. Nothing is lost: its drafts are in its folder.",
+                root.display()
+            );
+            return page.update(cx, |page, cx| {
+                page.say(why, false);
+                cx.notify();
+            });
+        }
+        let mut id = None;
+        if let Spot::Event(event) = &spot {
+            let Some(event) = EventSummary::read(&root, event) else {
+                return page.update(cx, |page, cx| {
+                    page.say("This event's file is gone from the set's drafts folder.", false);
+                    cx.notify();
+                });
+            };
+            let why = match event.problem.clone() {
+                Some(problem) => Some((problem, false)),
+                None => event.closed.then(|| ("This event is closed.".to_owned(), true)),
+            };
+            page.update(cx, |page, _| page.be(spot.clone(), Some(event.title.clone())));
+            if let Some((why, closed)) = why {
+                return page.update(cx, |page, cx| {
+                    page.say(why, closed);
+                    cx.notify();
+                });
+            }
+            id = Some(event.id);
+        }
+        let view = match DraftView::open_part(part, &root, id.as_deref(), cx) {
+            Ok(view) => view,
+            Err(err) => {
+                return page.update(cx, |page, cx| {
+                    page.say(format!("{err:#}"), false);
+                    cx.notify();
+                });
+            }
+        };
+        let weak = page.downgrade();
+        let follow = vec![
+            cx.observe_in(&view, window, move |this, _, window, cx| {
+                if let Some(page) = weak.upgrade() {
+                    this.page_followed(&page, window, cx);
+                }
+            }),
+            cx.subscribe_in(&view, window, move |this, _, event: &DraftEvent, window, cx| {
+                this.page_asks(&root, event, window, cx)
+            }),
+        ];
+        page.update(cx, |page, cx| {
+            page.shows = Shows::View(view);
+            page.stale.clear();
+            page._follow = follow;
+            cx.notify();
+        });
+    }
+
+    /// `page`'s view changed: a lobby that started or took up an event is
+    /// that event's tab now, or shows the tab that has it already.
+    fn page_followed(&mut self, page: &Entity<LimitedPage>, window: &mut Window, cx: &mut Context<Self>) {
+        let (view, started) = {
+            let this = page.read(cx);
+            let Some(view) = this.view() else { return };
+            let event = view.read(cx).shown_event();
+            let started = event.filter(|d| this.spot == Spot::Lobby && !d.id.is_empty()).map(EventSummary::of);
+            (view.clone(), started)
+        };
+        let Some(event) = started else { return };
+        let spot = Spot::Event(event.id);
+        let path = spot.path(page.read(cx).root());
+        let is_there = |item: &TabItem, cx: &App| item.path(cx) == path;
+        if self.all_items().any(|item| is_there(item, cx)) {
+            view.update(cx, |view, cx| view.back_to_lobby(cx));
+            self.show_existing(is_there, window, cx);
+            return;
+        }
+        page.update(cx, |page, cx| {
+            page.be(spot, Some(event.title));
+            cx.notify();
+        });
+        self.save_session(cx);
+        cx.notify();
+    }
+
+    /// What a set's tab asks of the workspace, or of Play Mode's window.
+    fn page_asks(&mut self, root: &Path, event: &DraftEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            DraftEvent::Changed(file) => self.event_written(root, file, cx),
+            DraftEvent::Open(path) => cx.emit(LimitedEvent::Open(path.clone())),
+            DraftEvent::Editor(_, EditorTask::SetUpAi) => self.open_setup(crate::setup::SetupPage::Ai, window, cx),
+            DraftEvent::Editor(at, task) => {
+                let root = at.clone().unwrap_or_else(|| root.to_path_buf());
+                cx.emit(LimitedEvent::Editor(root, task.clone()));
+            }
+            DraftEvent::Games(event) => {
+                let result = self.open_set_lobby(root, event.as_deref(), window, cx);
+                self.say_error(result, cx);
+            }
+            // Play Mode's old window's own.
+            DraftEvent::Library | DraftEvent::Limited(_) => {}
+        }
+    }
+
+    // ---- What a row's menu does to an event ----
+
+    /// Closes an unfinished event and its tabs, which stops its bots.
+    pub(super) fn close_limited_event(
+        &mut self,
+        root: &Path,
+        id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> anyhow::Result<()> {
+        crate::draft_view::close_event(root, id, cx)?;
+        self.close_path(&Spot::Event(id.to_owned()).path(root), window, cx);
+        self.event_written(root, &format!("drafts/{id}.json"), cx);
+        Ok(())
+    }
+
+    pub(super) fn reopen_event(&mut self, root: &Path, id: &str, cx: &mut Context<Self>) -> anyhow::Result<()> {
+        self.change_event(root, id, cx, |d| d.closed = false)
+    }
+
+    pub(super) fn change_event(
+        &mut self,
+        root: &Path,
+        id: &str,
+        cx: &mut Context<Self>,
+        edit: impl FnOnce(&mut card::draft::Draft),
+    ) -> anyhow::Result<()> {
+        crate::draft_view::change_event(root, id, cx, |d| {
+            edit(d);
+            Ok(())
+        })?;
+        self.event_written(root, &format!("drafts/{id}.json"), cx);
+        Ok(())
+    }
+}

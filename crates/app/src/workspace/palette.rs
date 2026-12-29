@@ -70,6 +70,8 @@ pub(super) enum PaletteKind {
     DuplicateDeck(String),
     /// A saved game of the set or library in this folder, by its permanent ID.
     RenameGame(PathBuf, String),
+    /// Limited's Add Set…: these sets' folders, then a folder to choose.
+    AddLimitedSet(Vec<PathBuf>),
 }
 
 pub(super) struct OpenPalette {
@@ -169,6 +171,7 @@ impl Workspace {
                             tab.update(cx, |tab, cx| tab.pick_card(pick, &names[*ix], window, cx));
                         }
                     }
+                    PaletteKind::AddLimitedSet(paths) => this.add_set_chosen(paths.get(*ix).cloned(), window, cx),
                     PaletteKind::FlagNote(_)
                     | PaletteKind::NewCreatureType
                     | PaletteKind::NewLoreName(..)

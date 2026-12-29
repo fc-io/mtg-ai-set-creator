@@ -150,6 +150,9 @@ impl Workspace {
         if self.is_game_path(path) {
             return Some(self.game_tree_path(path));
         }
+        if self.limited_spot(path).is_some() {
+            return Some(path.to_path_buf());
+        }
         if super::set_views::Virtual::of(&root, path).is_some() {
             return Some(path.to_path_buf());
         }
@@ -186,7 +189,10 @@ impl Workspace {
         let root = self.root(cx);
         let mut changed = false;
         // Limited's sets lie outside its own folder, and are folders here.
-        let of_set = self.set_of_game(&path).map(Path::to_path_buf);
+        let of_set = self
+            .set_of_game(&path)
+            .map(Path::to_path_buf)
+            .or_else(|| self.limited_spot(&path).map(|(set, _)| set.root.clone()));
         let within = |folder: &Path| match &of_set {
             Some(set) => folder.starts_with(set),
             None => folder != root && folder.starts_with(&root),
@@ -207,7 +213,9 @@ impl Workspace {
             changed |= opened;
         }
         // A file the tree hasn't listed yet: tried again as the next frame draws.
-        if !self.is_game_path(&path) && !self.entries.iter().any(|entry| entry.path == path) {
+        // Limited's events are listed once they are read.
+        let live = self.is_game_path(&path) || self.limited_row_there(&path);
+        if !live && !self.entries.iter().any(|entry| entry.path == path) {
             return changed;
         }
         self.revealed = Some(path.clone());
@@ -264,6 +272,11 @@ impl Workspace {
         if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
             return;
         }
+        // Nor deal packs, or put an event's bots to work: Limited's rows
+        // open with Space, Enter or a click.
+        if self.kind() == WorkspaceKind::Limited {
+            return;
+        }
         let had_tab = self.all_items().any(|tab| tab.path(cx) == path);
         let previous = self.tree_preview.take();
         self.open_path(path.clone(), window, cx);
@@ -297,7 +310,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.tree_selected = Some(path.clone());
-        if is_dir {
+        if is_dir && !self.is_limited_event(&path) {
             self.toggle_expanded(path, cx);
             return;
         }
@@ -331,7 +344,7 @@ impl Workspace {
             self.move_in_tree(Move::First, window, cx);
             return;
         };
-        if row.is_dir {
+        if row.is_dir && !self.is_limited_event(&row.path) {
             if self.filter_query(cx).is_none() {
                 self.toggle_expanded(row.path, cx);
             }

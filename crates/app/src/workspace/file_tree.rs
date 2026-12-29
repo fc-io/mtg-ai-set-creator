@@ -480,6 +480,7 @@ impl Workspace {
                             .child(self.kind().title()),
                     )
                     .when(self.is_constructed(), |el| el.child(self.render_new_collection(cx)))
+                    .when(self.limited.is_some(), |el| el.child(self.render_add_set(cx)))
                     .when(self.is_set_editor(), |el| {
                         el.child(
                             div()
@@ -568,9 +569,13 @@ impl Workspace {
                     })
                     .when(self.is_constructed() && self.collections().is_empty(), |el| {
                         el.child(self.render_no_collections(cx))
+                    })
+                    .when(self.limited.is_some() && self.limited_sets().is_empty(), |el| {
+                        el.child(self.render_no_sets(cx))
                     }),
             )
-            .child(
+            // Limited archives nothing: a set's archive is in its editor.
+            .children((self.kind() != WorkspaceKind::Limited).then(|| {
                 div()
                     .id("tree-archive")
                     .debug_selector(|| "tree-archive".into())
@@ -591,8 +596,8 @@ impl Workspace {
                     .child(div().flex_1())
                     .when(self.archive_count > 0, |el| {
                         el.child(div().text_color(colors.text_placeholder).child(self.archive_count.to_string()))
-                    }),
-            )
+                    })
+            }))
     }
 }
 

@@ -10,6 +10,10 @@
 //! - `play:<command>` drives Play Mode: `play:home`, `play:lobby`,
 //!   `play:set=1` (the set picker's second set), `play:games`,
 //!   `play:constructed`, `play:decks`, `play:closed`,
+//! - `limited:<command>` opens Limited's workspace (`limited:open`) and
+//!   drives it: `limited:add=SWE`, `limited:lobby=SWE`,
+//!   `limited:pick-order=SWE`, `limited:split`
+//!   (`crate::workspace::limited::script`),
 //! - `simulator` targets the open Play Mode window; `editor` returns,
 //! - `help` opens Help ▸ Keyboard Shortcuts from the window targeted, and
 //!   `shortcuts` targets that page's window,
@@ -208,6 +212,22 @@ pub fn run_script(window: AnyWindowHandle, workspace: Entity<crate::workspace::W
                             }),
                             None => eprintln!("screenshot: deck:{command}: Play Mode has no Play library"),
                         }
+                    })
+                    .ok();
+                }
+                ("limited", _) => {
+                    let command = arg.to_string();
+                    if command == "open" {
+                        cx.update(crate::workspace::open_limited_workspace);
+                        continue;
+                    }
+                    let shown = cx.update(|cx| crate::workspace::limited_workspace(cx));
+                    let Some((play, workspace)) = shown else {
+                        eprintln!("screenshot: Limited's workspace isn't open");
+                        continue;
+                    };
+                    cx.update_window(play, |_, window, cx| {
+                        workspace.update(cx, |workspace, cx| workspace.script_limited(&command, window, cx));
                     })
                     .ok();
                 }

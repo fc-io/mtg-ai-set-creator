@@ -24,8 +24,8 @@ use card::fresh::FreshField;
 
 use crate::workspace::*;
 use MenuBar::{
-    App as AppMenu, Card as CardMenu, Decks as DecksMenu, Edit, File, GitHub, Help, Play as PlayMenu,
-    Print as PrintMenu, Set, View as ViewMenu, Window,
+    App as AppMenu, Card as CardMenu, Decks as DecksMenu, Edit, File, GitHub, Help, Limited as LimitedMenu,
+    Play as PlayMenu, Print as PrintMenu, Set, View as ViewMenu, Window,
 };
 use gpui_kit::component::input;
 pub use when::{Scope, When};
@@ -35,13 +35,15 @@ mod when;
 pub use history::History;
 
 /// Which windows have a command: a set's editor, Play Mode's Constructed
-/// (the same workspace on the Play library), or both. Whether Limited has
-/// it too is said apart ([`Command::limited`]).
+/// (the same workspace on the Play library), or both; or Limited alone.
+/// Whether Limited has one of the others' too is said apart
+/// ([`Command::limited`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Place {
     Set,
     Constructed,
     Both,
+    Limited,
 }
 
 /// What the active card tab's card allows, as its sidebar decides
@@ -172,6 +174,8 @@ pub enum MenuBar {
     View,
     /// Constructed's collections and decks (`workspace/constructed/`).
     Decks,
+    /// Limited's sets, where Constructed has Decks (`workspace/limited/`).
+    Limited,
     Card,
     Set,
     Print,
@@ -183,12 +187,13 @@ pub enum MenuBar {
 }
 
 impl MenuBar {
-    pub const ALL: [MenuBar; 12] = [
+    pub const ALL: [MenuBar; 13] = [
         MenuBar::App,
         MenuBar::File,
         MenuBar::Edit,
         MenuBar::View,
         MenuBar::Decks,
+        MenuBar::Limited,
         MenuBar::Card,
         MenuBar::Set,
         MenuBar::Print,
@@ -216,6 +221,7 @@ impl MenuBar {
             MenuBar::Edit => "Edit",
             MenuBar::View => "View",
             MenuBar::Decks => "Decks",
+            MenuBar::Limited => "Limited",
             MenuBar::Card => "Card",
             MenuBar::Set => "Set",
             MenuBar::Print => "Print",
@@ -312,11 +318,17 @@ impl Command {
         self
     }
 
+    /// In Limited only.
+    const fn only_limited(mut self) -> Command {
+        self.place = Place::Limited;
+        self.and_limited()
+    }
+
     /// Whether the window `state` is of has it.
     fn here(&self, state: &MenuState) -> bool {
         match state.kind() {
-            WorkspaceKind::Set => self.place != Place::Constructed,
-            WorkspaceKind::Constructed => self.place != Place::Set,
+            WorkspaceKind::Set => matches!(self.place, Place::Set | Place::Both),
+            WorkspaceKind::Constructed => matches!(self.place, Place::Constructed | Place::Both),
             WorkspaceKind::Limited => self.limited,
         }
     }
@@ -969,6 +981,31 @@ pub static COMMANDS: &[Command] = &[
     command("Play Mode: Constructed Games", When::Always, || Box::new(OpenConstructedGames))
         .menu(PlayMenu, 40)
         .constructed(),
+    // Limited (workspace/limited/): on the active tab's set.
+    command("Limited: Add Set…", When::Always, || Box::new(AddLimitedSet)).menu(LimitedMenu, 10).only_limited(),
+    command("Limited: Draft Lobby", When::Always, || Box::new(OpenDraftLobby))
+        .menu(LimitedMenu, 20)
+        .separated()
+        .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
+    command("Limited: Game Lobby", When::Always, || Box::new(OpenLimitedGames))
+        .menu(LimitedMenu, 30)
+        .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
+    command("Limited: Pick Order", When::Always, || Box::new(OpenPickOrder))
+        .menu(LimitedMenu, 40)
+        .separated()
+        .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
+    command("Limited: Set Analytics", When::Always, || Box::new(OpenSetAnalytics))
+        .menu(LimitedMenu, 50)
+        .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
+    command("Limited: Remove Set from Limited", When::Always, || Box::new(RemoveLimitedSet))
+        .menu(LimitedMenu, 60)
+        .separated()
+        .enabled_if(|s| s.scope.limited_set)
+        .only_limited(),
     command("View: Enter Full Screen", When::Always, || Box::new(ToggleDraftFullscreen))
         .menu(ViewMenu, 140)
         .separated()

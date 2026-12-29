@@ -100,6 +100,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
         TabItem::FormatCards(view) => plain(format!("{} · Cards", view.read(cx).collection_name()).into()),
         TabItem::Games(view) => plain(view.read(cx).tab_title().into()),
+        TabItem::Limited(page) => plain(page.read(cx).title()),
         TabItem::Decks(view) => plain(format!("{} · Overview", view.read(cx).collection_name()).into()),
     }
 }
@@ -128,7 +129,7 @@ impl Workspace {
             match self.kind() {
                 WorkspaceKind::Set => crate::setup::welcome::render(cx),
                 WorkspaceKind::Constructed => crate::setup::welcome::render_constructed(cx),
-                WorkspaceKind::Limited => div().flex_1().into_any_element(),
+                WorkspaceKind::Limited => crate::setup::welcome::render_limited(self.limited_sets().is_empty(), cx),
             }
         } else {
             self.render_member(&self.center.root, Vec::new(), window, cx)
@@ -273,6 +274,7 @@ impl Workspace {
             TabItem::FormatCards(view) => view.clone().into_any_element(),
             TabItem::Decks(view) => view.clone().into_any_element(),
             TabItem::Games(view) => view.clone().into_any_element(),
+            TabItem::Limited(page) => page.clone().into_any_element(),
             TabItem::Image(path) if crate::symbol_preview::is_symbol_file(&self.root(cx), path) => {
                 let set = self.project.read(cx).set.clone();
                 crate::symbol_preview::view(&self.root(cx), path, &set, cx)

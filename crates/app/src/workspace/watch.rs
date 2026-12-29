@@ -190,6 +190,7 @@ impl Workspace {
             let set = set_changed.then(|| self.project.read(cx).set.clone());
             view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
         }
+        super::drafts::limited::set_files_changed(&root, &paths, cx);
         let pages = std::cell::OnceCell::new();
         for tab in self.all_items() {
             match tab {
@@ -234,6 +235,7 @@ impl Workspace {
                 | TabItem::Setup(_)
                 | TabItem::FormatCards(_)
                 | TabItem::Games(_)
+                | TabItem::Limited(_)
                 | TabItem::Decks(_) => {}
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Keywords(view) => view.update(cx, |view, cx| view.files_changed(&paths, window, cx)),

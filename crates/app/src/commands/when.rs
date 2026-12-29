@@ -35,6 +35,9 @@ pub struct Scope {
     /// In Constructed: Undo Move or Copy has something to take back.
     pub transferred: bool,
     pub legacy_folders: bool,
+    /// In Limited: there is a set to act on (the active tab's, the tree's
+    /// selected one or the only one).
+    pub limited_set: bool,
 }
 
 impl When {

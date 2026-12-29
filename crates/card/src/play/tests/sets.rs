@@ -269,3 +269,36 @@ fn saving_over_a_sets_file_that_doesnt_read_keeps_every_set_this_app_knows() {
     library.save_sets(&sets).unwrap();
     assert_eq!(library.sets().0, sets);
 }
+
+#[test]
+fn the_sets_added_to_limited_are_kept_with_them() {
+    let (_dir, library) = library();
+    let text = "[[set]]\ncode = \"SWE\"\nname = \"Swedish\"\npath = \"/sets/swe\"\n\n\
+                [[set]]\ncode = \"NOR\"\nname = \"Norse\"\npath = \"/sets/nor\"\nmood = \"grim\"\n";
+    let text = match cfg!(windows) {
+        true => text.replace("\"/sets", "\"C:/sets"),
+        false => text.to_owned(),
+    };
+    std::fs::write(library.root().join(SETS_FILE), text).unwrap();
+    let (mut mine, problems) = library.sets();
+    assert!(problems.is_empty(), "{problems:?}");
+    assert_eq!(mine.in_limited().count(), 0, "known, not added");
+    let mut theirs = library.sets().0;
+    assert!(mine.set_in_limited("NOR", true) && !mine.set_in_limited("NOR", true));
+    assert!(!mine.set_in_limited("XYZ", true));
+    library.save_sets(&mine).unwrap();
+    // Another app, which read the file before, adds the other.
+    assert!(theirs.set_in_limited("SWE", true));
+    library.save_sets(&theirs).unwrap();
+    let codes =
+        |library: &Library| -> Vec<String> { library.sets().0.in_limited().map(|set| set.code.clone()).collect() };
+    assert_eq!(codes(&library), ["SWE", "NOR"]);
+    let text = std::fs::read_to_string(library.root().join(SETS_FILE)).unwrap();
+    assert!(text.contains("mood") && text.matches("in_limited = true").count() == 2, "{text}");
+    // Taken out: the set stays known, and the file says nothing of it.
+    let mut mine = library.sets().0;
+    assert!(mine.set_in_limited("SWE", false));
+    library.save_sets(&mine).unwrap();
+    assert_eq!(codes(&library), ["NOR"]);
+    assert_eq!(library.sets().0.list().len(), 2);
+}

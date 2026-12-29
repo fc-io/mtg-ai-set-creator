@@ -13,7 +13,7 @@
 //!
 //! - Sets the file has and this `Sets` doesn't know (another app
 //!   registered them) stay.
-//! - A field changed here (name, folder, unknown fields) takes
+//! - A field changed here (name, folder, in Limited, unknown fields) takes
 //!   the value here, even when the other app changed it too: the last
 //!   writer wins that field. Fields not changed here keep the file's.
 //! - A set removed here ([`Sets::forget`], or folded away by
@@ -119,6 +119,9 @@ pub(super) fn merge(mine: &Sets, disk: &Sets) -> Sets {
                 if set.name != was.name {
                     there.name = set.name.clone();
                 }
+                if set.in_limited != was.in_limited {
+                    there.in_limited = set.in_limited;
+                }
                 if set.extra != was.extra {
                     there.extra = set.extra.clone();
                 }
@@ -134,6 +137,7 @@ pub(super) fn merge(mine: &Sets, disk: &Sets) -> Sets {
                 if same_place(&out.sets[at].path, &set.path) {
                     let there = &mut out.sets[at];
                     (there.name, there.extra) = (set.name.clone(), set.extra.clone());
+                    there.in_limited |= set.in_limited;
                 }
             }
             (None, None) => {
@@ -183,7 +187,10 @@ fn fold_into(out: &mut Sets, code: &str) {
         .collect();
     for other in others {
         let limited = out.limited.as_deref() == Some(other.as_str());
-        out.remove(&other);
+        let listed = out.remove(&other).is_some_and(|other| other.in_limited);
+        if let Some(set) = out.sets.iter_mut().find(|set| set.code == code) {
+            set.in_limited |= listed;
+        }
         if limited {
             out.limited = Some(code.to_owned());
         }

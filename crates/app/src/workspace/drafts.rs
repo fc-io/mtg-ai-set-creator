@@ -22,6 +22,7 @@ use super::{CloseActiveTab, MinimizeWindow, ResetZoom, Workspace, ZoomIn, ZoomOu
 use crate::draft_view::{DraftEvent, DraftView, Mode, Play};
 use crate::{theme, zoom};
 
+pub(crate) mod limited;
 pub(crate) mod placement;
 mod routes;
 #[cfg(test)]
@@ -30,12 +31,12 @@ pub(super) mod tests;
 /// The window and its view. Only the native window holds them alive:
 /// closing it releases the view, its tasks and its routes.
 #[derive(Default)]
-struct PlayModeWindow(Option<(AnyWindowHandle, WeakEntity<DraftView>)>);
+struct PlayModeWindow(Option<(AnyWindowHandle, WeakEntity<DraftView>, WeakEntity<Simulator>)>);
 impl Global for PlayModeWindow {}
 
 /// Play Mode's window and view, if it is open.
 pub(crate) fn play_mode(cx: &App) -> Option<(AnyWindowHandle, Entity<DraftView>)> {
-    let (handle, view) = cx.try_global::<PlayModeWindow>()?.0.as_ref()?;
+    let (handle, view, _) = cx.try_global::<PlayModeWindow>()?.0.as_ref()?;
     Some((*handle, view.upgrade()?))
 }
 
@@ -74,7 +75,7 @@ pub(super) fn library_dir() -> Option<PathBuf> {
 
 /// The sets Play Mode may know: the editors' and those the app knows of
 /// (`crate::play_library::candidates`).
-fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
+pub(super) fn candidates(editors: &[PathBuf]) -> Vec<card::play::Candidate> {
     let mut all = crate::play_library::candidates(editors.first().map(PathBuf::as_path));
     for root in editors.iter().skip(1) {
         all.extend(crate::play_library::candidates_from(Some(root), &[], None));
@@ -98,6 +99,13 @@ fn open(
     cx: &mut App,
 ) -> anyhow::Result<Entity<DraftView>> {
     let view = open_window(set.clone(), switch, editors, display, cx)?;
+    if mode == Some(Mode::Limited) && !switch && limited::is_on(cx) {
+        limited::show(cx);
+        return Ok(view);
+    }
+    if mode.is_some() {
+        limited::hide(cx);
+    }
     match mode {
         Some(Mode::Limited) => view.update(cx, |view, cx| view.open_limited_in(set, cx)),
         Some(_) => view.update(cx, |view, cx| view.open_mode(mode, cx)),
@@ -123,7 +131,8 @@ fn open_window(
         handle
             .update(cx, |_, window, cx| {
                 window.activate_window();
-                view.read(cx).focus_handle(cx).focus(window, cx);
+                let limited = limited::shown(cx).map(|(_, workspace)| workspace.focus_handle(cx));
+                limited.unwrap_or_else(|| view.read(cx).focus_handle(cx)).focus(window, cx);
             })
             .ok();
         return Ok(view);
@@ -236,6 +245,9 @@ struct Simulator {
     title_bar_should_move: bool,
     placement: Option<placement::Placement>,
     routes: routes::Routes,
+    /// Limited's workspace ([`limited`]), once opened, and whether it shows.
+    limited: Option<Entity<Workspace>>,
+    limited_shown: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -264,7 +276,7 @@ impl Simulator {
             let checks = pages.read(cx).close_checks();
             checks.iter().all(|check| check(window, cx))
         });
-        cx.set_global(PlayModeWindow(Some((handle, view.downgrade()))));
+        cx.set_global(PlayModeWindow(Some((handle, view.downgrade(), cx.weak_entity()))));
         #[cfg(test)]
         cx.set_global(Shell(cx.weak_entity()));
         let subscriptions = vec![
@@ -277,11 +289,13 @@ impl Simulator {
             cx.observe_window_activation(window, |this, window, cx| {
                 if window.is_window_active() {
                     this.activated(cx);
+                    this.limited_activated(window, cx);
                 }
             }),
             cx.on_window_closed(move |cx, id| {
                 if id == handle.window_id() {
-                    let ours = |global: &PlayModeWindow| global.0.as_ref().is_some_and(|(window, _)| *window == handle);
+                    let ours =
+                        |global: &PlayModeWindow| global.0.as_ref().is_some_and(|(window, ..)| *window == handle);
                     if cx.try_global::<PlayModeWindow>().is_some_and(ours) {
                         cx.set_global(PlayModeWindow(None));
                     }
@@ -304,6 +318,8 @@ impl Simulator {
             placement: placement::Placement::capture(window, cx),
             title_bar_should_move: false,
             routes: Default::default(),
+            limited: None,
+            limited_shown: false,
             view,
             _subscriptions: subscriptions,
         };
@@ -338,7 +354,7 @@ impl Simulator {
             DraftEvent::Limited(root) => self.watch_limited(root.clone(), cx),
             DraftEvent::Open(path) => self.open_card(path.clone(), cx),
             DraftEvent::Editor(root, task) => self.editor_task(root.clone(), task.clone(), cx),
-            // Only from a pane of the Limited workspace.
+            // Only from a pane, which Limited's workspace has.
             DraftEvent::Games(_) => {}
         }
     }
@@ -371,9 +387,9 @@ impl Simulator {
 
 impl Render for Simulator {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        // Constructed is the editor's workspace, whole: its title bar, its
+        // Constructed and Limited are the editor's workspace, whole: its title bar, its
         // menus and its zoom are its own.
-        let constructed = self.view.read(cx).shown_constructed();
+        let constructed = self.shown_limited().or_else(|| self.view.read(cx).shown_constructed());
         if constructed.is_none() && window.is_window_active() {
             crate::menus::update(
                 crate::commands::MenuState { draft_fullscreen: Some(window.is_fullscreen()), ..Default::default() },

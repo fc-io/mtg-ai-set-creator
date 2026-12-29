@@ -105,10 +105,8 @@ pub(super) struct GameTabs {
     suspended: bool,
 }
 
-/// What a set's game tabs ask of Play Mode's window. The set is its folder.
+/// What Limited's tabs ask of Play Mode's window. The set is its folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
-// Limited's window doesn't open yet, so only tests listen.
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum LimitedEvent {
     /// This file of the set was written, named from the set
     /// (`games/<id>.json`): to commit.
@@ -117,6 +115,8 @@ pub(crate) enum LimitedEvent {
     Open(PathBuf),
     /// Something to do in the set's editor.
     Editor(PathBuf, crate::draft_view::EditorTask),
+    /// The Play library's list of Limited's sets changed: to commit.
+    Library,
 }
 
 impl EventEmitter<LimitedEvent> for Workspace {}
@@ -125,7 +125,6 @@ impl Workspace {
     /// Limited's sets, in the tree's order: each has its own Active Games
     /// and Game Lobby. Called again as sets are added and removed; before
     /// the session is restored, as a tab of any other set isn't.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn show_games_of(&mut self, sets: &[PathBuf], cx: &mut Context<Self>) {
         debug_assert_eq!(self.kind(), super::kind::WorkspaceKind::Limited);
         let mut old = std::mem::take(&mut self.game_tabs.places);
@@ -188,15 +187,29 @@ impl Workspace {
         let (mut rows, mut count) = self.visible_entries(query);
         for place in &self.game_tabs.places {
             if place.library.is_some() {
-                self.push_game_rows(place, 0, false, query, rows.to_mut(), &mut count);
+                let found = self.push_active_rows(place, 0, false, query, rows.to_mut())
+                    + self.push_lobby_row(place, 0, false, query, rows.to_mut());
+                if let Some(count) = &mut count {
+                    *count += found;
+                }
                 continue;
             }
-            // A set's are in its folder.
-            let named = query.is_some_and(|q| q.matches_game(&place.name));
+            // A set's are in its folder, after its own rows ([`super::limited`]).
+            let set = self.limited_set(&place.root);
+            let name = set.map_or_else(|| place.name.clone(), |set| format!("{} {}", set.name, set.code));
+            let named = query.is_some_and(|q| q.matches_game(&name));
             let folder = rows.len();
             rows.to_mut().push(Entry { path: place.root.clone(), depth: 0, is_dir: true });
-            if query.is_some() || self.expanded.contains(&place.root) {
-                self.push_game_rows(place, 1, named, query, rows.to_mut(), &mut count);
+            let missing = set.is_some_and(|set| set.missing);
+            if !missing && (query.is_some() || self.expanded.contains(&place.root)) {
+                let rows = rows.to_mut();
+                let mut found = self.push_set_rows(&place.root, named, query, rows);
+                found += self.push_active_rows(place, 1, named, query, rows);
+                found += self.push_draft_lobby_row(&place.root, named, query, rows);
+                found += self.push_lobby_row(place, 1, named, query, rows);
+                if let Some(count) = &mut count {
+                    *count += found;
+                }
             }
             if query.is_some() && !named && rows.len() == folder + 1 {
                 rows.to_mut().pop();
@@ -205,38 +218,47 @@ impl Workspace {
         (rows, count)
     }
 
-    /// `place`'s Active Games and Game Lobby at `depth`: those `query`
-    /// finds, or `all`.
-    fn push_game_rows(
+    /// `place`'s Active Games at `depth`: those `query` finds, or `all`.
+    /// How many games.
+    fn push_active_rows(
         &self,
         place: &GamePlace,
         depth: usize,
         all: bool,
         query: Option<&tree_filter::Query>,
         rows: &mut Vec<Entry>,
-        count: &mut Option<usize>,
-    ) {
+    ) -> usize {
         let hits = |name: &str| all || query.is_none_or(|q| q.matches_game(name));
-        let mut found = 0;
         let dir = place.root.join(ACTIVE_GAMES);
         let whole = hits("Active Games");
         let matches = || place.active.iter().rev().filter(|(_, name)| whole || hits(name));
-        if whole || matches().next().is_some() {
-            rows.push(Entry { path: dir.clone(), depth, is_dir: true });
-            if query.is_some() || self.expanded.contains(&dir) {
-                for (id, _) in matches() {
-                    rows.push(Entry { path: resume_path(&place.root, id), depth: depth + 1, is_dir: false });
-                    found += 1;
-                }
-            }
+        if !whole && matches().next().is_none() {
+            return 0;
         }
-        if hits(LOBBY_LABEL) || hits("Games") {
-            rows.push(Entry { path: place.root.join(GAMES), depth, is_dir: false });
-            found += 1;
+        rows.push(Entry { path: dir.clone(), depth, is_dir: true });
+        if query.is_none() && !self.expanded.contains(&dir) {
+            return 0;
         }
-        if let Some(n) = count {
-            *n += found;
+        let games = matches().map(|(id, _)| resume_path(&place.root, id));
+        let before = rows.len();
+        rows.extend(games.map(|path| Entry { path, depth: depth + 1, is_dir: false }));
+        rows.len() - before
+    }
+
+    /// `place`'s Game Lobby at `depth`, if `query` finds it.
+    fn push_lobby_row(
+        &self,
+        place: &GamePlace,
+        depth: usize,
+        all: bool,
+        query: Option<&tree_filter::Query>,
+        rows: &mut Vec<Entry>,
+    ) -> usize {
+        if !(all || query.is_none_or(|q| q.matches_game(LOBBY_LABEL) || q.matches_game("Games"))) {
+            return 0;
         }
+        rows.push(Entry { path: place.root.join(GAMES), depth, is_dir: false });
+        1
     }
 
     /// The label and icon of a row [`Self::project_rows`] adds.
@@ -405,7 +427,6 @@ impl Workspace {
     /// A new Game Lobby of the set at `root`: with `event`, your latest
     /// build of that event in seat 1 (Play This Deck in its tab, which asks
     /// with [`crate::draft_view::DraftEvent::Games`]).
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn open_set_lobby(
         &mut self,
         root: &Path,

@@ -21,6 +21,7 @@ mod blocked;
 mod bot_options;
 pub(crate) mod bots;
 mod constructed_mode;
+mod event;
 mod frozen;
 mod home;
 mod insights;
@@ -37,6 +38,8 @@ mod start;
 mod table;
 
 pub(crate) use blocked::{EditorTask, cant_start, save_problem, unavailable};
+pub(crate) use event::{EventSummary, change_event, close_event};
+pub(crate) use pane::Part;
 pub(crate) use sets::Play;
 pub(crate) use setup::model_menu;
 pub(crate) use start::Mode;
@@ -58,7 +61,6 @@ pub enum DraftEvent {
     /// From a pane: show the set's Game Lobby, with your latest build of
     /// this event in seat 1. Its games are tabs of the workspace's own, so
     /// that a game has one table however many panes the set is in.
-    #[cfg_attr(not(test), expect(dead_code, reason = "the Limited workspace opens the lobby"))]
     Games(Option<String>),
 }
 
@@ -717,5 +719,7 @@ impl DraftView {
 
 #[cfg(test)]
 mod start_tests;
+#[cfg(test)]
+pub(crate) use tests::sample_copy;
 #[cfg(test)]
 mod tests;

@@ -143,6 +143,21 @@ pub fn unreadable(root: &Path) -> Vec<(String, anyhow::Error)> {
     found
 }
 
+/// The IDs of the saved drafts, unread: one that doesn't read is among them.
+pub fn ids(root: &Path) -> Result<Vec<String>> {
+    let dir = root.join("drafts");
+    if !directory_exists(&dir)? {
+        return Ok(Vec::new());
+    }
+    let mut ids = Vec::new();
+    for entry in fs::read_dir(dir)? {
+        let name = entry?.file_name();
+        ids.extend(name.to_str().and_then(|name| name.strip_suffix(".json")).map(str::to_owned));
+    }
+    ids.sort_unstable();
+    Ok(ids)
+}
+
 pub fn save(root: &Path, d: &Draft) -> Result<()> {
     check_id(&d.id)?;
     validate(d)?;

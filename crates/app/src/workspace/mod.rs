@@ -62,6 +62,7 @@ mod keyword_rename;
 mod keywords;
 mod kind;
 mod licenses;
+mod limited;
 #[cfg(test)]
 mod link_routes_tests;
 mod links;
@@ -174,6 +175,10 @@ pub use constructed::{
 pub(crate) use constructed::{Became, Unmade};
 pub use drafts::ToggleDraftFullscreen;
 pub(crate) use drafts::draft_menus;
+pub(crate) use drafts::limited::is_on as limited_is_on;
+#[cfg(feature = "screenshot")]
+pub(crate) use drafts::limited::{open_limited_workspace, shown as limited_workspace};
+pub(crate) use drafts::open_play_mode_in;
 #[cfg(feature = "screenshot")]
 pub(crate) use drafts::{open_play_mode, play_mode};
 pub use duplicate_set::DuplicateSet;
@@ -191,6 +196,7 @@ pub use keyword_rename::RenameKeyword;
 pub use keywords::{NewCardType, NewKeyword, OpenKeywords};
 pub use kind::WorkspaceKind;
 pub use licenses::OpenLicenses;
+pub use limited::{AddLimitedSet, OpenDraftLobby, OpenLimitedGames, OpenPickOrder, OpenSetAnalytics, RemoveLimitedSet};
 pub use lore::{
     AddCreatureTypesToLore, AgentCheckLoreConsistency, AgentExpandLorePage, AgentLinkToLore, AgentLoreFlavorText,
     AgentSuggestRelatedLore, DraftLore, NewCreatureType, NewLorePage, ToggleLoreAlwaysForAgent,
@@ -297,6 +303,8 @@ pub enum TabItem {
     FormatCards(Entity<crate::constructed_view::FormatCards>),
     Decks(Entity<crate::constructed_view::DecksOverview>),
     Games(Entity<crate::game_view::GameView>),
+    /// A set's Draft Lobby, overviews and events, in Limited ([`limited`]).
+    Limited(Entity<limited::LimitedPage>),
 }
 
 impl TabItem {
@@ -331,6 +339,7 @@ impl TabItem {
             TabItem::FormatCards(view) => view.read(cx).path(),
             TabItem::Decks(view) => view.read(cx).path(),
             TabItem::Games(view) => view.read(cx).tab_path(),
+            TabItem::Limited(page) => page.read(cx).path(),
         }
     }
 }
@@ -342,6 +351,10 @@ pub struct Workspace {
     /// What Play Mode's Constructed adds, when this is it
     /// ([`constructed`]): its project is the Play library.
     constructed: Option<Box<constructed::Constructed>>,
+    /// What its Limited does ([`limited`]).
+    limited: Option<limited::Limited>,
+    /// The title bar's Constructed ▾ or Limited ▾, while it is open.
+    play_menu: Option<constructed::play_menu::PlayMenu>,
     /// Whose games have tabs here, and which are in sight ([`games`]).
     game_tabs: games::GameTabs,
     /// The panes, each a row of tabs ([`pane`]), laid out by `center`
@@ -591,6 +604,8 @@ impl Workspace {
             project: cx.new(|_| Project::open(root.clone())),
             kind,
             constructed,
+            limited: None,
+            play_menu: None,
             game_tabs: Default::default(),
             panes: vec![pane::Pane::new(pane::PaneId(0))],
             center: pane_group::PaneGroup::new(pane::PaneId(0)),
@@ -836,6 +851,7 @@ impl Workspace {
         if path == self.root(cx).join(crate::draft_view::TAB_FILE) {
             return self.open_drafts(window, cx);
         }
+        let path = self.limited_target(path);
         self.project.update(cx, |project, _| project.touch_file(&path));
         if self.show_existing(|tab, cx| tab.path(cx) == path, window, cx) {
             return;
@@ -853,6 +869,10 @@ impl Workspace {
     fn new_file_item(&mut self, path: PathBuf, window: &mut Window, cx: &mut Context<Self>) -> Option<TabItem> {
         if let Some(item) = self.new_virtual_item(&path, window, cx) {
             return Some(item);
+        }
+        if self.kind() == WorkspaceKind::Limited {
+            // Never a set's own files: its editor has those.
+            return self.new_limited_page(&path, window, cx);
         }
         let play = self.play_tab(&path, window, cx);
         let ext = path.extension().map(|ext| ext.to_string_lossy().to_lowercase()).unwrap_or_default();

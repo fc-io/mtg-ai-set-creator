@@ -489,6 +489,7 @@ For tests and screenshots only (not settings):
 | `MTG_ART_TIMINGS_FILE` | Use another `art-timings.toml` (art batches' paces, for estimates) | [art.md](art.md#estimates) |
 | `MTG_UPDATE_FEED` | Turn on automatic updates in any build (even one made without `MTG_UPDATES_ENABLED`) and take them from this feed: a folder `script/pack-velopack` wrote into, a URL serving one, or a GitHub repository's address. Only an app installed by Velopack updates | [production-builds.md](production-builds.md#testing-updates) |
 | `MTG_UPDATE_TOKEN` | A GitHub token for reading the update feed from a private repository's releases | [production-builds.md](production-builds.md#testing-updates) |
+| `MTG_LIMITED_WORKSPACE` | `1`: Play Mode ▸ Limited opens Limited's new workspace, which is still being built, in place of the old view | [development.md](development.md#play-mode-and-a-sets-files) |
 | `MTG_SCREENSHOT_STEPS` | Script offscreen screenshots (`screenshot` feature). The run gets a sets folder of its own in the temporary folder, never `~/Documents/MTG Sets` | [development.md](development.md#tests) |
 | `MTG_SCREENSHOT_AI` | `1`: let a run scripted by `MTG_SCREENSHOT_STEPS` look for the Codex and Claude CLIs on the `PATH` (off by default, so a screenshot run sends no requests; a path set in Settings is used either way) | [development.md](development.md#tests) |
 | `UPDATE_GOLDEN=1` | Accept new golden images in `cargo test -p card_render` | [development.md](development.md#tests) |

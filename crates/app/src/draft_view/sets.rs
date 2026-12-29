@@ -319,7 +319,7 @@ impl DraftView {
     }
 
     /// Stops both tables' bots, as leaving the Games page does.
-    pub(super) fn leave_games(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn leave_games(&mut self, cx: &mut Context<Self>) {
         if let Some(view) = &self.constructed_view {
             view.update(cx, |view, cx| view.sync_game_visibility(false, cx));
         }

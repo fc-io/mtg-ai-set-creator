@@ -206,6 +206,7 @@ impl Simulator {
         let Some(root) = self.view.read(cx).library().map(|library| library.root().to_path_buf()) else { return };
         self.routes.library_watch = self.watch(&root, cx, |this, paths, cx| {
             this.view.update(cx, |view, cx| view.library_changed(&paths, cx));
+            this.limited_library_changed(cx);
             this.library_changed(cx);
         });
     }
@@ -264,6 +265,7 @@ impl Simulator {
         let cards_changed = paths
             .iter()
             .any(|path| card::project::is_card_file(path) || (path.starts_with(&cards) && path.extension().is_none()));
+        self.limited_set_files(root, &paths, cx);
         self.view.update(cx, |view, cx| view.files_changed(&paths, set, cards_changed, cx));
     }
 

@@ -664,7 +664,10 @@ Help
         let constructed = MenuState { constructed: Some(false), scope: deck, ..MenuState::default() };
         let remote = Some("https://github.com/fc-io/nordic.git".into());
         let shared_collection = MenuState { remote, conflicts: true, ..constructed.clone() };
-        let states = [creature_tab(), everything, constructed, shared_collection];
+        // And Limited's, on a set.
+        let set = Scope { limited_set: true, ..Scope::default() };
+        let limited = MenuState { limited: Some(false), scope: set, ..MenuState::default() };
+        let states = [creature_tab(), everything, constructed, shared_collection, limited];
         let trees: Vec<_> = states.iter().map(tree).collect();
         for command in COMMANDS {
             let Some(spot) = command.menu else { continue };

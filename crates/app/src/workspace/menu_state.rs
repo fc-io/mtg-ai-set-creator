@@ -48,6 +48,7 @@ impl Workspace {
                 collection_file: tab.is_some_and(|tab| {
                     matches!(tab.kind(), crate::card_tab::TabKind::Collection | crate::card_tab::TabKind::Format)
                 }),
+                limited_set: self.active_limited_set(cx).is_some_and(|set| !set.missing),
                 collection: self.is_constructed() && self.active_collection(cx).is_some(),
                 imported: self.can_undo_import(),
                 transferred: self.can_undo_transfer(),

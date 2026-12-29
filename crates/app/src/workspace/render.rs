@@ -171,7 +171,8 @@ impl Workspace {
             WorkspaceKind::Constructed => {
                 self.active_collection(cx).and_then(|f| self.collection(&f).map(|f| f.name.clone())).unwrap_or_default()
             }
-            WorkspaceKind::Limited => String::new(),
+            // The active tab's set.
+            WorkspaceKind::Limited => self.active_limited_set(cx).map(|set| set.code.clone()).unwrap_or_default(),
         };
         title_bar_frame(window, cx, |this: &mut Self| &mut this.title_bar_should_move)
             .children(menu_bar)
@@ -216,9 +217,7 @@ impl Workspace {
             .child(label)
             .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child("▾"));
         match kind {
-            WorkspaceKind::Constructed => self.render_play_menu(name, cx).into_any_element(),
-            // Its menu comes with its workspace.
-            WorkspaceKind::Limited => name.into_any_element(),
+            WorkspaceKind::Constructed | WorkspaceKind::Limited => self.render_play_menu(name, cx).into_any_element(),
             WorkspaceKind::Set => {
                 name.on_click(cx.listener(|this, _, window, cx| this.toggle_switcher(window, cx))).into_any_element()
             }
@@ -240,7 +239,7 @@ impl Workspace {
         let count = match self.kind() {
             WorkspaceKind::Set => format!("{} cards", self.card_count()),
             WorkspaceKind::Constructed => self.library_counts(),
-            WorkspaceKind::Limited => String::new(),
+            WorkspaceKind::Limited => self.limited_counts(),
         };
         let project = self.project.read(cx);
         let update = crate::updates::status_item(&project.root, cx);
@@ -497,6 +496,7 @@ impl Render for Workspace {
         if self.reveal_active_tab(window, cx) {
             self.redraw_tree(cx);
         }
+        self.follow_limited(cx);
         self.take_pending_resolve(window, cx);
         self.push_menu_state(window, cx);
         // A deck's section that fills the window.
@@ -512,7 +512,7 @@ impl Render for Workspace {
         let root = match self.kind() {
             WorkspaceKind::Set => self.set_actions(root, cx),
             WorkspaceKind::Constructed => self.constructed_actions(root, cx),
-            WorkspaceKind::Limited => root,
+            WorkspaceKind::Limited => self.limited_actions(root, cx),
         };
         super::tree_moves::drag_follows_keys(self.menu_bar_keys(root, cx))
             .relative()

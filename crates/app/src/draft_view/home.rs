@@ -293,11 +293,7 @@ impl DraftView {
             self.current = None;
             self.page = Page::History;
         }
-        self.change_saved(id, cx, |record| {
-            ensure!(record.unfinished(), "A finished draft stays: exclude it from the rankings instead.");
-            record.closed = true;
-            Ok(())
-        })?;
+        self.change_saved(id, cx, event::close)?;
         self.refresh();
         Ok(())
     }

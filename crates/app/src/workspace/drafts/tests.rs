@@ -772,3 +772,85 @@ fn a_blocked_draft_is_put_right_in_the_editor_and_starts(cx: &mut TestAppContext
     ask(EditorTask::OpenSet, cx);
     assert!(workspace.read_with(cx, |this, _| this.switcher.is_some()), "opened, never toggled shut");
 }
+
+/// With its development switch on, Play Mode ▸ Limited shows Limited's
+/// workspace; without it, the old view, as before.
+#[gpui_kit::test]
+fn the_switch_opens_limiteds_workspace_and_the_title_bar_leaves_it(cx: &mut TestAppContext) {
+    use super::limited::{On, shown};
+    use crate::draft_view::Mode;
+    use crate::workspace::{OpenPlayLimited, kind::WorkspaceKind};
+    use gpui_kit::Modifiers;
+    let _library = library();
+    let dir = set_folder("name = \"Test\"\n", &[]);
+    let (workspace, cx) = open_on(dir.path(), cx);
+    cx.update(|_, cx| crate::workspace::bind_keys(cx));
+    let mode = |cx: &mut VisualTestContext| cx.update(|_, cx| play_mode(cx).and_then(|(_, view)| view.read(cx).mode()));
+    let limited = |cx: &mut VisualTestContext| {
+        workspace.update_in(cx, |this, window, cx| {
+            this.focus_handle(cx).focus(window, cx);
+            window.dispatch_action(Box::new(OpenPlayLimited), cx);
+        });
+        cx.run_until_parked();
+    };
+    limited(cx);
+    assert!(cx.update(|_, cx| shown(cx)).is_none());
+    assert_eq!(mode(cx), Some(Mode::Limited), "the old view");
+    cx.update(|_, cx| cx.set_global(On));
+    limited(cx);
+    let (handle, view) = cx.update(|_, cx| shown(cx)).expect("the workspace");
+    assert_eq!(view.read_with(cx, |this, _| this.kind()), WorkspaceKind::Limited);
+    // Limited ▾ ▸ Constructed, with the mouse; and back, with its tabs.
+    let mut play = VisualTestContext::from_window(handle, cx);
+    let draw = |cx: &mut VisualTestContext| {
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+    };
+    play.simulate_resize(size(px(1400.), px(900.)));
+    draw(&mut play);
+    play.update(|window, cx| window.click("titlebar-switch-set", cx));
+    draw(&mut play);
+    let menu = play.debug_bounds("play-menu").expect("its menu");
+    let last = gpui_kit::point(menu.center().x, menu.bottom() - px(18.));
+    play.simulate_click(last, Modifiers::default());
+    draw(&mut play);
+    assert!(play.update(|_, cx| shown(cx)).is_none());
+    assert_eq!(mode(&mut play), Some(Mode::Constructed));
+    limited(cx);
+    assert_eq!(cx.update(|_, cx| shown(cx)).map(|(_, view)| view), Some(view), "the same, not another");
+}
+
+/// What a set's tab writes is committed in that set, and in no other: here
+/// two sets, neither open in an editor. The list of sets is the library's.
+#[gpui_kit::test]
+fn limiteds_sets_are_committed_each_on_its_own(cx: &mut TestAppContext) {
+    use super::limited::{On, shown};
+    use crate::workspace::games::LimitedEvent;
+    let library = library();
+    let editor = set_folder("name = \"Editor\"\n", &[]);
+    let sets = [set_folder("name = \"One\"\n", &[]), set_folder("name = \"Two\"\n", &[])];
+    let (workspace, cx) = open_on(editor.path(), cx);
+    cx.update(|_, cx| cx.set_global(On));
+    workspace.update_in(cx, |this, window, cx| this.open_drafts_in(crate::draft_view::Mode::Limited, window, cx));
+    cx.run_until_parked();
+    let (handle, view) = cx.update(|_, cx| shown(cx)).unwrap();
+    let roots = sets.each_ref().map(|set| card::platform::canonical_or_same(set.path()));
+    for root in &roots {
+        handle
+            .update(cx, |_, window, cx| {
+                view.update(cx, |this, cx| this.add_limited_set(root, window, cx)).unwrap();
+            })
+            .unwrap();
+    }
+    let file = "drafts/pick.json";
+    for root in &roots {
+        write_draft(root, file);
+        view.update(cx, |_, cx| cx.emit(LimitedEvent::Changed(root.clone(), file.into())));
+    }
+    settle(cx);
+    assert_eq!(roots.each_ref().map(|root| commits(root, file)), [1, 1]);
+    let library = card::play::Library::open(&library.path().join("play")).unwrap();
+    assert_eq!(library.sets().0.in_limited().count(), 2);
+    assert!(library.pending().unwrap().is_empty(), "{:?}", library.pending());
+}

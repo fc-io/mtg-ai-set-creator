@@ -112,6 +112,19 @@ pub fn render_constructed(cx: &App) -> AnyElement {
     frame(None, "Open a collection's Cards overview or a deck from the project tree", hints, cx)
 }
 
+/// Limited's, with no tab open: `empty` while no set is added.
+pub fn render_limited(empty: bool, cx: &App) -> AnyElement {
+    let hints = vec![
+        (format!("{} / {}", keys::label("secondary-b"), keys::label("secondary-r")), "toggle docks"),
+        (keys::label("secondary-shift-p"), "command palette"),
+    ];
+    let lead = match empty {
+        true => "Add a set in the project tree to draft and play it",
+        false => "Open a set's Draft Lobby or one of its events from the project tree",
+    };
+    frame(None, lead, hints, cx)
+}
+
 fn frame(welcome: Option<AnyElement>, lead: &'static str, hints: Vec<(String, &'static str)>, cx: &App) -> AnyElement {
     let colors = theme::colors(cx);
     div()

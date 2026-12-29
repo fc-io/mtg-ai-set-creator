@@ -156,6 +156,7 @@ fn commands_have_their_menus_names_and_sections(cx: &mut TestAppContext) {
                 Place::Both => section.part == Part::Common,
                 Place::Set => section.part == Part::SetCreation || name == "OpenDrafts",
                 Place::Constructed => section.part == Part::Constructed || name == "ToggleDraftFullscreen",
+                Place::Limited => section.part == Part::Limited,
             };
             if !right {
                 wrong.push(format!("{name} is in {}, its command is for {place:?}", section.title));

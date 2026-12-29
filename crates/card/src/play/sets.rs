@@ -12,12 +12,17 @@
 //! code = "SWE"
 //! name = "Swedish Folk Tales"
 //! path = "/Users/ann/Documents/MTG Sets/Swedish Folk Tales"
+//! in_limited = true
 //!
 //! [[set]]
 //! code = "SWE2"
 //! name = "Swedish Folk Tales (copy)"
 //! path = "/Users/ann/Documents/MTG Sets/Swedish Folk Tales 2"
 //! ```
+//!
+//! `in_limited` marks the sets a person added to Limited, whose tree lists
+//! only those ([`Sets::set_in_limited`]). It sits with the set's code and
+//! folder, so the set keeps its place there when it moves or is missing.
 //!
 //! The rules ([`Sets::register`], [`Sets::relink`]):
 //!
@@ -61,6 +66,10 @@ const MAX_NAME: usize = 200;
 
 const HEADER: &str = "# The sets Play Mode knows. A deck names a card of one as CODE:card, so a\n# code keeps naming its set: when a set moves, change its path (Play Mode can\n# relink it), not its code.\n";
 
+fn is_false(on: &bool) -> bool {
+    !on
+}
+
 /// A set Play Mode knows.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct KnownSet {
@@ -71,6 +80,9 @@ pub struct KnownSet {
     pub name: String,
     /// Its folder, absolute (canonical when registered).
     pub path: PathBuf,
+    /// Whether it was added to Limited, whose tree lists only those.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub in_limited: bool,
     /// Fields this version doesn't know are kept as they were.
     #[serde(flatten)]
     pub extra: BTreeMap<String, toml::Value>,
@@ -336,6 +348,18 @@ impl Sets {
         changed
     }
 
+    /// The sets added to Limited, in the order they were registered.
+    pub fn in_limited(&self) -> impl Iterator<Item = &KnownSet> {
+        self.sets.iter().filter(|set| set.in_limited)
+    }
+
+    /// Adds the set `code` to Limited, or takes it out: only the list
+    /// changes, never the set or its drafts. Whether anything changed; an
+    /// unknown code changes nothing.
+    pub fn set_in_limited(&mut self, code: &str, on: bool) -> bool {
+        self.get_mut(code).is_some_and(|set| std::mem::replace(&mut set.in_limited, on) != on)
+    }
+
     /// The folder of the set a game's card stem comes from: `~set/SWE/x`
     /// ([`crate::decks::stem_for`]) is SWE's. Its art paths are relative
     /// to that folder.
@@ -404,7 +428,7 @@ impl Sets {
             }
             let code = self.free_code(&candidate.code, &name);
             out.added.push(code.clone());
-            self.sets.push(KnownSet { code, name, path, extra: BTreeMap::new() });
+            self.sets.push(KnownSet { code, name, path, in_limited: false, extra: BTreeMap::new() });
         }
         out
     }
@@ -427,6 +451,7 @@ impl Sets {
         if !name.is_empty() {
             set.name = name;
         }
+        set.in_limited |= dropped.as_ref().is_some_and(|dropped| dropped.in_limited);
         let Some(dropped) = dropped else { return Ok(None) };
         if self.limited.as_deref() == Some(dropped.code.as_str()) {
             self.limited = Some(code.to_owned());

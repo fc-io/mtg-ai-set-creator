@@ -114,8 +114,31 @@ fn open_desk(root: &Path, id: &str, cx: &mut App) -> Result<Entity<DraftView>> {
     Ok(desk)
 }
 
+/// Changes the saved event `id` of the set at `root`, on its desk when a
+/// pane has it open, so that one's next change doesn't find another draft in
+/// its place. One closed has its bots stopped.
+pub(super) fn change_event(
+    root: &Path,
+    id: &str,
+    cx: &mut App,
+    edit: impl FnOnce(&mut Draft) -> Result<()>,
+) -> Result<()> {
+    if let Some(desk) = desk_of(root, id, cx) {
+        return desk.update(cx, |v, cx| {
+            v.change_unstepped(cx, edit)?;
+            if v.current.as_ref().is_some_and(|d| d.closed) {
+                v.pause_bots();
+            }
+            cx.notify();
+            Ok(())
+        });
+    }
+    let mut record = store::read(root, id)?;
+    edit(&mut record)?;
+    store::save(root, &record)
+}
+
 /// Opening parts in panes: the workspace's, once Limited is one.
-#[cfg_attr(not(test), expect(dead_code, reason = "the Limited workspace opens parts in its tabs"))]
 impl DraftView {
     /// `part` of the set at `root` for a pane; with `event`, of that saved
     /// event, which every pane on it shares. The table, the deck, the
@@ -176,6 +199,11 @@ impl DraftView {
             (Part::PickOrder | Part::Games, _) => div(),
             (Part::Events | Part::Table | Part::Deck | Part::Results | Part::Replay, _) => self.home_page(window, cx),
         }
+    }
+
+    /// The event a pane shows: a lobby's too, once it became one.
+    pub(crate) fn shown_event(&self) -> Option<&Draft> {
+        self.current.as_ref()
     }
 
     pub(super) fn in_pane(&self) -> bool {
@@ -348,29 +376,15 @@ impl DraftView {
         }
     }
 
-    /// Changes the saved event `id`, which this view hasn't open: on its
-    /// desk when a pane has, so that one's next change doesn't find another
-    /// draft in its place.
+    /// Changes the saved event `id`, which this view hasn't open
+    /// ([`change_event`]).
     pub(super) fn change_saved(
         &mut self,
         id: &str,
         cx: &mut Context<Self>,
         edit: impl FnOnce(&mut Draft) -> Result<()>,
     ) -> Result<()> {
-        if let Some(desk) = desk_of(&self.root, id, cx) {
-            desk.update(cx, |v, cx| {
-                v.change_unstepped(cx, edit)?;
-                if v.current.as_ref().is_some_and(|d| d.closed) {
-                    v.pause_bots();
-                }
-                cx.notify();
-                anyhow::Ok(())
-            })?;
-        } else {
-            let mut record = store::read(&self.root, id)?;
-            edit(&mut record)?;
-            store::save(&self.root, &record)?;
-        }
+        change_event(&self.root, id, cx, edit)?;
         cx.emit(DraftEvent::Changed(format!("drafts/{id}.json")));
         Ok(())
     }

@@ -59,7 +59,7 @@ mod import_tests;
 mod magic_tests;
 #[cfg(test)]
 mod overview_tests;
-mod play_menu;
+pub(super) mod play_menu;
 #[cfg(test)]
 mod reviews_tests;
 #[cfg(feature = "screenshot")]
@@ -155,7 +155,6 @@ pub(super) struct Constructed {
     agent_runs: std::collections::VecDeque<agent_run::AgentRun>,
     /// What the agent's last changes did beside what they wrote.
     agent_told: Option<Became>,
-    play_menu: Option<play_menu::PlayMenu>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
     reading: Option<Task<()>>,
@@ -205,7 +204,6 @@ impl Workspace {
             leaving: None,
             agent_runs: Default::default(),
             agent_told: None,
-            play_menu: None,
             card_over: None,
             reading: None,
         };

@@ -200,8 +200,7 @@ holds the draft, the undo steps and the bots' job: a pane changes the
 event with `on_desk` only, never its own copy, so two panes on one event
 can't fork it. Opening the event again finds the desk, and the last pane
 to go stops its bots. The games are no pane's: `DraftEvent::Games` asks
-for the set's Game Lobby tab (`workspace/games.rs`). The panes are for Limited's workspace, which isn't
-there yet: only tests open them (`draft_view/pane_tests.rs`).
+for the set's Game Lobby tab (`workspace/games.rs`). The panes are the tabs of Limited's workspace, below.
 
 The pick order (`draft_view/pick_order.rs`) fills its room with a gpui
 `list`, a table or the Cards overview's grid; the rankings are kept until
@@ -226,7 +225,7 @@ holds what it adds. Where the two differ:
   shows the workspace whole while `DraftView` is on its Decks page, and
   watches and commits the library.
 - Which of them a workspace is, is its `WorkspaceKind` (`workspace/kind.rs`):
-  `Set`, `Constructed` or `Limited` (which nothing opens yet). Shared code
+  `Set`, `Constructed` or `Limited` (`workspace/limited/`, below). Shared code
   asks `kind()`, or `is_set_editor()` for what only a set does, and never
   whether some kind's data is there. The kind's `title()` heads the sidebar
   ("Set Creator", "Constructed", "Limited").
@@ -234,7 +233,8 @@ holds what it adds. Where the two differ:
   (`constructed_actions`); the rest are both's. A `Command` is a set's
   unless it says `.both()` or `.constructed()` (`commands::Place`), so a
   new command of a set's never shows in Constructed's menus or palette.
-  Limited has only what says `.everywhere()` or `.and_limited()`.
+  Limited has only what says `.everywhere()` or `.and_limited()`, and its
+  own menu (`.only_limited()`).
 - The tree's rows are `constructed::library_entries` instead of the
   folder's, drawn on the same `tree_row_base`; `tree_filter::Index::of`
   indexes them for the search and Go to File. A collection's card overview
@@ -248,8 +248,23 @@ holds what it adds. Where the two differ:
   Limited (`show_games_of`, called before the session is restored). A set's
   lobby offers quick decks and its own events' builds, and its games stay in
   its `games/`; Active Games is read from them, with nothing new written to
-  the set. What such a tab asks of its window is a `LimitedEvent`, which
-  nothing listens to yet.
+  the set. What such a tab asks of its window is a `LimitedEvent`
+  (`workspace/drafts/limited.rs`).
+- **Limited** as a workspace is `workspace/limited/`, being built: only a
+  development switch opens it, `MTG_LIMITED_WORKSPACE=1`, with which Play
+  Mode ▸ Limited shows it in place of the old view
+  (`workspace/drafts/limited.rs`). Its tree has the sets a person added and
+  no others: `in_limited` on a set in the Play library's `sets.toml`, beside
+  its code and folder, so nothing is written in the set and collaborators
+  don't see it. A row or tab is known by its path in its set (`Spot`): an
+  event's is its file, the rest are only names. A tab is a `LimitedPage`
+  around a `DraftView::open_part`; a lobby's becomes the event it starts. A
+  set's events are read in the background once its folder is open
+  (`draft_view/event.rs`, one file at a time, so a broken one is named and
+  hides nothing). The session is in the library's `.mtg/limited/`, or a
+  temporary folder without a library. Files changed on the disk come in from
+  the editor that has the set open and as Play Mode's window comes to the
+  front; `limited_files_changed` is where a watcher of every set goes.
 - A deck and a `format.toml` are `CardTab`s with a `PlayTab`
   (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
   shared by its tabs) or a `FormatPage`. A deck's `DeckView` writes its
@@ -333,7 +348,7 @@ Copy, Undo Import and an answer's Undo are other things and touch none of
 them. The keys are the text fields' actions (`input::Undo`, `Copy`, …) bound
 in the builders' contexts, so the Edit menu and the focus decide.
 
-Tests: `workspace/games_tests.rs` and `workspace/constructed/games_tests.rs`
+Tests: `workspace/limited/tests.rs` (Limited's workspace), `workspace/games_tests.rs` and `workspace/constructed/games_tests.rs`
 (game tabs), `workspace/constructed/tests.rs`
 (the shell, search, sub-tabs, menus, session, drags and renames),
 `card_steps_tests.rs` and `card_select_tests.rs` (undo and several cards

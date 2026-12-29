@@ -250,6 +250,7 @@ impl Workspace {
                 }
             }
             Some(TabItem::Games(view)) => view.focus_handle(cx).focus(window, cx),
+            Some(TabItem::Limited(page)) => page.focus_handle(cx).focus(window, cx),
             Some(TabItem::FormatCards(view)) => view.focus_handle(cx).focus(window, cx),
             _ => self.focus_handle.focus(window, cx),
         }
@@ -485,6 +486,10 @@ impl Workspace {
                 self.new_format_cards(&folder, window, cx)?
             }
             TabItem::Games(view) => self.split_games(view, window, cx)?,
+            TabItem::Limited(page) => {
+                let path = page.read(cx).path().to_path_buf();
+                self.new_limited_page(&path, window, cx)?
+            }
             TabItem::Decks(view) => {
                 let folder = view.read(cx).folder().to_owned();
                 self.new_decks_overview(&folder, window, cx)?
