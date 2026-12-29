@@ -273,11 +273,18 @@ old Sealed one 7 builds. Up to three requests run
 at once. Provider charges, usage limits and CLI version
 requirements apply.
 
-**Pause bots** stops pending work. If a timeout or invalid answer stops
-play, resume to retry missing decisions, or explicitly switch to Non-LLM
-bots. Completed picks retain their original source. Opening a saved LLM
-draft never starts paid requests by itself, and a draft whose model's CLI
-is gone waits until it is back (or you finish with Non-LLM bots).
+The provider gets the exact list of copies the bot can pick. The app
+checks each reply too. If a bot returns an invalid pick, only that seat
+tries again, up to three extra requests for the same offer. These requests
+count toward provider usage. Timeouts, connection errors and invalid deck
+builds don't trigger automatic retries.
+
+**Pause bots** stops pending work. If the retries run out or another error
+stops play, choose **Resume / retry** to ask only for missing decisions,
+or **Finish with Non-LLM bots**. Completed picks keep their original source.
+Opening a saved LLM draft never starts paid requests by itself, and a
+draft whose model's CLI is gone waits until it is back (or you finish with
+Non-LLM bots).
 
 ## Draft and build
 

@@ -779,3 +779,75 @@ fn an_old_eight_seat_sealed_event_resumes_with_its_bots_and_same_packs_is_solo(c
         assert_eq!((same.format, same.seats(), same.packs.len()), (Format::Sealed, 1, 6));
     });
 }
+
+/// Seat 7 is in the second batch. The first five bots must stay locked
+/// through all retries and a pause; Seat 8 hasn't even been asked yet.
+#[gpui_kit::test]
+fn a_failed_seventh_seat_retries_only_its_offer_and_keeps_saved_picks(cx: &mut TestAppContext) {
+    use serde_json::{Value, json};
+    use std::sync::{Arc, Mutex};
+    let dir = sample_copy(&["draft-night"]);
+    let root = card::platform::canonical_or_same(dir.path());
+    let mut d = draft::Draft {
+        id: draft::store::new_id(),
+        deal: draft::supply::deal(&root, "draft-night", true, Some(3), 15).unwrap(),
+        model: "Codex · test".into(),
+        model_key: Some("codex:test".into()),
+        local: false,
+        ..Default::default()
+    };
+    for _ in 0..4 {
+        for seat in 0..draft::SEATS {
+            let t = d.turn(seat).unwrap();
+            let id = t.offered[0];
+            if seat == 0 {
+                d.lock(seat, t, id, Source::Human, String::new(), String::new()).unwrap();
+            } else {
+                d.lock(seat, t, id, Source::Llm(d.model.clone()), "Curve.".into(), "Stay open.".into()).unwrap();
+            }
+        }
+    }
+    d.repair_layout();
+    draft::store::save(&root, &d).unwrap();
+    let id = d.id.clone();
+    let offers: Vec<_> = (0..draft::SEATS).map(|s| d.turn(s).unwrap().offered).collect();
+    let calls = Arc::new(Mutex::new([0; draft::SEATS]));
+    let log = calls.clone();
+    let script: super::bots::Script = Arc::new(move |input| {
+        let request: Value = serde_json::from_str(input)?;
+        assert_eq!(request["pick"], 5);
+        let ids: Vec<_> =
+            request["offered"].as_array().unwrap().iter().map(|c| c["id"].as_u64().unwrap() as usize).collect();
+        let seat = offers.iter().position(|offer| *offer == ids).unwrap();
+        let mut counts = log.lock().unwrap();
+        counts[seat] += 1;
+        let chosen = if seat == 6 && counts[seat] <= 4 { 98765 } else { ids[0] };
+        Ok(json!({"chosen": chosen, "reason":"Curve.", "strategy":"Stay open."}).to_string())
+    });
+    let view = cx.new(|cx| DraftView::new(root.clone(), cx));
+    view.update(cx, |v, cx| {
+        v.script = Some(script);
+        v.activate(d, false);
+        v.drive(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(*calls.lock().unwrap(), [0, 1, 1, 1, 1, 1, 4, 0]);
+    let paused = draft::store::read(&root, &id).unwrap();
+    assert_eq!(paused.picks.len(), 4 * draft::SEATS + 5);
+    assert!(paused.turn(6).is_some());
+    view.update(cx, |v, cx| {
+        assert!(v.paused && !v.busy);
+        let error = v.error.as_deref().unwrap();
+        assert!(error.contains("Seat 7:") && !error.contains("98765"));
+        v.paused = false;
+        v.error = None;
+        v.drive(cx);
+    });
+    cx.run_until_parked();
+    assert_eq!(*calls.lock().unwrap(), [0, 1, 1, 1, 1, 1, 5, 1]);
+    let resumed = draft::store::read(&root, &id).unwrap();
+    assert!(resumed.picks.starts_with(&paused.picks));
+    assert_eq!(resumed.picks.len(), paused.picks.len() + 2);
+    assert!(resumed.turn(6).is_none() && resumed.turn(0).is_some());
+    draft::validate(&resumed).unwrap();
+}

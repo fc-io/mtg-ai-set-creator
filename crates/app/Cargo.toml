@@ -51,7 +51,7 @@ mse.workspace = true
 sync.workspace = true
 # The open tabs in .mtg/session.toml (src/workspace/session.rs).
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 toml.workspace = true
 # settings.toml edited in place, its comments kept (src/settings).
 toml_edit.workspace = true

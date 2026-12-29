@@ -408,3 +408,105 @@ fn a_frame_is_not_sent_as_a_type() {
     let split = card("name = \"Fire\"\ntype_line = \"Instant\"\nlayout = \"split\"\n");
     assert_eq!(visible_card(1, &split)["layout"], "split");
 }
+
+#[test]
+fn both_providers_get_only_the_physical_ids_in_this_offer() {
+    for engine in [Engine::Codex, Engine::Claude] {
+        let cwd = Scratch::new().unwrap();
+        let choice = Choice::new(engine, "test");
+        let cmd = command_for(Path::new("fake"), &choice, &cwd.0, INSTRUCTIONS, Some(&[0, 7, 42])).unwrap();
+        let args: Vec<_> = cmd.get_args().collect();
+        let schema = if engine == Engine::Codex {
+            let path = Path::new(args.windows(2).find(|p| p[0] == "--output-schema").unwrap()[1]);
+            assert_eq!(path.parent(), Some(cwd.0.as_path()));
+            assert_eq!(args.last().unwrap().to_str(), Some("-"));
+            std::fs::read_to_string(path).unwrap()
+        } else {
+            args.windows(2).find(|p| p[0] == "--json-schema").unwrap()[1].to_str().unwrap().to_owned()
+        };
+        let schema: Value = serde_json::from_str(&schema).unwrap();
+        assert_eq!(schema["properties"]["chosen"], json!({"type":"integer", "enum":[0,7,42]}));
+        assert_eq!(schema["required"], json!(["chosen", "reason", "strategy"]));
+        assert_eq!(schema["additionalProperties"], false);
+    }
+    let output = json!({"type":"result", "is_error":false, "result":"not the pick",
+                        "structured_output":{"chosen":0,"reason":"Curve.","strategy":"Stay open."}});
+    let reply = answer(Engine::Claude, output.to_string().as_bytes()).unwrap();
+    assert_eq!(parse_pick(&reply, &[0, 7, 42]).unwrap().0, 0);
+}
+
+#[test]
+fn a_bad_pick_can_recover_on_the_third_retry_without_replaying_bad_output() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    let calls = Arc::new(AtomicUsize::new(0));
+    let count = calls.clone();
+    let script: Script = Arc::new(move |input| {
+        let view: Value = serde_json::from_str(input)?;
+        assert_eq!(view["offered"][0]["id"], 2);
+        assert_eq!(view["offered"][1]["id"], 3);
+        assert!(!input.contains("private reply"));
+        let n = count.fetch_add(1, Ordering::SeqCst);
+        if n == 0 {
+            assert!(view.get("retry").is_none());
+        } else {
+            assert_eq!(view["retry"]["allowed_ids"], json!([2, 3]));
+        }
+        Ok(match n {
+            0 => json!({"chosen":1001,"reason":"private reply","strategy":"plan"}).to_string(),
+            1 => "not JSON: private reply".into(),
+            2 => json!({"chosen":2,"reason":"","strategy":"private reply"}).to_string(),
+            3 => json!({"chosen":3,"reason":"Good curve.","strategy":"Stay open."}).to_string(),
+            _ => panic!("retried a legal pick"),
+        })
+    });
+    let picked = futures::executor::block_on(pick(&table(), 1, &[2, 3], Some(&script))).unwrap();
+    assert_eq!(picked, (3, "Good curve.".into(), "Stay open.".into()));
+    assert_eq!(calls.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn retries_are_bounded_and_do_not_repeat_provider_errors_or_stale_offers() {
+    use std::sync::{
+        Arc,
+        atomic::{AtomicUsize, Ordering},
+    };
+    for provider_error in [true, false] {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let count = calls.clone();
+        let script: Script = Arc::new(move |_| {
+            let n = count.fetch_add(1, Ordering::SeqCst);
+            assert!(n < 4, "more than three retries");
+            ensure!(!provider_error, "provider offline");
+            Ok(json!({"chosen":12345, "reason":"private reply", "strategy":"plan"}).to_string())
+        });
+        let d = table();
+        let run = |ids: &[usize]| futures::executor::block_on(pick(&d, 1, ids, Some(&script))).unwrap_err();
+        assert!(run(&[1, 2]).to_string().contains("moved"));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let err = run(&[2, 3]);
+        if provider_error {
+            assert_eq!(calls.load(Ordering::SeqCst), 1);
+            assert_eq!(err.to_string(), "provider offline");
+        } else {
+            assert_eq!(calls.load(Ordering::SeqCst), 4);
+            assert_eq!(err.downcast_ref::<OutsideBooster>().unwrap().0, 12345);
+            let visible = format!("{err:#}");
+            assert!(visible.contains("3 retries") && visible.contains("outside this booster"));
+            assert!(!visible.contains("12345") && !visible.contains("private reply"));
+        }
+    }
+}
+
+#[test]
+fn a_structured_reply_cannot_hide_a_duplicate_choice_or_a_failed_request() {
+    let duplicate = br#"{"type":"result","is_error":false,"structured_output":{"chosen":900,"chosen":2,"reason":"Curve.","strategy":"Stay open."}}"#;
+    let reply = answer(Engine::Claude, duplicate).unwrap();
+    assert!(parse_pick(&reply, &[2, 3]).is_err());
+    let failed =
+        br#"{"type":"result","is_error":true,"structured_output":{"chosen":2,"reason":"secret","strategy":"plan"}}"#;
+    let err = answer(Engine::Claude, failed).unwrap_err();
+    assert!(!format!("{err:#}").contains("secret"));
+}
