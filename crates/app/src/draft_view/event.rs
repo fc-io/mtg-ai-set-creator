@@ -155,6 +155,14 @@ impl DraftView {
         self.start(cx).unwrap();
     }
 
+    pub(crate) fn pick_now(&mut self, id: Id, cx: &mut Context<Self>) {
+        self.choose(id, true, cx).unwrap();
+    }
+
+    pub(crate) fn add_land_now(&mut self, index: usize, cx: &mut Context<Self>) {
+        self.edit_deck(cx, |b| b.add_basics(true, index, 1)).unwrap();
+    }
+
     pub(crate) fn go_on_with_event(&mut self, id: &str, cx: &mut Context<Self>) {
         self.open_saved(id, cx).unwrap();
         cx.notify();

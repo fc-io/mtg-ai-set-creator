@@ -131,7 +131,7 @@ fn collection_named(action: &Value) -> Option<&str> {
     text_of(action, "collection").or_else(|| text_of(action, "format"))
 }
 
-pub(super) fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
+pub(in crate::agent) fn text_of<'v>(action: &'v Value, key: &str) -> Option<&'v str> {
     action.get(key).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty())
 }
 
@@ -144,7 +144,7 @@ fn part_of(action: &Value, key: &str) -> anyhow::Result<Option<Part>> {
     text_of(action, key).map(part_named).transpose()
 }
 
-pub(super) fn part_named(name: &str) -> anyhow::Result<Part> {
+pub(in crate::agent) fn part_named(name: &str) -> anyhow::Result<Part> {
     let name = name.to_lowercase();
     Ok(match name.as_str() {
         "main" | "main deck" | "maindeck" | "main_deck" | "deck" => Part::Main,
@@ -156,13 +156,13 @@ pub(super) fn part_named(name: &str) -> anyhow::Result<Part> {
 
 /// How many copies a line asks for: a number, or every one.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Copies {
+pub(in crate::agent) enum Copies {
     Some(u32),
     All,
 }
 
 /// `"4 SWE:shock"`, `"4x Shock"`, `"all Shock"`, `"Shock"` (one copy).
-fn line_of(text: &str) -> anyhow::Result<(Copies, String)> {
+pub(in crate::agent) fn line_of(text: &str) -> anyhow::Result<(Copies, String)> {
     let text = text.trim();
     ensure!(!text.is_empty(), "a line names no card");
     let Some((first, rest)) = text.split_once(char::is_whitespace) else { return Ok((Copies::Some(1), text.into())) };
@@ -184,7 +184,7 @@ fn line_of(text: &str) -> anyhow::Result<(Copies, String)> {
 }
 
 /// The lines of a list of cards: strings, or a table of counts by card.
-pub(super) fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
+pub(in crate::agent) fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
     match value {
         None | Some(Value::Null) => Ok(Vec::new()),
         Some(Value::String(line)) => Ok(vec![line.clone()]),
@@ -208,7 +208,7 @@ pub(super) fn lines_of(value: Option<&Value>) -> anyhow::Result<Vec<String>> {
 }
 
 /// `{"mountain": 10}`: how many of which basic lands.
-fn basics_of(value: &Value) -> anyhow::Result<Vec<(usize, u32)>> {
+pub(in crate::agent) fn basics_of(value: &Value) -> anyhow::Result<Vec<(usize, u32)>> {
     let counts = value.as_object().context("basics isn't a table such as {\"mountain\": 10}")?;
     counts
         .iter()

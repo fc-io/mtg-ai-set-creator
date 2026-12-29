@@ -112,6 +112,14 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         super::plain_words::say_what_came(&mut reply, asked, said);
         return reply;
     }
+    // In Limited, only what changes your deck.
+    if let Some(limited) = &context.limited {
+        let before = reply.text.clone();
+        super::limited::desk::read(limited, &actions, &mut reply);
+        let said = reply.text != before;
+        super::plain_words::say_what_came(&mut reply, asked, said);
+        return reply;
+    }
     super::keyword::fold_updates(context, &mut actions);
     // Another set's cards copied: new cards the other actions can name.
     let copies = super::other_sets::copy::expand(context, &mut actions, &mut reply.errors);

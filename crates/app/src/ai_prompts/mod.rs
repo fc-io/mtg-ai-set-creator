@@ -612,6 +612,32 @@ pub fn all() -> Vec<PromptDoc> {
             example: |sample| prompt::user_prompt(&play_sample(sample), &[], "Trim this deck to 60 cards."),
         },
         PromptDoc {
+            id: "limited-system",
+            title: "Agent in Limited",
+            purpose: "Play Mode's Limited has the agent panel too: these are its instructions there. It advises on the pack in front of you, your deck and the set's figures, and changes only your own deck in the open event. It never picks a card, and it isn't told what the table hides.",
+            backend: "The agent backend, as the agent system prompt, always without lookup tools or a shell: they could read the set's drafts, which hold the hidden packs. The stub uses no prompt.",
+            fixed: crate::agent::limited::system_prompt,
+            dynamic: "Nothing: it is the same for every event.",
+            current: None,
+            example: |_| crate::agent::limited::system_prompt(),
+        },
+        PromptDoc {
+            id: "limited-request",
+            title: "Agent request in Limited",
+            purpose: "What every message in Limited's agent panel is sent with. The other seats' picks, packs and decks, and the packs not opened yet, are left out until the table is revealed.",
+            backend: "The agent backend.",
+            fixed: || {
+                let context = crate::agent::AgentContext { limited: Some(Default::default()), ..Default::default() };
+                prompt::user_prompt(&context, &[], "<the message>")
+            },
+            dynamic: "The set of the open tab, its pick order and analytics, your other events with the decks of the newest, what can't be started and why, the open event (where you are in it, your main deck and sideboard with each card's text, the app's facts of the deck, your builds), the pack in front of you, the conversation and the message.",
+            current: None,
+            example: |_| {
+                let context = crate::agent::AgentContext { limited: Some(Default::default()), ..Default::default() };
+                prompt::user_prompt(&context, &[], "Which card should I take?")
+            },
+        },
+        PromptDoc {
             id: "constructed-repair",
             title: "Repair round in Constructed",
             purpose: "Sent by itself after an answer's changes to decks are written, when checking them found problems the answer brought: a card its format doesn't have (left out), more than four copies, a main deck under 60 cards or a sideboard over 15 that wasn't before. At most one per answer; Settings ▸ Agent ▸ Check and fix the agent's changes turns it off.",

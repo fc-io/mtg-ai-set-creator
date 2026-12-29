@@ -73,6 +73,9 @@ impl Workspace {
         if self.is_constructed() {
             return self.apply_play_batch(actions, mark, window, cx);
         }
+        if self.kind() == super::WorkspaceKind::Limited {
+            return self.apply_limited_batch(actions, cx);
+        }
         self.reread_unreadable_tabs(window, cx);
         // Checked as it will be carried out: an update of a card the batch
         // renames goes to the file's old path ([`crate::agent::rename::order`]).
@@ -291,7 +294,7 @@ impl Workspace {
                 }
                 AgentAction::Step(edit) => batch.applied.extend(self.make_agent_step(edit.step, window, cx)?),
                 // Refused above in an editor.
-                AgentAction::Rename { .. } | AgentAction::Play(_) => {}
+                AgentAction::Rename { .. } | AgentAction::Play(_) | AgentAction::Limited(_) => {}
                 AgentAction::RestoreArchived { id, .. } => {
                     batch.applied.extend(self.restore_agent_archived(&id, window, cx)?)
                 }

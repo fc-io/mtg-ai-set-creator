@@ -2612,6 +2612,52 @@ Mountain", "add 2 Shock to the sideboard", "compare Burn with Elves", "odds of
 two lands by turn two", "help"). The evals have [deck
 cases](agent-evals.md#deck-cases).
 
+## Limited
+
+In Play Mode's [Limited](play-mode.md#limited) the panel is about the event
+in the active tab and its set (`agent/limited/`,
+`workspace/limited/agent.rs`). It answers questions, advises, and changes your
+own deck when you ask. It has short instructions of its own, no lookup tools
+and no shell.
+
+**What it is told** with each message:
+
+- the open event: where you are in it, your main deck and sideboard with
+  each card's text, the app's facts, suggested lands, cuts and deck, and
+  your saved builds
+- while it is your pick, the pack (or Arena offer) in front of you, with
+  each card's place in the guide and the pick order; in a **Blind draft** it is
+  told to quote no ranks unless you ask
+- the set's pick order and analytics, from its saved drafts
+- your other events of the set, the newest eight finished ones with their
+  decks
+- why an event can't start, as the Draft Lobby says it, when one can't
+
+**What it is never told**, until you reveal the table: the other seats'
+picks, packs and decks, the cards of packs you haven't had in hand, and the
+seed. They are taken out of the event before the request is made
+(`Draft::your_side`), and the figures of LLM bots' picks leave out drafts not
+revealed. The lookup tools and Codex's shell are off here, as the set's
+`drafts/` has it all; a Codex that can't turn its shell off isn't run.
+
+**What it can do**, all to your deck in the open event:
+
+| Action | Does |
+| --- | --- |
+| `move_cards` | Cards or added basic lands between the main deck and the sideboard |
+| `sort_deck` | The main deck, the sideboard or both, by mana value or color |
+| `set_basics` | Exactly so many added basic lands, the set's own |
+| `suggest_lands` | What **Suggest Lands** does, to 40 cards |
+| `suggest_deck` | What **Suggest Deck** does, once every card is picked |
+
+It never picks a card, whatever it is asked: there is no action for it. Nor
+does it start, close or reveal an event, save a build, or change another seat,
+a pack, a card or a game; it says so, and what you can do.
+
+An answer's changes are one step of the deck's own undo: **↶ Undo this
+reply** and `⌘Z` in the deck both take it back. Cards picked since stay. If
+you changed the deck yourself since, the answer's Undo leaves it and says so.
+
 ## Suggest text for missing fields
 
 The card sidebar's "Card" section has one item, **Suggest text for

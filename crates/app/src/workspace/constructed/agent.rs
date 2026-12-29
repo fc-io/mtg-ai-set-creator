@@ -84,19 +84,24 @@ impl Workspace {
         }
     }
 
-    /// Refuses `actions` that aren't this workspace's: a set's in
-    /// Constructed, which would write a set's files, and Constructed's in a
-    /// set's editor.
+    /// Refuses `actions` that aren't this workspace's: a set's in Play Mode,
+    /// which would write a set's files, and Constructed's or Limited's
+    /// elsewhere.
     pub(in crate::workspace) fn check_play_actions(&self, actions: &[AgentAction]) -> Result<()> {
-        // Limited's agent changes nothing yet.
-        ensure!(self.kind() != WorkspaceKind::Limited || actions.is_empty(), "The agent can't change files in Limited");
-        let play = self.is_constructed();
-        let own = |action: &AgentAction| matches!(action, AgentAction::Play(_)) == play;
+        let kind = self.kind();
+        let own = |action: &AgentAction| {
+            kind == match action {
+                AgentAction::Play(_) => WorkspaceKind::Constructed,
+                AgentAction::Limited(_) => WorkspaceKind::Limited,
+                _ => WorkspaceKind::Set,
+            }
+        };
         ensure!(
             actions.iter().all(own),
-            match play {
-                true => "The agent changes only decks and collections here",
-                false => "The agent can't change Play Mode's decks from a set",
+            match kind {
+                WorkspaceKind::Constructed => "The agent changes only decks and collections here",
+                WorkspaceKind::Limited => "The agent changes only your deck in Limited",
+                WorkspaceKind::Set => "The agent can't change Play Mode's decks from a set",
             }
         );
         Ok(())

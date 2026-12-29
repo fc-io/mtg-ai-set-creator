@@ -88,6 +88,15 @@ is in Commands and in the Limited menu.
 - One whose file can't be read is listed in red, with why on hover. The
   others are listed as usual.
 
+### The agent in Limited
+
+The agent panel on the right helps with the open event: ask **which card to
+take** from the pack in front of you and why, what your deck lacks, how the set
+drafts, or why an event can't start. Ask it to change your deck and it does:
+move cards, sort, suggest a deck, add lands, with Undo under the answer and `⌘Z`
+in the deck. It never picks for you, and it can't see the other seats'
+cards or packs you haven't opened. More in [agent.md](agent.md#limited).
+
 ### Choosing sets
 
 - **Limited ▸ Add Set…** (or the button at the top of the tree) lists the

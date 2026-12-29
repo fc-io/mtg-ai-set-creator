@@ -67,8 +67,9 @@ fn open_event<'a>(
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     stage.add(&["ALP"]);
     let (view, cx) = open(Some(&stage.library), cx);
-    // Tall enough for the whole page: a click needs its element in sight.
-    cx.simulate_resize(size(px(1600.), px(2600.)));
+    // Tall enough for the whole page, and wide enough beside the agent: a
+    // click needs its element in sight.
+    cx.simulate_resize(size(px(1960.), px(2600.)));
     view.update(cx, |ws, cx| ws.toggle_expanded(Spot::Events.path(&stage.alpha), cx));
     draw(cx);
     click_row(cx, row(&Spot::Event(id.to_owned()).path(&stage.alpha)));

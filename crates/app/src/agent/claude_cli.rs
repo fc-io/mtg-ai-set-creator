@@ -55,6 +55,9 @@ struct ClaudeRun {
     /// In Constructed ([`super::play`]), with its instructions and the
     /// tools over the open format (its folder; "" for none).
     play: Option<String>,
+    /// In Limited ([`super::limited`]), with its instructions and no tools:
+    /// what they read has what the table hides.
+    limited: bool,
 }
 
 impl ClaudeCliBackend {
@@ -76,7 +79,10 @@ impl ClaudeCliBackend {
         if let Some(effort) = &effort {
             name.push_str(&format!(" · {effort}"));
         }
-        Some(Self { name, cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled(), play: None } })
+        Some(Self {
+            name,
+            cli: ClaudeRun { bin, model, effort, tools: super::tools::enabled(), play: None, limited: false },
+        })
     }
 }
 
@@ -104,6 +110,8 @@ impl AgentBackend for ClaudeCliBackend {
             cli.effort = super::request_kind::effort_for(&request.context, &request.message).map(String::from);
         }
         cli.play = request.context.play.as_ref().map(|play| play.collection.clone().unwrap_or_default());
+        cli.limited = request.context.limited.is_some();
+        cli.tools &= !cli.limited;
         async move { super::session::reply(&cli, request).await }.boxed()
     }
 
@@ -122,10 +130,7 @@ impl SessionCli for ClaudeRun {
     }
 
     fn instructions(&self) -> String {
-        match self.play.is_some() {
-            true => super::play::system_prompt(self.tools),
-            false => super::tools::system_prompt(self.tools),
-        }
+        system_prompt(self.play.is_some(), self.limited, self.tools)
     }
 
     fn reads_files(&self) -> bool {
@@ -139,12 +144,17 @@ impl SessionCli for ClaudeRun {
         input: String,
         stream: Option<UnboundedSender<String>>,
     ) -> BoxFuture<'static, anyhow::Result<Turn>> {
-        let ClaudeRun { bin, model, effort, tools, play } = self.clone();
+        let ClaudeRun { bin, model, effort, tools, play, limited } = self.clone();
         let cwd = cwd.to_path_buf();
         async move {
             let server = tools.then(|| super::tools::Server::for_request(&cwd, play.as_deref())).flatten();
-            let options =
-                Options { model: &model, effort: effort.as_deref(), tools: server.as_ref(), play: play.is_some() };
+            let options = Options {
+                model: &model,
+                effort: effort.as_deref(),
+                tools: server.as_ref(),
+                play: play.is_some(),
+                limited,
+            };
             run(&bin, options, &mode, &cwd, input, stream).await
         }
         .boxed()
@@ -181,12 +191,23 @@ struct Options<'a> {
     tools: Option<&'a super::tools::Server>,
     /// Constructed's ([`super::play`]).
     play: bool,
+    /// Limited's ([`super::limited`]).
+    limited: bool,
+}
+
+/// The instructions of a set's agent, Constructed's or Limited's.
+fn system_prompt(play: bool, limited: bool, tools: bool) -> String {
+    match (play, limited) {
+        (_, true) => super::limited::system_prompt(),
+        (true, _) => super::play::system_prompt(tools),
+        _ => super::tools::system_prompt(tools),
+    }
 }
 
 impl<'a> Options<'a> {
     #[cfg(test)]
     fn plain(model: &'a str, effort: Option<&'a str>) -> Self {
-        Self { model, effort, tools: None, play: false }
+        Self { model, effort, tools: None, play: false, limited: false }
     }
 }
 
@@ -194,11 +215,8 @@ impl<'a> Options<'a> {
 /// only when one is picked; for [`Mode::New`], `--session-id new_id`;
 /// with the tools, our MCP server and only its tools allowed.
 fn args(options: Options, mode: &Mode, new_id: &str) -> Vec<String> {
-    let Options { model, effort, tools, play } = options;
-    let system = match play {
-        true => super::play::system_prompt(tools.is_some()),
-        false => super::tools::system_prompt(tools.is_some()),
-    };
+    let Options { model, effort, tools, play, limited } = options;
+    let system = system_prompt(play, limited, tools.is_some());
     let mut args: Vec<String> = [
         "-p",
         "--output-format",
@@ -555,7 +573,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
     #[test]
     fn the_tools_add_only_our_server_and_allow_only_its_tools() {
         let server = crate::agent::tools::Server::with_command("/bin/mtg".into(), Path::new("/sets/a"));
-        let options = Options { model: "opus", effort: None, tools: Some(&server), play: false };
+        let options = Options { model: "opus", effort: None, tools: Some(&server), play: false, limited: false };
         for mode in [Mode::OneShot, Mode::New, Mode::Resume("id".into())] {
             let args = args(options, &mode, "new-id");
             let pair = |a: &str, b: &str| args.windows(2).any(|pair| pair == [a, b]);
@@ -582,7 +600,7 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         let library = std::path::Path::new("/tmp/play");
         let server = crate::agent::tools::Server::for_request(library, Some("SWE + NOR")).unwrap();
         assert_eq!(server.args, ["mcp", "--play", "/tmp/play", "--collection", "SWE + NOR"]);
-        let options = Options { model: "opus", effort: None, tools: Some(&server), play: true };
+        let options = Options { model: "opus", effort: None, tools: Some(&server), play: true, limited: false };
         let args = args(options, &Mode::New, "new-id");
         let after = |flag: &str| &args[args.iter().position(|arg| arg == flag).unwrap() + 1];
         let tools = crate::agent::tools::claude_tool_names(&crate::agent::tools::PLAY_TOOLS).join(",");
@@ -607,5 +625,15 @@ echo '{"type":"result","subtype":"success","is_error":false,"result":"OK","sessi
         assert_eq!(events.take(&text("Done")).as_deref(), Some("\n\nDone"));
         assert_eq!(events.take(&text(".")).as_deref(), Some("."));
         assert_eq!(events.answer, "Let me look.\n\nDone.");
+    }
+
+    /// Limited's runs have no tools, and its own instructions.
+    #[test]
+    fn limited_runs_without_tools() {
+        let options = Options { limited: true, ..Options::plain("opus", None) };
+        let args = args(options, &Mode::OneShot, "id");
+        assert!(args.contains(&crate::agent::limited::system_prompt()));
+        assert!(!args.iter().any(|arg| arg.contains("mcp__")), "{args:?}");
+        assert_eq!(args[args.iter().position(|arg| arg == "--tools").unwrap() + 1], "");
     }
 }

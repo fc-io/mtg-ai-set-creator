@@ -10,7 +10,7 @@ pub type CopyAt = (bool, Slot, usize);
 
 /// The deck area's cards at one moment, for undo ([`crate::steps`]): what
 /// is in the deck and where each card lies, not the draft around it.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Arranged {
     main: Vec<Id>,
     basics: [usize; 5],
@@ -23,6 +23,13 @@ impl Arranged {
     pub fn picked(&mut self, id: Id) {
         self.main.push(id);
     }
+
+    /// Whether the main deck and the added basics are the same as in
+    /// `other`, wherever they lie.
+    pub fn same_cards(&self, other: &Arranged) -> bool {
+        let ids = |at: &Arranged| at.main.iter().copied().collect::<HashSet<Id>>();
+        (self.basics, self.side_basics) == (other.basics, other.side_basics) && ids(self) == ids(other)
+    }
 }
 
 impl Draft {
@@ -31,6 +38,24 @@ impl Draft {
         let layout = self.layout.repaired(self);
         let Build { basics, side_basics, .. } = self.working;
         Arranged { main: layout.main_cards(), basics, side_basics, layout }
+    }
+
+    /// The cards of your pool that weren't in it `at` an earlier moment.
+    pub fn drafted_since(&self, at: &Arranged) -> HashSet<Id> {
+        let known = [true, false].into_iter().flat_map(|main| at.layout.area(main).slots());
+        let known: HashSet<Slot> = known.collect();
+        self.pool(0).into_iter().filter(|&id| !known.contains(&Slot::Card(id))).collect()
+    }
+
+    /// The cards `at` an earlier moment with those drafted since, on the side
+    /// they are now: what a deck was, had they been there.
+    pub fn since(&self, at: &Arranged) -> Arranged {
+        let new = self.drafted_since(at);
+        let mut at = at.clone();
+        self.working.main.iter().filter(|id| new.contains(id)).for_each(|&id| at.picked(id));
+        let mut d = self.clone();
+        d.arrange(at);
+        d.arranged()
     }
 
     /// Puts the deck area's cards as they were `at` a moment.

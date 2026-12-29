@@ -20,6 +20,9 @@
 //! without a library it is a temporary one, and nothing is remembered.
 
 mod actions;
+mod agent;
+#[cfg(test)]
+mod agent_tests;
 #[cfg(test)]
 mod event_tests;
 mod finder;
@@ -50,7 +53,6 @@ const DIR: &str = ".mtg/limited";
 /// In it, the codes of the sets that were missing when the others were
 /// looked at for drafts and games: to look at once they are back.
 const UNSEEN: &str = "unseen-sets";
-const GREETING: &str = "The agent can't see your drafts yet.";
 
 /// What of a set a row or tab is, by its path in the set.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -198,14 +200,12 @@ impl Workspace {
         });
         this.lock.opened_library();
         this.add_played_sets(cx);
-        // The agent has nothing to go by here yet.
-        this.right_open = false;
         // The games' places are there before their tabs are restored.
         this.list_sets(cx);
         this.expanded = session::saved_expanded(&root)
             .unwrap_or_else(|| this.limited_sets().iter().map(|set| set.root.clone()).collect());
         this.agent.update(cx, |agent, cx| {
-            agent.set_greeting(GREETING);
+            agent.set_greeting(crate::agent::limited::GREETING);
             agent.set_project(root, cx);
         });
         this.restore_session(window, cx);

@@ -174,7 +174,7 @@ fn apply_one(root: &Path, action: AgentAction, out: &mut Outcome) -> anyhow::Res
             }
         }
         // The library's are written together ([`apply_play`]).
-        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) => {}
+        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) | AgentAction::Limited(_) => {}
         AgentAction::GenerateArt { path, n } => out.art.push((path, n)),
         AgentAction::RestoreArchived { id, .. } => {
             let archive = card::archive::Archive::new(root);

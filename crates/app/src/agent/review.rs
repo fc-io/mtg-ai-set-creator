@@ -144,6 +144,12 @@ pub enum ReviewAction {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         refused: Vec<String>,
     },
+    /// Your deck in the event at `event` (its file's whole path: the set is
+    /// anywhere) changed ([`super::limited::steps`]).
+    Limited {
+        event: PathBuf,
+        steps: Vec<super::limited::steps::DeckStep>,
+    },
 }
 
 /// A card's changes in the review list.
@@ -269,6 +275,14 @@ fn agent_action(action: &ReviewAction, root: &Path) -> Option<AgentAction> {
             title: String::new(),
             changes: Vec::new(),
         }))),
+        ReviewAction::Limited { event, steps } => {
+            Some(AgentAction::Limited(Box::new(super::limited::steps::DeckEdit {
+                file: event.clone(),
+                title: String::new(),
+                steps: steps.clone(),
+                changes: Vec::new(),
+            })))
+        }
         // Its list was shown already.
         ReviewAction::Play { change, refused } => Some(AgentAction::Play(Box::new(super::play::PlayEdit {
             change: change.clone(),
@@ -320,6 +334,7 @@ pub fn store(actions: &[AgentAction], root: &Path) -> Vec<ReviewAction> {
             AgentAction::Play(edit) => {
                 ReviewAction::Play { change: edit.change.clone(), refused: edit.refused.clone() }
             }
+            AgentAction::Limited(edit) => ReviewAction::Limited { event: edit.file.clone(), steps: edit.steps.clone() },
         };
         out.push(stored);
     }
@@ -454,6 +469,19 @@ pub fn split(
                     changes,
                     art: 0,
                     actions: vec![ReviewAction::Play { change, refused }],
+                    status: ReviewStatus::Pending,
+                })
+            }
+            AgentAction::Limited(edit) => {
+                let super::limited::steps::DeckEdit { file, title, steps, changes } = *edit;
+                items.push(ReviewItem {
+                    kind: ReviewKind::Deck,
+                    title,
+                    // slash-ok: a real path, which the row's name opens.
+                    file: file.display().to_string(),
+                    changes,
+                    art: 0,
+                    actions: vec![ReviewAction::Limited { event: file, steps }],
                     status: ReviewStatus::Pending,
                 })
             }
@@ -703,6 +731,7 @@ mod tests {
                 AgentAction::RestoreArchived { original, .. } => done.push(format!("restored {original}")),
                 AgentAction::Step(edit) => done.push(edit.title),
                 AgentAction::Play(edit) => done.push(edit.title),
+                AgentAction::Limited(edit) => done.push(edit.title),
             }
         }
         done

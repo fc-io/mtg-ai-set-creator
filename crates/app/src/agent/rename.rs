@@ -133,7 +133,8 @@ pub fn repath(action: &mut AgentAction, map: &dyn Fn(&Path) -> Option<PathBuf>) 
         | AgentAction::Rename { .. }
         | AgentAction::RestoreArchived { .. }
         | AgentAction::Step(_)
-        | AgentAction::Play(_) => return,
+        | AgentAction::Play(_)
+        | AgentAction::Limited(_) => return,
     };
     if let Some(new) = map(path) {
         *path = new;

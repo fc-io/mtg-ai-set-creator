@@ -289,6 +289,11 @@ holds what it adds. Where the two differ:
   `Library::undo` takes back, only ever the library's own files; the
   workspace saves the open decks before (`DeckView::settle`), has their
   tabs follow after, and refuses a set's actions.
+- Limited's agent (`agent/limited/`, `workspace/limited/agent.rs`) is told of
+  a draft only through `Draft::your_side`, which has nothing the table hides;
+  never put a `Draft` as read from its file in `LimitedContext`. Its
+  changes are `DeckStep`s, made by `draft_view::edit_event_deck` as one step
+  of the event's own undo.
 - A deck is flagged and reviewed by the cards' code (`workspace/flags.rs`,
   `reviews.rs`, `card_tab/review_view.rs`, `flag.rs`), which asks
   `CardTab::has_review` and `is_flagged`, not whether the tab is a card.
@@ -1855,7 +1860,7 @@ Play Mode from the editor and target its window, `play` to open it as from no
 editor, `play:start`, `play:limited` and `play:constructed` for its start
 page and modes, `limited:add=SMP`, `limited:lobby=SMP`, `limited:event=SMP`,
 `limited:pick-order=SMP`, `limited:analytics=SMP`, `limited:games=SMP`,
-`limited:view=deck`… to move around in Limited without aiming clicks
+`limited:ask=which_card_should_I_take` (the agent), `limited:view=deck`… to move around in Limited without aiming clicks
 (`crates/app/src/workspace/limited/script.rs`), `editor` to return
 to the editor, `help` to open Help ▸ Keyboard Shortcuts from the window
 targeted and `shortcuts` to target its page,

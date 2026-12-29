@@ -147,6 +147,37 @@ pub(super) fn change_event(
     store::save(root, &record)
 }
 
+/// Does `act` where the event `id` of the set at `root` is: on its desk, or
+/// on a view of its file for as long as that takes when no pane has it open.
+/// Its undo steps are the same, and no bot starts.
+pub(super) fn on_event<R>(
+    root: &Path,
+    id: &str,
+    cx: &mut App,
+    act: impl FnOnce(&mut DraftView, &mut Context<DraftView>) -> Result<R>,
+) -> Result<R> {
+    let root = card::platform::canonical_or_same(root);
+    if let Some(desk) = desk_of(&root, id, cx) {
+        return desk.update(cx, |v, cx| {
+            cx.notify();
+            act(v, cx)
+        });
+    }
+    let d = store::read(&root, id).map_err(|_| anyhow::anyhow!("that event is gone"))?;
+    ensure!(!d.closed, "that event is closed");
+    let kept = cx.default_global::<Desks>().steps.entry(root.clone()).or_default().remove(id);
+    let view = cx.new(|cx| {
+        let mut v = DraftView::bare(root.clone(), cx);
+        v.steps.extend(kept.map(|steps| (id.to_owned(), steps)));
+        v.current = Some(d);
+        v
+    });
+    let out = view.update(cx, act);
+    let steps = view.update(cx, |v, _| std::mem::take(&mut v.steps));
+    cx.default_global::<Desks>().steps.entry(root).or_default().extend(steps);
+    out
+}
+
 impl DraftView {
     /// `part` of the set at `root` for a pane; with `event`, of that saved
     /// event, which every pane on it shares. The table, the deck, the

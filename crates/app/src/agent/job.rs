@@ -275,6 +275,8 @@ pub fn done_items(actions: &[AgentAction], root: &Path, folder: &str) -> Vec<Don
                     name: edit.title.clone(),
                     hash: hash(&format!("{:?}", edit.change)),
                 },
+                // An answer has one, of the open event.
+                AgentAction::Limited(_) => return None,
                 // Restores are few and asked by name, not batched.
                 AgentAction::Open(_) | AgentAction::RestoreArchived { .. } | AgentAction::Step(_) => return None,
             })

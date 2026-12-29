@@ -1213,6 +1213,8 @@ or Non-LLM bots, or build alone from six-pack Sealed or Arena (45
 picks, one of three cards each time), from the set’s booster file, or
 all its print runs as one pile. What can't start says
 [why, and what to do](play-mode.md#when-a-draft-cant-start).
+The [agent](agent.md#limited) advises on the pack in front of you and changes
+your deck when asked; it never picks, and never sees hidden cards.
 Booster drafts default to a [pick guide](play-mode.md#pick-history-and-pick-order)
 based on human picks, with LLM picks breaking ties. Choose **Blind draft**
 to hide the ranks.

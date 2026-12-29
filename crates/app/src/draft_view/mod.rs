@@ -13,6 +13,7 @@ use card::draft::{
 use gpui_kit::*;
 use std::path::{Path, PathBuf};
 
+mod agent;
 mod analytics;
 mod arena;
 mod batch;
@@ -35,6 +36,7 @@ mod setup;
 mod signature;
 mod table;
 
+pub(crate) use agent::{cant_start_text, edit_event_deck, turn_event_deck};
 pub(crate) use blocked::{EditorTask, cant_start, save_problem, unavailable};
 pub(crate) use commands::{EventCan, EventCommand, exclude_label, same_label};
 pub(crate) use event::{EventSummary, change_event, close_event};

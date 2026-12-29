@@ -94,7 +94,7 @@ fn cost(action: &AgentAction) -> [usize; 4] {
         AgentAction::Step(_) => [1, 0, 0, 0],
         // Renames always fit ([`batches`] puts them in the last batch), and
         // so do decks: an answer's are small files, written as one step.
-        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) => [0; 4],
+        AgentAction::Open(_) | AgentAction::Rename { .. } | AgentAction::Play(_) | AgentAction::Limited(_) => [0; 4],
     }
 }
 

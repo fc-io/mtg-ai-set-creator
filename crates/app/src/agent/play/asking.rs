@@ -9,7 +9,7 @@ use crate::agent::tools::For;
 use crate::agent::tools::calls::{Scope, told};
 
 /// `word` as a count: "2", "two", "två".
-pub(super) fn count(word: &str) -> Option<usize> {
+pub(in crate::agent) fn count(word: &str) -> Option<usize> {
     let words = [
         &["one", "a", "an", "en", "ett"][..],
         &["two", "två"],

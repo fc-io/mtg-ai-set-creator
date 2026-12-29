@@ -50,12 +50,16 @@ impl Workspace {
     /// made since are committed first, so nothing is lost. Each change
     /// undone keeps how to make it again ([`Applied::back`]).
     pub fn undo_agent_reply(&mut self, applied: &mut [Applied], window: &mut Window, cx: &mut Context<Self>) -> usize {
+        if self.kind() == WorkspaceKind::Limited {
+            return self.undo_limited_reply(applied, cx);
+        }
         if !self.settle_reply("undo this reply", applied, cx) {
             return 0;
         }
         match self.kind() {
             WorkspaceKind::Set => {}
             WorkspaceKind::Constructed => return self.undo_play_reply(applied, window, cx),
+            // Its decks are their events' ([`Self::undo_limited_reply`]).
             WorkspaceKind::Limited => return 0,
         }
         let mut undone = 0;
@@ -176,6 +180,9 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Option<Redone> {
+        if self.kind() == WorkspaceKind::Limited {
+            return Some(self.redo_limited_reply(applied, cx));
+        }
         if !self.settle_reply("redo this reply", applied, cx) {
             return None;
         }

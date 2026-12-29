@@ -978,7 +978,7 @@ impl Workspace {
         match self.kind() {
             WorkspaceKind::Set => {}
             WorkspaceKind::Constructed => return self.constructed_context(cx),
-            WorkspaceKind::Limited => return AgentContext { root: self.root(cx), ..Default::default() },
+            WorkspaceKind::Limited => return self.limited_context(cx),
         }
         let project = self.project.read(cx);
         // A tab whose file couldn't be read gives nothing of it

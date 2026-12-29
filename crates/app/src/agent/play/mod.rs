@@ -238,7 +238,7 @@ fn cut(text: &str, max: usize) -> String {
 
 /// A card on one line after its key: name, cost, type, stats and rules
 /// text of every face, the rules cut to `rules` characters.
-fn describe(card: &Card, rules: usize) -> String {
+pub(in crate::agent) fn describe(card: &Card, rules: usize) -> String {
     let faces: Vec<String> = card
         .face_cards()
         .iter()

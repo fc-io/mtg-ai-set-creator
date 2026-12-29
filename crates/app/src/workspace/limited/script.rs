@@ -5,7 +5,7 @@
 //! `draft`, `deck`, `results` or `replay`), `build=<code>:<n>` (that build
 //! of its latest event), `step=<step>` (a `draft:` step on the active page),
 //! `commands` (`⌘⇧K`), `add=<code>` (a set Play Mode knows),
-//! `remove=<code>`, `expand=<code>` (its folder, Events and Active Games),
+//! `ask=<message>` (the agent; `_` for a space), `remove=<code>`, `expand=<code>` (its folder, Events and Active Games),
 //! `fold=<code>`, `split`, `ask-add` and, on the game or lobby in the active
 //! tab, `game=<step>` (a `game:` one: `game=quick`, `game=mid`).
 use anyhow::{Context as _, Result, bail};
@@ -59,6 +59,14 @@ impl Workspace {
                 };
                 let event = self.active_event(cx).context("No event is open.")?;
                 event.update(cx, |event, cx| event.go_view(view, cx));
+                return Ok(());
+            }
+            // A message to the agent, `_` for a space.
+            "ask" => {
+                let message = code.replace('_', " ");
+                self.right_open = true;
+                // AI prompt: limited-request
+                self.agent.update(cx, |agent, cx| agent.ask(&message, window, cx));
                 return Ok(());
             }
             "ask-add" => {

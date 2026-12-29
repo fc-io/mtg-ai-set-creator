@@ -35,6 +35,7 @@ pub mod guide;
 mod history_reads_tests;
 pub mod job;
 pub mod keyword;
+pub mod limited;
 pub mod linked;
 pub mod lint_texts;
 pub mod lore;
@@ -95,7 +96,7 @@ pub struct Applied {
     /// "Copied" (another card's image copied to a card's own art, or a
     /// deck), "Moved" (a deck or folder of them), "Made" or "Removed" (a
     /// folder of decks),
-    /// "Opened" or "Generating art for".
+    /// "Changed" (your deck in an event), "Opened" or "Generating art for".
     pub verb: &'static str,
     /// The file (for a rename, its new path).
     pub path: PathBuf,
@@ -239,9 +240,17 @@ pub struct AgentContext {
     /// Play Mode's Constructed: the Play library's collections and decks, in
     /// place of everything of a set ([`play`]).
     pub play: Option<Box<play::PlayContext>>,
+    /// Play Mode's Limited: the open event as you may know it, and its set's
+    /// drafts, in place of everything of a set ([`limited`]).
+    pub limited: Option<Box<limited::LimitedContext>>,
 }
 
 impl AgentContext {
+    /// Whether it is Play Mode's, with nothing of a set's editor.
+    pub fn in_play_mode(&self) -> bool {
+        self.play.is_some() || self.limited.is_some()
+    }
+
     /// The active card, parsed, if the active tab is a card that parses.
     pub fn active_card(&self) -> Option<(PathBuf, Card)> {
         let (path, text) = self.active.as_ref()?;
@@ -286,6 +295,8 @@ pub enum AgentAction {
     /// A deck or collection of the Play library made, changed or archived, in
     /// Constructed only ([`play`]).
     Play(Box<play::PlayEdit>),
+    /// Your deck in an event changed, in Limited only ([`limited`]).
+    Limited(Box<limited::steps::DeckEdit>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

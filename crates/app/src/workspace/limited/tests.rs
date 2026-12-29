@@ -107,11 +107,19 @@ pub(super) fn open<'a>(
     library: Option<&Library>,
     cx: &'a mut TestAppContext,
 ) -> (Entity<Workspace>, &'a mut VisualTestContext) {
+    open_with(library, Arc::new(crate::agent::stub::StubBackend), cx)
+}
+
+/// [`open`], `backend` answering the agent's chats.
+pub(super) fn open_with<'a>(
+    library: Option<&Library>,
+    backend: Arc<dyn crate::agent::AgentBackend>,
+    cx: &'a mut TestAppContext,
+) -> (Entity<Workspace>, &'a mut VisualTestContext) {
     init(cx);
     let library = library.cloned();
     let mut workspace = None;
     let window = cx.add_window(|window, cx| {
-        let backend = Arc::new(crate::agent::stub::StubBackend);
         let view = cx.new(|cx| Workspace::limited(library, &[], backend, window, cx));
         workspace = Some(view.clone());
         gpui_kit::base::Root::new(view, window, cx)

@@ -243,7 +243,8 @@ impl AgentPanel {
             && request.repair.is_none()
             && request.fresh.is_none()
             && request.shown.is_none()
-            && request.references.is_empty())
+            && request.references.is_empty()
+            && context.limited.is_none())
         .then(|| self.workspace.update(cx, |workspace, cx| workspace.begin_filter(&request.message, cx)).ok().flatten())
         .flatten();
         let (search, ticket) = filter.unzip();
@@ -255,7 +256,7 @@ impl AgentPanel {
         let translation_review = request.translation_review;
         let review = !translation_review
             && self.review_on()
-            && context.play.is_none()
+            && !context.in_play_mode()
             && !request.round
             && request.repair.is_none()
             && request.fresh.is_none();
@@ -331,7 +332,11 @@ impl AgentPanel {
             if let Some(play) = context.play.as_mut() {
                 play.load();
             }
-            let read_cards = read_cards && context.play.is_none();
+            // Limited's its set's drafts.
+            if let Some(limited) = context.limited.as_mut() {
+                limited.load();
+            }
+            let read_cards = read_cards && !context.in_play_mode();
             if read_cards {
                 context.cards = crate::workspace::Workspace::agent_cards(&context.root, &context.set);
             }
@@ -346,7 +351,7 @@ impl AgentPanel {
                     .await
                     .map(|reply| (crate::agent::translation_review::report(reply), None));
             }
-            if context.fresh.is_none() && context.play.is_none() {
+            if context.fresh.is_none() && !context.in_play_mode() {
                 context.versions = crate::agent::card_history::collect(&context, &message);
                 context.edited = crate::agent::working_on::collect_edited(&context.root);
                 // Real cards like the one asked for, within a few seconds.

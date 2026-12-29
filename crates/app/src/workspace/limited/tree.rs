@@ -393,7 +393,8 @@ fn event_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, path: &Path, event:
 }
 
 impl Workspace {
-    fn event_at(&self, path: &Path) -> anyhow::Result<(PathBuf, String)> {
+    /// The set and the ID of the event whose file is `path`.
+    pub(super) fn event_at(&self, path: &Path) -> anyhow::Result<(PathBuf, String)> {
         match self.limited_spot(path) {
             Some((set, Spot::Event(id))) => Ok((set.root.clone(), id)),
             _ => anyhow::bail!("That event isn't here any more."),

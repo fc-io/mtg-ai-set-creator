@@ -498,7 +498,7 @@ impl AgentPanel {
             .child(div().text_color(colors.border_focused).child(match applied.verb {
                 "Created" => "+",
                 "Copied" => "⧉",
-                "Updated" => "✎",
+                "Updated" | "Changed" => "✎",
                 "Generating art for" => "✦",
                 "Renamed" | "Moved" => "⇄",
                 "Made" => "+",
@@ -568,6 +568,20 @@ impl AgentPanel {
         let undoable = |message: &Message| !message.undone && !message.applied.is_empty();
         let ix = self.chat.messages.iter().rposition(undoable).expect("an answer to undo");
         self.undo(ix, window, cx);
+    }
+
+    /// Tests: ↷ Redo under the shown chat's last answer undone.
+    #[cfg(test)]
+    pub fn redo_last(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let ix = self.chat.messages.iter().rposition(|message| message.undone).expect("an answer to redo");
+        self.redo(ix, window, cx);
+    }
+
+    /// Tests: what the shown chat's messages but the person's say.
+    #[cfg(test)]
+    pub fn said(&self) -> Vec<String> {
+        let own = self.chat.messages.iter().filter(|message| message.role != Role::User);
+        own.map(|message| message.text.to_string()).collect()
     }
 
     fn render_undo(&self, ix: usize, message: &Message, cx: &mut Context<Self>) -> Option<AnyElement> {

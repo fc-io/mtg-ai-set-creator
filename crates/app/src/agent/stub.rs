@@ -33,6 +33,11 @@ impl AgentBackend for StubBackend {
                 reply.plan = super::session::plan_of(&request.context, &request.history, &request.message, None);
                 return Ok(reply);
             }
+            if let Some(limited) = &request.context.limited {
+                let mut reply = super::limited::stub::reply(&request.context, limited, &request.message);
+                reply.plan = super::session::plan_of(&request.context, &request.history, &request.message, None);
+                return Ok(reply);
+            }
             // "wait 5": answers after that long, to try a chat that runs in
             // the background (blocking: the reply runs on a thread of its own).
             if let Some(seconds) = wait_seconds(&request.message) {

@@ -102,10 +102,12 @@ impl AgentPanel {
 
     /// Whether the shown chat offers to save its decisions: it has a few
     /// messages of the user's and waits for nothing.
-    pub(super) fn offers_save(&self) -> bool {
+    pub(crate) fn offers_save(&self) -> bool {
         let mut users = self.chat.messages.iter().filter(|message| message.role == Role::User);
         let last = users.clone().next_back();
         self.root.is_some()
+            // They are a set's: Play Mode's agents, greeted for it, have none.
+            && self.greeting.is_none()
             && !self.chat.answering()
             && users.by_ref().count() >= SAVE_AFTER
             // Not again right after it was asked.
