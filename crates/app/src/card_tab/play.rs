@@ -130,8 +130,8 @@ impl CardTab {
 
     /// A deck's sidebar, where a card has its commands: the card last
     /// hovered ([`DeckView::render_side_card`]), the deck's flag as a
-    /// card's ([`CardTab::render_flag`]), then its checks, commands and
-    /// facts ([`DeckView::render_side`]).
+    /// card's ([`CardTab::render_flag`]), then its checks and
+    /// commands ([`DeckView::render_side`]).
     pub(super) fn render_deck_sidebar(
         &self,
         deck: &Entity<DeckView>,

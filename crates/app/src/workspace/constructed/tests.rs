@@ -181,11 +181,13 @@ fn the_tree_shows_collections_as_folders_and_the_decks_folders_plus_makes_a_new_
         [
             "ALP",
             "ALP/.mtg/cards",
+            "ALP/.mtg/decks-overview",
             "ALP/collection.toml",
             "ALP/format.toml",
             "ALP/decks",
             "ALP + BET",
             "ALP + BET/.mtg/cards",
+            "ALP + BET/.mtg/decks-overview",
             "ALP + BET/collection.toml",
             "ALP + BET/format.toml",
             "ALP + BET/decks",
@@ -231,9 +233,12 @@ fn the_search_finds_decks_by_name_and_file_and_collections(cx: &mut TestAppConte
     at(cx, format!("deck-row {key}"));
     assert_eq!(search(&view, "red rush", cx), found, "by its file's");
     // A collection: its cards and the file with its name, not every deck in it.
-    assert_eq!(search(&view, "birds", cx), ["Birds", "Birds/.mtg/cards", "Birds/collection.toml"]);
+    assert_eq!(
+        search(&view, "birds", cx),
+        ["Birds", "Birds/.mtg/cards", "Birds/.mtg/decks-overview", "Birds/collection.toml"]
+    );
     assert!(search(&view, "nothing here", cx).is_empty());
-    assert_eq!(search(&view, "", cx).len(), 12);
+    assert_eq!(search(&view, "", cx).len(), 14);
     // Go to File… lists them with the editor's ranking.
     view.update(cx, |this, cx| {
         let project = this.project.read(cx);
@@ -277,7 +282,7 @@ fn new_collection_picks_sets_and_is_named_after_them(cx: &mut TestAppContext) {
     assert!(!library.collection_dir("BET + ALP").exists());
     assert_eq!(active(&view, cx), "Birds and Bolts/.mtg/cards");
     assert_eq!(rows(&view, cx)[0], "Birds and Bolts");
-    assert_eq!(rows(&view, cx).len(), 5, "still open");
+    assert_eq!(rows(&view, cx).len(), 6, "still open");
 }
 
 #[gpui_kit::test]
@@ -602,48 +607,6 @@ fn a_format_file_has_its_preview_and_its_toml(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn a_collection_file_is_a_page_whose_name_renames_the_folder(cx: &mut TestAppContext) {
-    let (_dir, library) = library();
-    library.new_collection(&["ALP".into()], None).unwrap();
-    library.new_deck("ALP", "Burn").unwrap();
-    let (view, cx) = window(cx, &library);
-    // From its row in the sidebar, above format.toml.
-    let listed = rows(&view, cx);
-    assert_eq!(listed[..5], ["ALP", "ALP/.mtg/cards", "ALP/collection.toml", "ALP/format.toml", "ALP/decks"]);
-    click(cx, "library-row ALP/collection.toml".to_owned());
-    settle(cx);
-    let tab = view.read_with(cx, |this, _| this.active_card_tab().cloned().unwrap());
-    assert_eq!(tab.read_with(cx, |tab, cx| tab.title(cx).to_string()), "ALP · collection.toml");
-    assert_eq!(tab.read_with(cx, |tab, _| tab.view()), CardView::Preview);
-    // Typed over, and Enter.
-    click(cx, "collection-page-name".to_owned());
-    cx.simulate_keystrokes("secondary-a");
-    cx.simulate_input("Mono Red");
-    cx.simulate_keystrokes("enter");
-    settle(cx);
-    assert_eq!(active(&view, cx), "Mono Red/collection.toml");
-    assert_eq!(library.collection("Mono Red").unwrap().name, "Mono Red");
-    assert!(library.deck("Mono Red/Burn").is_ok() && library.collection("ALP").is_err());
-    let text = tab.read_with(cx, |tab, cx| tab.shown_text(cx));
-    assert!(text.contains("name = \"Mono Red\"") && !text.contains("sets ="), "{text}");
-    // What its TOML has beside the name stays through a rename.
-    let own = text.replace("name =", "theme = \"dark\"\nname =");
-    tab.update_in(cx, |tab, window, cx| tab.set_text(&own, window, cx));
-    cx.executor().advance_clock(std::time::Duration::from_secs(1));
-    settle(cx);
-    view.update_in(cx, |this, window, cx| this.rename_collection("Mono Red", "Red", window, cx).unwrap());
-    settle(cx);
-    let kept = std::fs::read_to_string(library.collection_dir("Red").join("collection.toml")).unwrap();
-    assert!(kept.contains("theme = \"dark\"") && kept.contains("name = \"Red\""), "{kept}");
-    // To a name another has: numbered, and said.
-    library.new_collection(&["BET".into()], Some("Blue")).unwrap();
-    view.update_in(cx, |this, window, cx| this.rename_collection("Red", "Blue", window, cx).unwrap());
-    settle(cx);
-    assert_eq!(library.collection("Blue 2").unwrap().name, "Blue 2");
-    assert_eq!(super::import_tests::notice(&view, cx), "Another collection is called Blue, so this one is Blue 2");
-}
-
-#[gpui_kit::test]
 fn a_new_collection_is_offered_a_name_that_can_be_typed_over(cx: &mut TestAppContext) {
     let (_dir, library) = library();
     library.new_collection(&["ALP".into()], None).unwrap();
@@ -785,7 +748,7 @@ fn the_menus_have_what_applies_and_nothing_of_a_sets(cx: &mut TestAppContext) {
     assert_eq!(menu("File"), "Add Magic Set…\n---\nGo to File…\n---\nClose Tab\nReopen Closed Tab\nClose All");
     assert_eq!(menu("Play Mode"), "Start Screen\n---\nLimited\nConstructed\nConstructed Games");
     assert!(menu("Decks").starts_with(
-        "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n(Undo Move or Copy)\n---\nCards Overview\nEdit Format's Sets…\n"
+        "New Deck Collection…\nNew Deck…\nPaste Deck List…\nImport Deck…\n(Undo Import)\n(Undo Move or Copy)\n---\nCards Overview\nCollection Overview\nEdit Format's Sets…\n"
     ));
     assert!(
         menu("Decks").contains("Rename Deck Collection…\n---\nShare Deck Collection…\n---\nDelete Deck Collection"),
@@ -853,7 +816,7 @@ fn the_tabs_splits_and_folders_come_back(cx: &mut TestAppContext) {
         assert_eq!(tabs, [vec!["ALP/.mtg/cards", "ALP/format.toml"], vec!["ALP/format.toml", "ALP/decks/Burn.toml"]]);
         assert!(this.active_deck(cx).is_some());
     });
-    assert_eq!(rows(&view, cx).len(), 6);
+    assert_eq!(rows(&view, cx).len(), 7);
 }
 
 fn library_collections(this: &Workspace) -> std::path::PathBuf {

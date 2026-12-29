@@ -477,6 +477,10 @@ impl Workspace {
                 let folder = view.read(cx).folder().to_owned();
                 self.new_format_cards(&folder, window, cx)?
             }
+            TabItem::Decks(view) => {
+                let folder = view.read(cx).folder().to_owned();
+                self.new_decks_overview(&folder, window, cx)?
+            }
         })
     }
 

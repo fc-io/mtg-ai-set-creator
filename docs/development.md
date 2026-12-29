@@ -209,8 +209,11 @@ holds what it adds. Where the two differ:
   new command of a set's never shows in Constructed's menus or palette.
 - The tree's rows are `constructed::library_entries` instead of the
   folder's, drawn on the same `tree_row_base`; `tree_filter::Index::of`
-  indexes them for the search and Go to File. A collection's card overview is
-  a virtual row (`Virtual::FormatCards`).
+  indexes them for the search and Go to File. A collection's card overview
+  and Collection overview are virtual rows (`Virtual::FormatCards`,
+  `Virtual::Decks`); the latter (`constructed_view/decks_overview.rs`) counts
+  with `DeckFacts`, as the agent does, and is read again whenever
+  `take_library` has the library anew.
 - A deck and a `format.toml` are `CardTab`s with a `PlayTab`
   (`card_tab/play.rs`): the Preview is a `DeckView` (one per open deck,
   shared by its tabs) or a `FormatPage`. A deck's `DeckView` writes its
@@ -875,10 +878,11 @@ crates/
     │                    Resolve changes page, merge_all.rs: Let AI Merge All),
     │                    ai_merge.rs (Let AI merge)
     ├── constructed_view/ what Constructed's tabs show beside decks: a collection's
-    │                    cards (overview.rs), its format.toml (format_page.rs);
+    │                    cards (overview.rs) and decks (decks_overview.rs), its format.toml
+    │                    (format_page.rs) and collection.toml (collection_page.rs);
     │                    the shell is workspace/constructed/
     ├── deck_view/       a constructed deck's preview: its three sections (area.rs),
-    │                    facts and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
+    │                    checks, commands and preview (facts.rs), saving (saving.rs), its TOML (text.rs)
     ├── deck_sections/   the deck sections both deck builders draw (Limited's and a
     │                    constructed deck's): columns, drags, free sections (free.rs),
     │                    the land icons that add basics (lands.rs), several cards selected

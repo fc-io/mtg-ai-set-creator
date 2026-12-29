@@ -7,7 +7,8 @@
 //!   separates steps); `c:dialog`: the New Deck Collection dialog, its sets picked
 //!   (`c:dialog=SWE/NOR`);
 //! - `c:deck=<folder>/<name>`: a new deck in that collection, opened;
-//!   `c:open=<key>`; `c:overview=<folder>`; `c:formatpage=<folder>`;
+//!   `c:open=<key>`; `c:overview=<folder>`;
+//!   `c:decks=<folder>`; `c:formatpage=<folder>`;
 //! - `c:naming=<folder>`: the + of its decks folder (the name prompt);
 //! - `c:split=right` (or `left`, `up`, `down`); `c:pane=<n>` makes the nth
 //!   pane active; `c:toml`, `c:preview`, `c:history`, `c:review`: the active
@@ -137,6 +138,10 @@ impl Workspace {
             }
             "overview" => {
                 self.open_format_cards(arg, window, cx);
+                Ok(())
+            }
+            "decks" => {
+                self.open_decks_overview(arg, window, cx);
                 Ok(())
             }
             "collectionpage" => {

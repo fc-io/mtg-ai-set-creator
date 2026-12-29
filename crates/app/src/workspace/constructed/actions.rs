@@ -28,6 +28,8 @@ actions!(
         /// The deck as a Cockatrice `.cod`.
         ExportDeck,
         OpenFormatCards,
+        /// The collection's decks, a row each.
+        OpenCollectionOverview,
         EditFormatSets,
         RenameCollection,
         DeleteCollection,
@@ -54,6 +56,7 @@ pub(in crate::workspace) fn bind_constructed_keys(cx: &mut App) {
         KeyBinding::new("secondary-n", NewDeck, Some(CONTEXT)),
         KeyBinding::new("secondary-shift-n", NewCollection, Some(CONTEXT)),
         KeyBinding::new("secondary-shift-c", OpenFormatCards, Some(CONTEXT)),
+        KeyBinding::new("secondary-shift-o", OpenCollectionOverview, Some(CONTEXT)),
     ]);
 }
 
@@ -116,6 +119,9 @@ impl Workspace {
             }))
             .on_action(cx.listener(|this, _: &OpenFormatCards, window, cx| {
                 on_collection(this, cx, |this, folder, cx| this.open_format_cards(&folder, window, cx))
+            }))
+            .on_action(cx.listener(|this, _: &OpenCollectionOverview, window, cx| {
+                on_collection(this, cx, |this, folder, cx| this.open_decks_overview(&folder, window, cx))
             }))
             .on_action(cx.listener(|this, _: &EditFormatSets, window, cx| {
                 on_collection(this, cx, |this, folder, cx| this.ask_format_sets(&folder, window, cx))

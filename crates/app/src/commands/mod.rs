@@ -813,6 +813,10 @@ pub static COMMANDS: &[Command] = &[
         .separated()
         .enabled_if(|s| s.scope.collection)
         .constructed(),
+    command("Decks: Collection Overview", When::Always, || Box::new(OpenCollectionOverview))
+        .menu(DecksMenu, 32)
+        .enabled_if(|s| s.scope.collection)
+        .constructed(),
     command("Decks: Edit Format's Sets…", When::Always, || Box::new(EditFormatSets))
         .menu(DecksMenu, 40)
         .enabled_if(|s| s.scope.collection)

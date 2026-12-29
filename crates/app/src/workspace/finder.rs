@@ -50,7 +50,7 @@ impl Workspace {
 /// before a query.
 fn kind(root: &Path, path: &Path) -> (&'static str, u8) {
     let under = |dir: PathBuf| path.starts_with(dir);
-    if set_views::format_of_cards(root, path).is_none()
+    if set_views::collection_view(root, path).is_none()
         && let Ok(rel) = path.strip_prefix(root.join(card::play::COLLECTIONS_DIR))
     {
         // Constructed's: a deck, or one of its collection's own files.
@@ -179,8 +179,8 @@ fn card_item(card: &Card, listed: &card::lang::Locale, own: &card::lang::Locale)
 /// one), else its file name; or an overview's label.
 fn file_item(root: &Path, path: &Path, names: &Names, code: &str) -> (PaletteItem, RowExtra) {
     if let Some(view) = set_views::Virtual::of(root, path) {
-        let label = match set_views::format_of_cards(root, path) {
-            Some(folder) => format!("{folder} · {}", view.label()),
+        let label = match set_views::collection_view(root, path) {
+            Some((folder, _)) => format!("{folder} · {}", view.label()),
             None => view.label().to_string(),
         };
         return (PaletteItem { label, ..Default::default() }, RowExtra::default());

@@ -161,8 +161,8 @@ pub use art_batch::{DrawAllArtInStyle, GenerateMissingArt};
 pub use art_styles::{CopyDefaultArtStyles, OpenArtStyles, WriteArtStyleFromLore};
 pub use constructed::{
     ArchiveDeck, CopyDeckList, DeleteCollection, DrawSeven, DuplicateDeck, EditFormatSets, ExportDeck, ImportDeck,
-    NewCollection, NewDeck, OpenConstructedGames, OpenFormatCards, OpenPlayStart, PasteDeckList, PlayThisDeck,
-    RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
+    NewCollection, NewDeck, OpenCollectionOverview, OpenConstructedGames, OpenFormatCards, OpenPlayStart,
+    PasteDeckList, PlayThisDeck, RenameCollection, RenameDeck, SuggestLands, UndoImport, UndoTransfer,
 };
 pub(crate) use constructed::{Became, Unmade};
 pub use drafts::ToggleDraftFullscreen;
@@ -287,6 +287,7 @@ pub enum TabItem {
     Setup(Entity<crate::setup::SetupView>),
     /// A collection's card overview, in Constructed ([`constructed`]).
     FormatCards(Entity<crate::constructed_view::FormatCards>),
+    Decks(Entity<crate::constructed_view::DecksOverview>),
 }
 
 impl TabItem {
@@ -319,6 +320,7 @@ impl TabItem {
             TabItem::Print(view) => view.read(cx).path(),
             TabItem::Setup(view) => view.read(cx).path(),
             TabItem::FormatCards(view) => view.read(cx).path(),
+            TabItem::Decks(view) => view.read(cx).path(),
         }
     }
 }

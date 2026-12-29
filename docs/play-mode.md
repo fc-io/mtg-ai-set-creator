@@ -645,8 +645,11 @@ The sidebar mirrors the files. Each collection is a folder holding:
   bar (colors, rarity, type, mana value and the rest under More filters)
   and a search box for names, type lines and rules text. Tokens are left
   out. Each collection has its own, with its own filter.
+- **Collection overview**: a table of the collection's decks
+  ([below](#the-collection-overview)).
 - **collection.toml**: what is about the collection. Its **Preview** has the
-  name (Enter renames the collection, and its folder).
+  name (Enter renames the collection, and its folder) and a **Collection
+  Overview** button.
 - **format.toml**: the format. Its **Preview** has the sets, real Magic ones
   too, and **Edit Sets…** to pick others.
   Both files have their **TOML** and **History** beside the Preview.
@@ -659,7 +662,7 @@ they are in, and collections, as the editor's finds files; **Go to File…**
 lists them too.
 
 Right-click a collection for **New Deck…**, **Paste Deck List…**, **Import
-Deck…**, **Open Cards Overview**, **Rename…**, **Edit Format's Sets…**, **Share
+Deck…**, **Open Cards Overview**, **Open Collection Overview**, **Rename…**, **Edit Format's Sets…**, **Share
 Deck Collection…** and **Delete Deck Collection** (its decks go to the archive). A
 collection still named after its sets is named after its new sets when they change.
 Right-click a deck for **Open**, **Play This Deck**,
@@ -669,6 +672,29 @@ and **Copy to ▸** ([below](#moving-and-copying-decks)), **Flag for Review…**
 bottom of the sidebar restores the deck. Each of these is a step in the
 collection's history ("Rename deck Burn to Fire", "Create collection SWE + NOR"),
 which every collection has of its own ([storage](#where-things-are-saved)).
+
+### The Collection overview
+
+**Collection overview** shows every deck of a collection, a row each, those
+in its [folders](#folders) too, with the folder under the name. Open it from
+the collection's folder in the sidebar, its right-click menu, **Decks ▸
+Collection Overview** (`⌘⇧O`) or the button on its `collection.toml` page.
+Its columns:
+
+- **Main deck**: how many cards. Under 60 it reads "40 / 60" in yellow; over
+  60, which is allowed, it says by how many ("75 +15");
+- **Sideboard**, **Lands** (basics you added too) and **Creatures**;
+- **Mana curve**: the spells by mana value, 0 to 6+;
+- **Spells by color**: a multicolor spell counts in each of its colors;
+- **Checks**: how many cards short the deck is, and what else the **Checks**
+  in the deck's own sidebar say; in red with a card that isn't legal. Point at it to read them whole.
+
+A click on a row opens the deck. A click on a heading sorts by it (Deck,
+Main deck, Sideboard, Lands, Creatures, Spells by color), a second turns the
+order around, a third puts the sidebar's order back. A deck whose file can't
+be read is listed with the reason, last when the decks are sorted by a number
+or by color. The table follows the decks as they are edited, here or
+elsewhere.
 
 ### Sharing a collection
 
@@ -1143,9 +1169,7 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has, from the t
   constructed Games page's New Game with the deck in seat 1: pick the
   opponent's deck, from any collection, and who plays it, and start;
   **Duplicate Deck…**, **Rename Deck…**, **Copy Deck List** and **Export to
-  Cockatrice (.cod)…**;
-- **Facts**: the main deck's and the sideboard's counts, lands and
-  creatures, the mana curve and the spells by color.
+  Cockatrice (.cod)…**.
 
 With the sidebar closed, the card under the pointer shows beside it: the
 image alone, clearly larger than the card and turned to be read if it lies
@@ -1156,6 +1180,8 @@ told them) are in its file: write them in its **TOML** view, or ask the
 agent to ([deck files](deck-format.md)).
 
 The sidebar's commands, and **Suggest Lands**, are in the **Decks** menu.
+How the deck is made up (its size, lands, creatures, mana curve and colors)
+is in its collection's [Collection overview](#the-collection-overview).
 
 The preview saves each change half a second after the last one (at once
 when its last tab closes), and the collection records the deck in its history

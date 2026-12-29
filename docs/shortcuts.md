@@ -257,6 +257,7 @@ For tuning a card’s layout; in no menu.
 | New Deck | `⌘N` | `Ctrl+N` |
 | New Deck Collection | `⌘⇧N` | `Ctrl+Shift+N` |
 | Cards Overview | `⌘⇧C` | `Ctrl+Shift+C` |
+| Collection Overview | `⌘⇧O` | `Ctrl+Shift+O` |
 | Copy the deck or folder (In the file tree) | `⌘C` | `Ctrl+C` |
 | Paste it there (In the file tree) | `⌘V` | `Ctrl+V` |
 | Copy the deck or folder instead of moving it | `⌥-drag` | `Ctrl+drag` |

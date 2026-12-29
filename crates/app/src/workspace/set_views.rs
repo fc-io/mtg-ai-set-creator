@@ -18,6 +18,7 @@ use gpui_kit::*;
 use super::{TabItem, Workspace};
 use crate::cards_view::{self, CardsView};
 use crate::compare_view::{CompareView, Kind};
+use crate::constructed_view::DECKS_TAB_FILE;
 use crate::issues_view::{self, IssuesView};
 use crate::project::Entry;
 use crate::set_cards::SetCards;
@@ -44,6 +45,8 @@ pub(super) enum Virtual {
     /// A collection's card overview, in Constructed's tree
     /// ([`super::constructed`]); never a set's.
     FormatCards,
+    /// A collection's table of its decks, there too.
+    Decks,
 }
 
 impl Virtual {
@@ -63,6 +66,7 @@ impl Virtual {
             Virtual::Overview => crate::set_overview::TAB_FILE,
             // In its collection's folder.
             Virtual::Cards | Virtual::FormatCards => cards_view::TAB_FILE,
+            Virtual::Decks => DECKS_TAB_FILE,
             Virtual::Creatures => Kind::Creatures.tab_file(),
             Virtual::Drafts => crate::draft_view::TAB_FILE,
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
@@ -75,6 +79,7 @@ impl Virtual {
         match self {
             Virtual::Overview => "Set overview",
             Virtual::Cards | Virtual::FormatCards => "Cards overview",
+            Virtual::Decks => "Collection overview",
             Virtual::Creatures => Kind::Creatures.title(),
             Virtual::Drafts => "Play Mode",
             Virtual::ManaCosts => Kind::ManaCosts.title(),
@@ -88,6 +93,7 @@ impl Virtual {
             // As `set.toml`'s row had it, when it opened the set page.
             Virtual::Overview => "⚙",
             Virtual::Cards | Virtual::FormatCards => "▦",
+            Virtual::Decks => "☰",
             Virtual::Creatures => "⚔",
             Virtual::Drafts => "▥",
             Virtual::ManaCosts => "◈",
@@ -102,17 +108,18 @@ impl Virtual {
         Virtual::ALL
             .into_iter()
             .find(|v| root.join(v.rel()) == path)
-            .or_else(|| format_of_cards(root, path).map(|_| Virtual::FormatCards))
+            .or_else(|| collection_view(root, path).map(|(_, v)| v))
     }
 }
 
-/// The collection folder whose card overview `path` is, in the Play library at
-/// `root`: `collections/<folder>/.mtg/cards`.
-pub(super) fn format_of_cards(root: &Path, path: &Path) -> Option<String> {
+/// The collection folder whose overview `path` is, in the Play library at
+/// `root`, and which: `collections/<folder>/.mtg/cards`, or its decks'.
+pub(super) fn collection_view(root: &Path, path: &Path) -> Option<(String, Virtual)> {
     let dir = path.strip_prefix(root.join(card::play::COLLECTIONS_DIR)).ok()?;
     let mut parts = dir.components();
     let folder = parts.next()?.as_os_str().to_str()?;
-    (parts.as_path() == Path::new(cards_view::TAB_FILE)).then(|| folder.to_owned())
+    let views = [Virtual::FormatCards, Virtual::Decks].into_iter();
+    views.filter(|v| parts.as_path() == Path::new(v.rel())).map(|v| (folder.to_owned(), v)).next()
 }
 
 /// The tree's rows with the virtual entries right under `set.toml` (at the
@@ -204,8 +211,12 @@ impl Workspace {
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),
             Virtual::FormatCards => {
-                let folder = format_of_cards(&self.root(cx), path)?;
+                let (folder, _) = collection_view(&self.root(cx), path)?;
                 self.new_format_cards(&folder, window, cx)?
+            }
+            Virtual::Decks => {
+                let (folder, _) = collection_view(&self.root(cx), path)?;
+                self.new_decks_overview(&folder, window, cx)?
             }
         })
     }

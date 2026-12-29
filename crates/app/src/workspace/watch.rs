@@ -230,7 +230,8 @@ impl Workspace {
                 | TabItem::AiPrompts(_)
                 | TabItem::Licenses(_)
                 | TabItem::Setup(_)
-                | TabItem::FormatCards(_) => {}
+                | TabItem::FormatCards(_)
+                | TabItem::Decks(_) => {}
                 TabItem::ArtStyles(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
                 TabItem::Keywords(view) => view.update(cx, |view, cx| view.files_changed(&paths, window, cx)),
             }

@@ -3,17 +3,16 @@
 //! its type line, rules text, set and how many the deck holds
 //! ([`DeckView::render_side_card`]), and under it ([`DeckView::render_side`])
 //! the legality and the usual limits as quiet hints that never block
-//! anything, the deck's commands and its facts (counts, the mana curve,
-//! colors, lands); above the sections, what became of the person's edits,
-//! and the sample hand. The deck's notes are only in its TOML.
+//! anything, and the deck's commands; above the sections, what became of the
+//! person's edits, and the sample hand. The deck's notes are only in its TOML.
 use super::*;
 use crate::card_tab::sidebar;
 use crate::deck_sections::hover;
 use card::deck_list::Found;
-use card::stats::ColorGroup;
 use gpui_kit::prelude::FluentBuilder as _;
 
-/// What the facts panel shows of the open deck.
+/// What is counted of a deck, for the Collection overview
+/// (`constructed_view/decks_overview.rs`), the checks here and the agent.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct DeckFacts {
     pub main: usize,
@@ -312,66 +311,6 @@ impl DeckView {
         side_section("Deck", div().flex().flex_col().children(rows), cx)
     }
 
-    fn side_facts(&self, facts: &DeckFacts, cx: &App) -> Div {
-        let c = theme::colors(cx);
-        let max = facts.curve.into_iter().max().unwrap_or(0).max(1) as f32;
-        let mut bars = div().flex().gap_1().items_end();
-        for (i, n) in facts.curve.into_iter().enumerate() {
-            bars = bars.child(
-                stack()
-                    .flex_1()
-                    .items_center()
-                    .gap_0p5()
-                    .child(note(n.to_string(), cx))
-                    .child(div().w_full().h(pt((26. * n as f32 / max).max(2.))).rounded(pt(2.)).bg(if n == 0 {
-                        c.border
-                    } else {
-                        c.text_accent
-                    }))
-                    .child(note(if i == 6 { "6+".into() } else { i.to_string() }, cx)),
-            );
-        }
-        let mut colors = row().gap_2().flex_wrap();
-        for (i, n) in facts.colors.into_iter().enumerate() {
-            let group = [
-                ColorGroup::White,
-                ColorGroup::Blue,
-                ColorGroup::Black,
-                ColorGroup::Red,
-                ColorGroup::Green,
-                ColorGroup::Colorless,
-            ][i];
-            if n > 0 {
-                colors = colors.child(
-                    row()
-                        .gap_1()
-                        .child(crate::set_overview::group_dot(group))
-                        .child(note(format!("{} {n}", "WUBRGC".as_bytes()[i] as char), cx)),
-                );
-            }
-        }
-        if facts.colors.iter().all(|&n| n == 0) {
-            colors = colors.child(note("No spells yet", cx));
-        }
-        let size = div().child(format!("{} cards", facts.main));
-        let size = if facts.main == decks_min() { size } else { size.text_color(c.text_muted) };
-        let list = stack()
-            .gap_2()
-            .px_2()
-            .child(stack().gap_0p5().child(size).child(note(
-                format!(
-                    "Sideboard {} · {} · {}",
-                    facts.sideboard,
-                    ui::count(facts.lands, "land", "lands"),
-                    ui::count(facts.creatures, "creature", "creatures")
-                ),
-                cx,
-            )))
-            .child(stack().gap_0p5().child(note("Mana curve · spells", cx)).child(bars))
-            .child(stack().gap_1().child(note("Spells by color · multicolor in each", cx)).child(colors));
-        side_section("Facts", list, cx)
-    }
-
     /// The top of the sidebar, `width` wide: the card last hovered, or
     /// where it will show. No heading: the card says what it is.
     pub(crate) fn render_side_card(
@@ -399,7 +338,6 @@ impl DeckView {
             .gap_0()
             .children(self.side_lints(&facts, cx))
             .child(self.side_commands(cx))
-            .child(self.side_facts(&facts, cx))
             .child(
                 sidebar::archive_button(cx)
                     .on_click(|_, window, cx| window.dispatch_action(Box::new(crate::workspace::ArchiveDeck), cx))
@@ -539,9 +477,6 @@ impl DeckView {
 
 /// A section of the sidebar under its title, as a card's.
 fn side_section(title: &'static str, content: impl IntoElement, cx: &App) -> Div {
-    div().flex().flex_col().px_1().child(sidebar::section_header(title, cx)).child(content)
-}
-
-fn decks_min() -> usize {
-    card::decks::MIN_MAIN
+    let section = div().debug_selector(move || format!("deck-side {title}")).flex().flex_col().px_1();
+    section.child(sidebar::section_header(title, cx)).child(content)
 }

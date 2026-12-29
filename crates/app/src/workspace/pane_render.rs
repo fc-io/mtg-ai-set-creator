@@ -99,6 +99,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Print(_) => plain("Print".into()),
         TabItem::Setup(view) => plain(view.read(cx).page().title().into()),
         TabItem::FormatCards(view) => plain(format!("{} · Cards", view.read(cx).collection_name()).into()),
+        TabItem::Decks(view) => plain(format!("{} · Overview", view.read(cx).collection_name()).into()),
     }
 }
 
@@ -268,6 +269,7 @@ impl Workspace {
             TabItem::Print(view) => view.clone().into_any_element(),
             TabItem::Setup(view) => view.clone().into_any_element(),
             TabItem::FormatCards(view) => view.clone().into_any_element(),
+            TabItem::Decks(view) => view.clone().into_any_element(),
             TabItem::Image(path) if crate::symbol_preview::is_symbol_file(&self.root(cx), path) => {
                 let set = self.project.read(cx).set.clone();
                 crate::symbol_preview::view(&self.root(cx), path, &set, cx)

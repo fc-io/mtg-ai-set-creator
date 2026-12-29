@@ -7,11 +7,11 @@
 //! What only a set has is left out ([`crate::commands::Place`] for the
 //! commands), and this folder adds what only Constructed has:
 //!
-//! - its tree: each deck collection a folder with its Cards overview, its
+//! - its tree: each deck collection a folder with its Cards and Collection overviews, its
 //!   `collection.toml`, its `format.toml` and its decks ([`tree`]);
 //! - its tabs: a deck, a `collection.toml` and a `format.toml` are file tabs ([`CardTab`]) with
 //!   a Preview of their own ([`PlayTab`]), a collection's card overview is
-//!   [`FormatCards`];
+//!   [`FormatCards`], and the table of its decks [`DecksOverview`];
 //! - what its menus and right-click menus do ([`actions`]);
 //! - what the agent is told of it ([`agent`]).
 //!
@@ -55,6 +55,8 @@ mod import;
 mod import_tests;
 #[cfg(test)]
 mod magic_tests;
+#[cfg(test)]
+mod overview_tests;
 mod play_menu;
 #[cfg(test)]
 mod reviews_tests;
@@ -77,7 +79,10 @@ use gpui_kit::*;
 
 use super::*;
 use crate::card_tab::PlayTab;
-use crate::constructed_view::{CollectionPage, FormatCards, FormatPage, FormatPageEvent, OverviewEvent, RenameTo};
+use crate::constructed_view::{
+    CollectionPage, DecksOverview, FormatCards, FormatPage, FormatPageEvent, OpenDeck, OverviewEvent, RenameTo,
+    ShowOverview,
+};
 use crate::deck_view::{DeckEvent, DeckSteps, DeckView, Told};
 use crate::filters::FilterState;
 
@@ -329,6 +334,11 @@ impl Workspace {
         self.open_path(self.collection_path(folder).join(crate::cards_view::TAB_FILE), window, cx);
     }
 
+    /// Opens a collection's Collection overview.
+    pub(crate) fn open_decks_overview(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_path(self.collection_path(folder).join(crate::constructed_view::DECKS_TAB_FILE), window, cx);
+    }
+
     /// Opens a collection's `collection.toml`.
     #[cfg(feature = "screenshot")]
     pub(crate) fn open_collection_file(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
@@ -393,6 +403,10 @@ impl Workspace {
                 let result = this.rename_collection(&folder, name, window, cx);
                 this.say_error(result, cx);
             }));
+            self._subscriptions.push(cx.subscribe_in(&page, window, |this, page, _: &ShowOverview, window, cx| {
+                let folder = page.read(cx).folder().to_owned();
+                this.open_decks_overview(&folder, window, cx);
+            }));
             return Some(PlayTab::Collection(page));
         }
         if *path != dir.join(card::play::FORMAT_FILE) {
@@ -433,6 +447,20 @@ impl Workspace {
             OverviewEvent::Open(path) => cx.emit(ConstructedEvent::Open(path.clone())),
         }));
         Some(TabItem::FormatCards(view))
+    }
+
+    /// A tab on the Collection overview of the collection in `folder`.
+    pub(super) fn new_decks_overview(
+        &mut self,
+        folder: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TabItem> {
+        let library = self.library()?.clone();
+        let view = cx.new(|cx| DecksOverview::new(library, folder, cx));
+        self._subscriptions
+            .push(cx.subscribe_in(&view, window, |this, _, OpenDeck(key), window, cx| this.open_deck(key, window, cx)));
+        Some(TabItem::Decks(view))
     }
 
     // ---- Following the library ----
@@ -495,6 +523,11 @@ impl Workspace {
         }
         if changed {
             self.collections_changed(cx);
+        }
+        for item in self.all_items() {
+            if let TabItem::Decks(view) = item {
+                view.update(cx, |view, cx| view.reload(cx));
+            }
         }
         self.refresh_entries_soon(cx);
         self.reload_archive_view(cx);
@@ -607,6 +640,9 @@ impl Workspace {
             for item in self.panes.iter().flat_map(|pane| pane.items()) {
                 match item {
                     TabItem::FormatCards(view) if view.read(cx).folder() == old => {
+                        view.update(cx, |view, cx| view.refolder(new, cx))
+                    }
+                    TabItem::Decks(view) if view.read(cx).folder() == old => {
                         view.update(cx, |view, cx| view.refolder(new, cx))
                     }
                     TabItem::Card(tab) => match tab.read(cx).play_tab().cloned() {

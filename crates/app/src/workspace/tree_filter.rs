@@ -303,8 +303,8 @@ impl Index {
                     None => file_name(path),
                 };
                 let mut text = name.clone();
-                // A collection's card overview by the collection too.
-                if let Some(folder) = super::set_views::format_of_cards(root, path) {
+                // A collection's overviews by the collection too.
+                if let Some((folder, _)) = super::set_views::collection_view(root, path) {
                     text.push('\n');
                     text.push_str(&folder);
                 }

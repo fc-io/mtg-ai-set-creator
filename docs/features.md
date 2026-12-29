@@ -1208,16 +1208,17 @@ Its **Constructed** view is the set editor's window on your **deck collections**
 the same sidebar and search, tabs and split panes, Preview, TOML and
 History, commands beside the preview, agent panel (it builds, changes, lays out and moves decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each
-collection is a folder with its card overview, its `collection.toml` (the name), its
+collection is a folder with its card overview, its Collection overview, its `collection.toml` (the name), its
 `format.toml` (the sets its decks may use) and its
 `decks/` folder (**+** for a new deck, or a folder to keep decks in, at any depth: [Folders](play-mode.md#folders)), and decks and folders are
 [moved and copied](play-mode.md#moving-and-copying-decks) between collections by dragging, from their menus or with ⌘C and ⌘V. A collection's **card overview** shows every card of its format's sets with
 the Cards overview's filters and search; select [several cards](play-mode.md#selecting-several-cards) at once, there and in a deck, to drag, copy or remove them together, with [undo](play-mode.md#undo-in-a-deck); drag a card onto a deck in the
 sidebar, into a deck's preview in another pane, or pick Decks ▸ a deck ▸ a
-section from its right-click menu. A deck's **preview** shows its main
+section from its right-click menu. Its **Collection overview** is a table of its decks: size, sideboard,
+lands, creatures, mana curve, colors and checks ([more](play-mode.md#the-collection-overview)). A deck's **preview** shows its main
 deck, sideboard and cards of interest, each sorted by mana value or color,
 or arranged by hand, in columns or placed freely, with basic lands, legality
-lints (a card outside the format's sets), the curve, a sample hand,
+lints (a card outside the format's sets), a sample hand,
 Play This Deck and a [review thread](play-mode.md#reviewing-a-deck); its
 **TOML** view edits the same file as text, with
 the deck's notes for an LLM opponent. Decks and collections are files in the

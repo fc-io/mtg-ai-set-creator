@@ -57,6 +57,10 @@ impl Workspace {
         let tip: Option<SharedString> = match v {
             Virtual::Overview => None,
             Virtual::FormatCards => Some("Every card of the format's sets, to drag onto a deck".into()),
+            Virtual::Decks => Some(
+                format!("Every deck's size, lands, curve and colors ({})", crate::keys::label("secondary-shift-o"))
+                    .into(),
+            ),
             Virtual::Cards => {
                 Some(format!("Every card, with the filter row ({})", crate::keys::label("secondary-shift-c")).into())
             }

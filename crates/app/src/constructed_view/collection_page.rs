@@ -1,6 +1,7 @@
 //! A collection's `collection.toml`, as a page: its name (Enter renames it,
 //! and its folder) and where its files are: the Preview of the file's tab
-//! (`card_tab/play.rs`), whose TOML is beside it. Its sets are its
+//! (`card_tab/play.rs`), whose TOML is beside it, and a button to its
+//! Collection overview. Its sets are its
 //! format's ([`super::FormatPage`]).
 use card::play::{COLLECTION_FILE, COLLECTIONS_DIR, Collection, Library};
 use gpui_kit::component::Sizable as _;
@@ -13,6 +14,8 @@ use crate::zoom::pt;
 
 /// Enter in the name box.
 pub(crate) struct RenameTo(pub(crate) String);
+/// Its Collection Overview button.
+pub(crate) struct ShowOverview;
 
 pub struct CollectionPage {
     library: Library,
@@ -24,6 +27,7 @@ pub struct CollectionPage {
 }
 
 impl EventEmitter<RenameTo> for CollectionPage {}
+impl EventEmitter<ShowOverview> for CollectionPage {}
 
 impl CollectionPage {
     pub(crate) fn new(library: Library, folder: &str, _: &mut Context<Self>) -> Self {
@@ -107,6 +111,10 @@ impl Render for CollectionPage {
         page = page.child(
             div().text_color(c.text_muted).child("Its decks are in decks/, and the sets they may use in format.toml."),
         );
+        let overview = crate::ui::small_button("collection-page-overview", "Collection Overview", cx)
+            .debug_selector(|| "collection-page-overview".into())
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(ShowOverview)));
+        page = page.child(div().flex().flex_row().child(overview));
         div().id("collection-page").size_full().overflow_y_scroll().bg(c.editor_background).child(page)
     }
 }

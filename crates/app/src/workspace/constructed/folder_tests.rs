@@ -151,7 +151,7 @@ fn decks_and_folders_drag_between_folders_and_collections(cx: &mut TestAppContex
     expand(&view, &library, &["Aggro", "Aggro/Red", "Control"], cx);
     // Folders first, by name, then the decks, as the editor's.
     assert_eq!(
-        rows(&view, cx)[4..12],
+        rows(&view, cx)[5..13],
         [
             "ALP/decks",
             "ALP/decks/Aggro",

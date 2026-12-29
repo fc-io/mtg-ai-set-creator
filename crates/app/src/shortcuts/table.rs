@@ -452,6 +452,7 @@ const CONSTRUCTED: &[Group] = &[
             row("New Deck", &[within("Constructed", "secondary-n", "NewDeck")]),
             row("New Deck Collection", &[within("Constructed", "secondary-shift-n", "NewCollection")]),
             row("Cards Overview", &[within("Constructed", "secondary-shift-c", "OpenFormatCards")]),
+            row("Collection Overview", &[within("Constructed", "secondary-shift-o", "OpenCollectionOverview")]),
             row("Copy the deck or folder", &[within(DECK_TREE, "secondary-c", "CopyRow")]).note("In the file tree"),
             row("Paste it there", &[within(DECK_TREE, "secondary-v", "PasteRow")]).note("In the file tree"),
             row(

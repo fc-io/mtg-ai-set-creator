@@ -1,5 +1,5 @@
 //! Constructed's tree, in the editor's sidebar: a folder per collection, and
-//! in it its Cards overview, its `format.toml` and its `decks/` with a row
+//! in it its Cards and Collection overviews, its `format.toml` and its `decks/` with a row
 //! per deck, by the deck's name, its colors and its count, in folders of
 //! any depth. `decks/` and its folders have the "+", right-click menu,
 //! field and drags of a set's folders ([`super::folders`]). The rows are the editor's
@@ -32,8 +32,9 @@ pub(in crate::workspace) fn library_entries(library: &Library, open: &dyn Fn(&Pa
         if !open(&dir) {
             continue;
         }
-        rows.push(Entry { path: dir.join(crate::cards_view::TAB_FILE), depth: 1, is_dir: false });
-        for file in [card::play::COLLECTION_FILE, card::play::FORMAT_FILE] {
+        // Its overviews, no files, then its own.
+        let views = [crate::cards_view::TAB_FILE, crate::constructed_view::DECKS_TAB_FILE];
+        for file in views.into_iter().chain([card::play::COLLECTION_FILE, card::play::FORMAT_FILE]) {
             rows.push(Entry { path: dir.join(file), depth: 1, is_dir: false });
         }
         let decks = dir.join(card::decks::DIR);
@@ -101,8 +102,8 @@ fn copies(menu: PopupMenu, this: &WeakEntity<Workspace>, path: &Path) -> PopupMe
 
 impl Workspace {
     /// Row `ix` of Constructed's tree: a collection, its `format.toml`, its
-    /// decks folder or a deck (its Cards overview is a
-    /// [`super::super::set_views::Virtual`] row, as a set's).
+    /// decks folder or a deck (its overviews are
+    /// [`super::super::set_views::Virtual`] rows, as a set's).
     pub(in crate::workspace) fn render_library_row(
         &self,
         frame: &TreeFrame,
@@ -447,6 +448,10 @@ fn collection_menu(menu: PopupMenu, this: &WeakEntity<Workspace>, folder: &str) 
     }))
     .item(item(this, "Open Cards Overview", folder, |this, folder, window, cx| {
         this.open_format_cards(folder, window, cx);
+        Ok(())
+    }))
+    .item(item(this, "Open Collection Overview", folder, |this, folder, window, cx| {
+        this.open_decks_overview(folder, window, cx);
         Ok(())
     }))
     .item(PopupMenuItem::separator())

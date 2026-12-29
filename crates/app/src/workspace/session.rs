@@ -232,10 +232,11 @@ fn renamed(rel: &str, renames: &[(&str, &str)]) -> String {
 }
 
 impl Workspace {
-    /// Whether `path` is the card overview of a collection that is there.
-    fn format_cards_there(&self, path: &Path, cx: &App) -> bool {
+    /// Whether `path` is an overview of a collection that is there.
+    fn collection_view_there(&self, path: &Path, cx: &App) -> bool {
         self.is_constructed()
-            && set_views::format_of_cards(&self.root(cx), path).is_some_and(|folder| self.collection(&folder).is_some())
+            && set_views::collection_view(&self.root(cx), path)
+                .is_some_and(|(folder, _)| self.collection(&folder).is_some())
     }
 
     /// A tab's path as `session.toml` names it.
@@ -331,7 +332,7 @@ impl Workspace {
             // The set's, or a collection's (`collections/<folder>/`).
             let root = if at.is_empty() { self.root(cx) } else { self.root(cx).join(at.trim_end_matches('/')) };
             self.restore_resolve(&root, window, cx)?
-        } else if path.is_file() || self.format_cards_there(&path, cx) {
+        } else if path.is_file() || self.collection_view_there(&path, cx) {
             self.new_file_item(path, window, cx)?
         } else {
             return None;
