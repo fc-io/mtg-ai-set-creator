@@ -73,6 +73,12 @@ and mana values locally. Green includes multicolor cards. A card with
 hexproof can have it conditionally; a spell that gives another card
 hexproof doesn't count.
 
+In Constructed, the **Collection** line in the agent sidebar shows which
+collection a card search will use. It follows the active tab. A deck tab
+searches the whole collection, not just the deck. If no tab identifies a
+collection, the only collection is used automatically. When the sidebar
+says **No active collection**, open a deck or collection before searching.
+
 For any description, use **/filter** followed by your criteria, such as
 `/filter payoffs for drawing a second card`. The Cards overview shows
 matches in the current set or the active collection's sets. Existing

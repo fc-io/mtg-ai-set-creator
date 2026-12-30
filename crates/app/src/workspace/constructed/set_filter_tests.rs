@@ -319,3 +319,66 @@ fn recent_filters_follow_the_whole_format_even_before_opening_cards(cx: &mut Tes
     assert_eq!(shown(&view, "Both", cx).1, (2, 3));
     assert!(!drawn("ai-filter-refresh", cx));
 }
+
+#[gpui_kit::test]
+fn agent_collection_follows_the_active_tab_before_the_search(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    let first = library.new_collection(&["ALP".into()], Some("First")).unwrap();
+    let second = library.new_collection(&["BET".into()], Some("Second")).unwrap();
+    let deck = library.new_deck(&second.folder, "Birds").unwrap();
+    let (view, cx) = window(cx, &library);
+    let check = |name: &str, cx: &mut VisualTestContext| {
+        assert!(drawn(&format!("agent-collection-{name}"), cx));
+        assert!(!drawn("agent-no-collection", cx));
+        view.read_with(cx, |w, cx| {
+            let play = w.agent_context_without_cards(cx).play.unwrap();
+            assert_eq!(play.collection.as_deref(), Some(name));
+        });
+    };
+    assert!(drawn("agent-no-collection", cx));
+    open_cards(&view, &first.folder, cx);
+    check("First", cx);
+    view.update_in(cx, |w, window, cx| w.open_deck(&deck, window, cx));
+    settle(cx);
+    check("Second", cx);
+    assert!(!drawn("agent-collection-First", cx));
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    check("Second", cx);
+    open_cards(&view, &first.folder, cx);
+    check("First", cx);
+    assert!(!drawn("agent-collection-Second", cx));
+    view.update_in(cx, |w, window, cx| w.agent.update(cx, |agent, cx| agent.ask("Show all creatures", window, cx)));
+    assert_eq!(shown(&view, &first.folder, cx).0, ["ALP:bear"]);
+    check("First", cx);
+}
+
+#[gpui_kit::test]
+fn agent_collection_shows_the_only_collection_and_fits_a_narrow_dock(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    let name = "Long collection name for the winter league and its side events";
+    library.new_collection(&["ALP".into()], Some(name)).unwrap();
+    let (view, cx) = window(cx, &library);
+    for width in [160., 360., 600.] {
+        view.update(cx, |w, cx| {
+            w.widths.right = width;
+            cx.notify();
+        });
+        settle(cx);
+        assert!(drawn(&format!("agent-collection-{name}"), cx));
+        let dock = cx.debug_bounds("agent-panel").unwrap();
+        let scope = cx.debug_bounds("agent-collection").unwrap();
+        let header = cx.debug_bounds("agent-header").unwrap();
+        assert!(scope.left() >= dock.left() && scope.right() <= dock.right());
+        assert!(scope.size.height > gpui_kit::px(0.) && scope.bottom() <= header.top());
+        assert!(drawn("agent-send", cx));
+    }
+}
+
+#[gpui_kit::test]
+fn agent_collection_has_a_hint_in_an_empty_library(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    let (_view, cx) = window(cx, &library);
+    assert!(drawn("agent-no-collection", cx));
+    assert!(drawn("agent-header", cx));
+}

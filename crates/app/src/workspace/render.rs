@@ -155,6 +155,68 @@ fn title_bar_end(window: &Window, cx: &App) -> Option<impl IntoElement + use<>> 
 }
 
 impl Workspace {
+    fn active_collection_name(&self, cx: &App) -> Option<String> {
+        let folder = self.active_collection(cx)?;
+        self.collection(&folder).map(|collection| collection.name.clone())
+    }
+
+    // The target follows the active pane, not a chat. Draw it in the
+    // workspace so a tab change updates it even when the agent is idle.
+    fn agent_dock(&self, cx: &App) -> Div {
+        let colors = theme::colors(cx);
+        let dock = div()
+            .debug_selector(|| "agent-panel".into())
+            .w(px(self.widths.right))
+            .flex_none()
+            .h_full()
+            .border_l_1()
+            .border_color(colors.border);
+        if !self.is_constructed() {
+            return dock.child(self.agent.clone());
+        }
+        let name = self.active_collection_name(cx);
+        let tip = match &name {
+            Some(name) => format!("Card searches use the entire collection: {name}"),
+            None => "Open a deck or collection to choose which sets to search.".into(),
+        };
+        let scope = div()
+            .id("agent-collection")
+            .debug_selector(|| "agent-collection".into())
+            .flex()
+            .flex_none()
+            .min_w_0()
+            .items_center()
+            .gap_1p5()
+            .px_3()
+            .py_1()
+            .bg(colors.panel_background)
+            .border_b_1()
+            .border_color(colors.border_variant)
+            .text_size(theme::TEXT_UI_SM_SIZE)
+            .text_color(colors.text_muted)
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx));
+        let scope = if let Some(name) = name {
+            let label = name.clone();
+            scope.child(div().flex_none().child("Collection")).child(
+                div()
+                    .debug_selector(move || format!("agent-collection-{label}"))
+                    .min_w_0()
+                    .truncate()
+                    .text_color(colors.text)
+                    .child(name),
+            )
+        } else {
+            scope.child(
+                div()
+                    .debug_selector(|| "agent-no-collection".into())
+                    .min_w_0()
+                    .truncate()
+                    .child("No active collection"),
+            )
+        };
+        dock.flex().flex_col().child(scope).child(div().flex_1().min_h_0().child(self.agent.clone()))
+    }
+
     fn render_title_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let colors = theme::colors(cx);
         // File, Edit, … where the system draws no menu bar (Windows, Linux).
@@ -164,9 +226,7 @@ impl Workspace {
         // In Constructed: the collection of the active tab.
         let code = match self.kind() {
             WorkspaceKind::Set => project.set.code.clone(),
-            WorkspaceKind::Constructed => {
-                self.active_collection(cx).and_then(|f| self.collection(&f).map(|f| f.name.clone())).unwrap_or_default()
-            }
+            WorkspaceKind::Constructed => self.active_collection_name(cx).unwrap_or_default(),
             // The active tab's set.
             WorkspaceKind::Limited => self.active_limited_set(cx).map(|set| set.code.clone()).unwrap_or_default(),
         };
@@ -586,16 +646,7 @@ impl Render for Workspace {
                     })
                     .child(self.render_center(window, cx))
                     .when(self.right_open, |el| {
-                        el.child(self.dock_handle(resize::Drag::RightDock, cx)).child(
-                            div()
-                                .debug_selector(|| "agent-panel".into())
-                                .w(px(self.widths.right))
-                                .flex_none()
-                                .h_full()
-                                .border_l_1()
-                                .border_color(colors.border)
-                                .child(self.agent.clone()),
-                        )
+                        el.child(self.dock_handle(resize::Drag::RightDock, cx)).child(self.agent_dock(cx))
                     }),
             })
             .children(crate::git_notice::banner(cx))
