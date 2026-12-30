@@ -508,8 +508,9 @@ click shows it (only the `art` line changes), each tile's "print" box
 puts it in `printed_art` or takes it out, "+ Add version" copies the
 current art to the next number, and new files show as the watcher sees
 them.
-"Generate art" draws a new version with the art backend
-named under them (`docs/art.md`), shown as pulsing tiles until they
+"Style ▾", first under the heading, sets the face's `art_style`.
+"Generate art", below it, draws a new version with the art backend
+named under the buttons (`docs/art.md`), shown as pulsing tiles until they
 arrive. The card's history is its tab's History view (and Set ▸
 History…, `⌘Y`). The tab
 emits a `CardCommand` and the workspace carries it out

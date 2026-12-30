@@ -297,6 +297,7 @@ impl CardTab {
                 .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
                 .on_click(cx.listener(move |this, _, _, cx| this.set_sidebar_face(ix, cx)))
                 .child(label)
+                .test_support()
         });
         Some(
             div()

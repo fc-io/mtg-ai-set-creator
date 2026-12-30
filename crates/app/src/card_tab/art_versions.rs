@@ -12,7 +12,7 @@
 //! cancels it, and a failure shows its message in its place.
 //! "Generate with Reference" asks for an image and what to use it for;
 //! it is grayed out for a backend that takes no images.
-//! Under them, the style menus (`art_style_menu.rs`).
+//! Above them, under the heading, the style menus (`art_style_menu.rs`).
 
 use crate::zoom::pt;
 use std::time::Duration;
@@ -492,6 +492,7 @@ impl CardTab {
             .flex_col()
             .px_1()
             .child(section_header("Art versions", cx))
+            .child(self.render_art_style_menus(cx))
             .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt, cx))
             .child(self.reference_row(cx))
             .child(
@@ -502,7 +503,6 @@ impl CardTab {
                     .text_color(colors.text_placeholder)
                     .child(format!("with {backend}")),
             )
-            .child(self.render_art_style_menus(cx))
             .children(errors.into_iter().map(|(_, error)| {
                 div()
                     .id(error.clone())

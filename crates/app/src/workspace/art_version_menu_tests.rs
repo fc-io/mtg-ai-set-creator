@@ -1,5 +1,6 @@
 //! The right-click menu of an art version in a card's sidebar, with real
-//! right-clicks: Open, Show in Finder and Move to Archive….
+//! right-clicks: Open, Show in Finder and Move to Archive…; and the order
+//! of the section's menus and buttons.
 
 use std::path::PathBuf;
 use std::time::Duration;
@@ -176,4 +177,34 @@ fn no_tooltip_lies_over_the_menu(cx: &mut TestAppContext) {
     assert!(wait_there(0., cx), "the file's name");
     right_click("alpha.png", cx);
     assert!(!wait_there(-1., cx));
+}
+
+/// Each of `ids` is drawn wholly above the next.
+fn assert_in_order(ids: &[&'static str], cx: &mut VisualTestContext) {
+    let bounds: Vec<_> = ids.iter().map(|&id| cx.update(|window, _| window.find(id).bounds())).collect();
+    for (ix, pair) in bounds.windows(2).enumerate() {
+        assert!(pair[0].bottom() <= pair[1].top(), "{} is above {}: {pair:?}", ids[ix], ids[ix + 1]);
+    }
+}
+
+#[gpui_kit::test]
+fn the_style_menu_is_above_generate_art(cx: &mut TestAppContext) {
+    let (_workspace, _root, cx, _dir) = alpha("", cx);
+    assert_in_order(&["card-art-style", "generate-art-1", "generate-with-reference"], cx);
+    let style = cx.update(|window, _| window.find("card-art-style").bounds());
+    let first = cx.update(|window, _| window.find(tile("alpha.png")).bounds());
+    assert!(style.bottom() <= first.top());
+}
+
+#[gpui_kit::test]
+fn the_style_menu_is_above_generate_art_on_both_faces(cx: &mut TestAppContext) {
+    let faces = "layout = 'transform'\nart_prompt = ['A knight', 'The gate']\n\n[[faces]]\nname = 'Omega'\ntype_line = 'Creature'\nart_prompt = ['A wolf', 'The moon']\n";
+    let (workspace, _root, cx, _dir) = alpha(faces, cx);
+    for face in [0, 1] {
+        cx.update(|window, cx| window.click(("sidebar-face", face), cx));
+        draw(cx);
+        let on = workspace.read_with(cx, |this, cx| this.active_card_tab().unwrap().read(cx).sidebar_face());
+        assert_eq!(on, face);
+        assert_in_order(&["card-art-style", "card-art-prompt", "generate-art-1", "generate-with-reference"], cx);
+    }
 }

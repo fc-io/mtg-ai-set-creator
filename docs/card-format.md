@@ -251,7 +251,7 @@ art_prompt = [
 ```
 
 The sidebar's Generate art then shows **Prompt: 1 · A
-knight in plate holding… (default) ▾** beside the style menu, to draw from
+knight in plate holding… (default) ▾** under the style menu, to draw from
 another one ([art.md](art.md#several-art-prompts)); with one prompt there is no
 menu. Everything else uses the first: Draw All Art in a Style, Art for
 Cards Without Art, `generate-art` without `--prompt`

@@ -20,12 +20,10 @@ dropped still matches, and new versions beside it get the folded name.
 
 ## In the app
 
-The card sidebar's "Art versions" section has **Generate art** (one
-image) and **Generate with Reference**, with the backend in use named under them, and
-the style menus: **Style ▾** (the face's `art_style`) and **Generate in
-style ▾** (one version in a style, this time only;
-[art-styles.md](art-styles.md)). A version drawn in a one-off style is a
-version only, never made the card's art. On a
+The card sidebar's "Art versions" section starts with **Style ▾** (the
+face's `art_style`; [art-styles.md](art-styles.md)), then has **Generate
+art** (one image) and **Generate with Reference**, with the backend in use
+named under them. On a
 card with more faces that have art (a double-faced or split card), the
 **Face** switcher above it picks the face they work on; a double-faced
 card's follows the preview's Flip
@@ -76,7 +74,7 @@ older draft from **History**. To keep alternatives together, ask explicitly:
 “Revise prompt 2.” Generating several images doesn't add prompts.
 
 A card (or face) whose `art_prompt` is a list
-([card-format.md](card-format.md#art-prompts)) gets a third menu beside
+([card-format.md](card-format.md#art-prompts)) gets a second menu under
 Style ▾: **Prompt: 1 · A knight in plate holding the… (default) ▾**, one
 item per prompt, numbered, with the start of its first line. Generate art
 draws the one picked; it starts at the first, the default,
