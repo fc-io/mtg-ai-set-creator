@@ -10,6 +10,8 @@
 
 use std::path::Path;
 
+pub(crate) mod placement;
+
 use card::{Card, Rarity, SetMeta};
 use resvg::tiny_skia::{
     FillRule, GradientStop, LinearGradient, Mask, MaskType, Paint, Pixmap, Point, Shader, SpreadMode, Transform,
@@ -132,7 +134,7 @@ pub fn preview(root: &Path, svg: &Path, rarity: Rarity, scale: f32) -> Option<im
     let spec = SetSymbol { right: w - pad, center_y: h / 2., ..card };
     let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, scale);
     draw_svg(&mut canvas, &template, &spec, &tree, fill.as_ref(), rarity, 1.);
-    Some(crate::art::to_image(&canvas.pix))
+    placement::swatch(&canvas.pix)
 }
 
 /// The template's fallback gem, as drawn on a card without an SVG.
@@ -145,7 +147,7 @@ pub fn gem_preview(root: &Path, rarity: Rarity, scale: f32) -> Option<image::Rgb
     let spec = SetSymbol { right: b.w + 6., center_y: b.h / 2. + 6., ..card };
     let mut canvas = Canvas::new((b.w + 12.).ceil() as u32, (b.h + 12.).ceil() as u32, scale);
     draw_tree(&mut canvas, &spec, &tree);
-    Some(crate::art::to_image(&canvas.pix))
+    placement::swatch(&canvas.pix)
 }
 
 /// Where an SVG goes: scaled to the symbol's height (or its widest),

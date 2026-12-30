@@ -35,7 +35,9 @@ impl Workspace {
                         this.files_changed([root.join(card::project::SET_FILE)].into(), window, cx);
                         if !path.ends_with(appearance::LOCAL) {
                             let message = match edit {
-                                Change::Use { rel, .. } => format!("Use set symbol {rel}"),
+                                Change::Use { rel, .. } | Change::Place { rel, .. } => format!("Use set symbol {rel}"),
+                                Change::Position([0, 0]) => "Reset set symbol position".to_owned(),
+                                Change::Position([x, y]) => format!("Move set symbol to X {x}, Y {y}"),
                                 Change::Resize(size) => format!("Resize set symbol to {size}%"),
                                 Change::Reset => "Reset set symbol".to_owned(),
                             };
@@ -104,6 +106,39 @@ mod tests {
         let at = cx.debug_bounds(id).unwrap_or_else(|| panic!("Missing {id}"));
         cx.simulate_click(at.center(), Modifiers::default());
         draw(cx);
+    }
+
+    #[gpui_kit::test]
+    fn position_and_overlay_are_previewed_and_reset_independently(cx: &mut TestAppContext) {
+        use card::set_symbol::appearance::{offset, percent};
+        let (view, cx, _dir) = workspace(&["Moon"], cx);
+        let root = view.read_with(cx, |v, cx| v.root(cx));
+        view.update_in(cx, |w, window, cx| w.open_path(root.join(crate::symbol_view::TAB_FILE), window, cx));
+        draw(cx);
+        let read = || card::project::load_set(&root).unwrap();
+        click("symbol-local", cx);
+        click("symbol-size-75", cx);
+        click("symbol-left", cx);
+        click("symbol-down", cx);
+        click("symbol-compare", cx);
+        assert_eq!((offset(&read()), percent(&read())), ([0, 0], 100));
+        assert!(set_symbol::resolved(&root, &read()).is_none());
+        click("symbol-use", cx);
+        let design = set_symbol::resolved(&root, &read()).unwrap();
+        assert_eq!((offset(&read()), percent(&read())), ([-1, 1], 75));
+        let file = root.join("set.toml");
+        let before = std::fs::read(&file).unwrap();
+        click("symbol-compare", cx);
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+        click("symbol-center", cx);
+        assert_eq!((offset(&read()), percent(&read())), ([0, 0], 75));
+        assert_eq!(set_symbol::resolved(&root, &read()).as_ref(), Some(&design));
+        click("symbol-right", cx);
+        click("symbol-up", cx);
+        assert_eq!(offset(&read()), [1, -1]);
+        click("symbol-reset", cx);
+        assert_eq!((offset(&read()), percent(&read())), ([0, 0], 100));
+        assert!(set_symbol::resolved(&root, &read()).is_none() && root.join(design).is_file());
     }
 
     #[gpui_kit::test]

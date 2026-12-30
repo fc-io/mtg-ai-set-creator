@@ -265,7 +265,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   snow and devoid frames ([templates.md](templates.md#frame-effects)), mana symbols, the set
   symbol in the rarity's colors ([Set symbol overview](templates.md#set-symbol)
   fetches Magic icons, imports MSE designs, lets you pick a model for generating alternatives,
-  previews all five rarities and lets you resize or reset the symbol),
+  previews all five rarities and lets you resize, position and compare
+  the symbol with the original on a live type line),
   italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box, the holo stamp
   on rares, the collector line as printed (with the set's `copyright`),

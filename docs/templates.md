@@ -690,12 +690,21 @@ colors from the template.
 **Size on cards** adjusts the active symbol immediately. Use **−** and
 **+** in 5% steps from 50% to 115%, or choose **75%**, **85%** or **100%**.
 The size is relative to each layout's symbol box, including its maximum
-width. The symbol stays right-aligned and vertically centered. When you
-select another design, **Preview size** changes only its preview until
-you choose **Use on cards**.
+width. Resizing or replacing a symbol keeps the visible artwork centered
+on the original symbol at 100%, ignoring transparent margins. Wide
+replacements shrink to fit the type plate rather than slipping sideways.
+
+The live type line shows a card from the set on the regular layout,
+or an example if there isn't a suitable card. **Show original** overlays
+the original in blue for comparison; the overlay never prints. Use the
+**Position** arrows for small adjustments. X increases to the right,
+Y down. The controls stop at the edge of the frame. **Reset position**
+recenters the symbol without changing its size or design. When you
+select another design, size and position changes affect only the preview
+until you choose **Use on cards**.
 
 **100%** restores the size without changing the design. **Reset set symbol**
-restores both the original design and its size: the downloaded or imported
+restores the original size, position and design: the downloaded or imported
 symbol in `template/set-symbol/symbol.svg`, or the default rarity diamond
 for a new set. Saved designs and individual card overrides stay untouched.
 For a read-only Magic set, these display choices are local to this computer
@@ -739,8 +748,8 @@ stops = [0, 0.45, 0.55, 1]
 outline = "#0a0a0a"
 ```
 
-The set symbol goes right-aligned on the type line, at the layout's
-`set_symbol` box. A set keeps its symbol in its template, as
+The original symbol sits at the right of the type line in the layout's
+`set_symbol` box. Its center anchors other designs. A set keeps its symbol in its template, as
 `template/set-symbol/symbol.svg` beside the rarity gems; nothing of it
 goes in the set's own folder. The renderer uses the first of these that
 exists:

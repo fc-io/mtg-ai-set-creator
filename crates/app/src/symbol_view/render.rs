@@ -53,7 +53,7 @@ impl SymbolView {
         } else {
             "the default diamond"
         };
-        let hint = format!("Reset restores {what} at 100%. Saved designs are kept.");
+        let hint = format!("Reset restores {what} at 100% in its original position. Saved designs are kept.");
         ui::stack().gap_1().pt_2().border_t_1().border_color(c.border).child(controls).child(ui::note(hint, cx))
     }
 
@@ -117,22 +117,22 @@ impl SymbolView {
                 .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(*name));
             tiles = tiles.child(ui::stack().flex_1().min_w(pt(118.)).gap_1().child(field).child(label));
         }
-        panel = panel.child(tiles).child(self.size_controls(cx));
+        panel = panel.child(tiles).child(self.position_controls(rel.as_deref(), cx)).child(self.size_controls(cx));
         let mut actions = ui::row();
         if let Some(rel) = rel {
             let open = rel.clone();
             if !active {
-                let size = self.preview_size;
-                actions =
-                    actions.child(
-                        ui::small_button("symbol-use", "Use on cards", cx)
-                            .debug_selector(|| "symbol-use".into())
-                            .border_color(c.border_focused)
-                            .bg(c.ghost_element_selected)
-                            .on_click(cx.listener(move |_, _, _, cx| {
-                                cx.emit(Event::Edit(Change::Use { rel: rel.clone(), size }))
-                            })),
-                    );
+                let size = self.size();
+                let position = self.position();
+                actions = actions.child(
+                    ui::small_button("symbol-use", "Use on cards", cx)
+                        .debug_selector(|| "symbol-use".into())
+                        .border_color(c.border_focused)
+                        .bg(c.ghost_element_selected)
+                        .on_click(cx.listener(move |_, _, _, cx| {
+                            cx.emit(Event::Edit(Change::Place { rel: rel.clone(), size, position }))
+                        })),
+                );
             }
             actions = actions.child(
                 ui::small_button("symbol-open", "Open SVG", cx)
@@ -232,6 +232,7 @@ impl SymbolView {
                 |this, _, _, cx| {
                     this.selected = None;
                     this.preview_size = None;
+                    this.preview_position = None;
                     this.message = None;
                     cx.notify();
                 },
@@ -249,6 +250,7 @@ impl SymbolView {
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected = (!active).then(|| rel.clone());
                     this.preview_size = None;
+                    this.preview_position = None;
                     this.message = None;
                     cx.notify();
                 }));

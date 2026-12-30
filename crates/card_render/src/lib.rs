@@ -54,14 +54,16 @@ pub use cache::{cache_key, cache_key_at};
 pub use class::level_line;
 pub use faces::{chapter, drawn_face};
 pub use layout::Layout;
+pub use render::symbol_type_line;
+pub use set_symbol::placement::Limits as SymbolLimits;
 pub use set_symbol::{gem_preview as set_symbol_gem_preview, preview as set_symbol_preview};
 pub use sheet::{symbol_sheet, symbol_sheet_with};
 pub use symbols::symbol_svg;
 pub use template::{Template, invalidate as invalidate_template};
 
-/// Part of every cache key: bump it when the output changes. 21: MSE
-/// internal outlines in the template's default symbol.
-pub const RENDERER_VERSION: u32 = 21;
+/// Part of every cache key: bump it when the output changes. 22: center
+/// the visible symbol on the original and support position adjustments.
+pub const RENDERER_VERSION: u32 = 22;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderOptions {

@@ -370,8 +370,11 @@ with `symbol = "symbol.svg"` in `set.toml`; it moves into the template
 (and the line out of `set.toml`) when the app opens the set, in one
 history commit. `symbol = "…"` naming a file in a subfolder is still read
 as an override. `symbol_size = 85` sets the size in percent (50–115,
-default 100). [Set symbol overview](templates.md#set-symbol) removes
-both overrides when you reset the symbol. Read-only Magic sets store
+default 100). `symbol_offset = [-2, 1]` moves the symbol two pixels left
+and one down on a regular 744 px card. X ranges from −20 to 20 and Y
+from −12 to 12, subject to the room on each layout. Smaller layouts
+scale the offsets with their symbol box. [Set symbol overview](templates.md#set-symbol)
+removes the design, size and position overrides on a full reset. Read-only Magic sets store
 display preferences in `.mtg/set-symbol-display.toml`, not in `set.toml`.
 
 ## Agent Instructions

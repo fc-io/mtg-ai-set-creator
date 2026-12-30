@@ -3,6 +3,7 @@
 //! beside the active one; only Use on cards changes the selection.
 
 mod model;
+mod position;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -44,6 +45,10 @@ pub struct SymbolView {
     selected: Option<String>,
     /// An unapplied design's size never leaks to the active design.
     preview_size: Option<i64>,
+    preview_position: Option<appearance::Offset>,
+    compare_original: bool,
+    sample: card::Card,
+    line: Option<position::Preview>,
     idea: Entity<InputState>,
     code: Entity<InputState>,
     message: Option<(String, bool)>,
@@ -73,6 +78,10 @@ impl SymbolView {
             cx.notify();
         });
         let mut view = Self {
+            sample: position::sample(&root),
+            line: None,
+            compare_original: false,
+            preview_position: None,
             path: root.join(TAB_FILE),
             files: versions::list(&root),
             active: set_symbol::resolved(&root, &set),
@@ -100,12 +109,16 @@ impl SymbolView {
     }
 
     pub fn reload(&mut self, cx: &mut Context<Self>) {
+        if let Some(line) = self.line.take() {
+            cx.drop_image(line.image, None);
+        }
         self.set = card::project::load_set(&self.root).unwrap_or_default();
         self.active = set_symbol::resolved(&self.root, &self.set);
         self.files = versions::list(&self.root);
         if self.selected.as_ref().is_some_and(|path| !self.files.contains(path)) {
             self.selected = None;
             self.preview_size = None;
+            self.preview_position = None;
         }
         cx.notify();
     }
@@ -133,12 +146,19 @@ impl SymbolView {
             Ok(()) => {
                 self.selected = None;
                 self.preview_size = None;
+                self.preview_position = None;
                 self.message = match edit {
                     Change::Reset => {
-                        Some(("Original symbol and size restored. Saved designs are unchanged.".into(), false))
+                        self.compare_original = false;
+                        Some((
+                            "Original symbol, size and position restored. Saved designs are unchanged.".into(),
+                            false,
+                        ))
                     }
-                    Change::Use { .. } => Some(("In use on cards without their own symbol.".into(), false)),
-                    Change::Resize(_) => None,
+                    Change::Use { .. } | Change::Place { .. } => {
+                        Some(("In use on cards without their own symbol.".into(), false))
+                    }
+                    Change::Resize(_) | Change::Position(_) => None,
                 };
                 self.reload(cx);
             }
@@ -159,6 +179,7 @@ impl SymbolView {
             Ok((rel, mark)) => {
                 self.selected = Some(rel.clone());
                 self.preview_size = None;
+                self.preview_position = None;
                 self.message = Some(("Saved a new design. Choose Use on cards to apply it.".into(), false));
                 self.reload(cx);
                 cx.emit(Event::Created(rel, mark));

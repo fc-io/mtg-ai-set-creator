@@ -22,6 +22,49 @@ use crate::template::Template;
 use crate::template::manifest::When;
 use crate::text::{Face, Fonts, SymbolSpot, fonts, paragraphs};
 
+/// A live, regular-card type plate. Use the actual frame layer, font
+/// fitting and symbol placement, without loading the illustration or
+/// applying one particular card's part overrides.
+pub fn symbol_type_line(
+    root: &Path,
+    set: &SetMeta,
+    card: &Card,
+    compare: bool,
+) -> Option<(image::RgbaImage, set_symbol::placement::Limits)> {
+    let template = Template::for_set(root);
+    let layout = &template.regular;
+    let mut sample = card.clone();
+    sample.set_symbol = None;
+    let s = 2.;
+    let ctx = Ctx { layout, ..Ctx::new(&template, &sample, s) };
+    let mut canvas = Canvas::new(layout.width, layout.height, s);
+    for layer in &template.manifest.layers {
+        if layer.name == "type" && ctx.wants(layer) {
+            ctx.draw_layer(&mut canvas, layer);
+        }
+    }
+    let mut fonts = fonts();
+    fonts.use_template(&template);
+    let mut t = Draw {
+        canvas: &mut canvas,
+        fonts: &mut fonts,
+        template: &template,
+        layout,
+        parts: &ctx.parts,
+        night: false,
+        locale: &set.locale,
+    };
+    let limits = t.type_line(&sample, set, root, Some(compare))?;
+    let b = layout.type_line.plate.inset(-5.);
+    let clip = resvg::tiny_skia::IntRect::from_xywh(
+        (b.x * s).round() as i32,
+        (b.y * s).round() as i32,
+        (b.w * s).ceil() as u32,
+        (b.h * s).ceil() as u32,
+    )?;
+    Some((art::to_image(&canvas.pix.clone_rect(clip)?), limits))
+}
+
 /// The card's outline: the whole card with rounded corners.
 pub fn card_outline(layout: &Layout) -> SkPath {
     let card = Box2 { x: 0., y: 0., w: layout.width as f32, h: layout.height as f32 };
@@ -99,7 +142,7 @@ pub(crate) fn draw_on(
     }
     t.face_icon(card, side);
     t.title(card);
-    t.type_line(card, set, root);
+    t.type_line(card, set, root, None);
     t.rules(card);
     t.adventure(side);
     t.hint(side);
@@ -348,7 +391,13 @@ impl Draw<'_> {
 
     /// The set symbol at the right, then the type line (in the set's
     /// language).
-    fn type_line(&mut self, card: &Card, set: &SetMeta, root: &Path) {
+    fn type_line(
+        &mut self,
+        card: &Card,
+        set: &SetMeta,
+        root: &Path,
+        preview: Option<bool>,
+    ) -> Option<set_symbol::placement::Limits> {
         let types = card.type_line.as_deref().unwrap_or("");
         let spec = &self.layout.type_line;
         let text = spec.text;
@@ -362,9 +411,9 @@ impl Draw<'_> {
             };
             parts::draw_contained(self.canvas, self.template, rel, room, true)
         });
-        let left = match own {
-            Some(b) => b.x,
-            None => set_symbol::draw(self.canvas, self.template, spec_symbol, card, set, root),
+        let (left, limits) = match own {
+            Some(b) => (b.x, None),
+            None => set_symbol::placement::on_plate(self.canvas, self.template, self.layout, card, set, root, preview),
         };
         // After a costless back's color indicator.
         let indicator = self.layout.indicator.filter(|_| {
@@ -374,10 +423,19 @@ impl Draw<'_> {
         });
         let x = indicator.map_or(text.x, |b| b.right() + 12.);
         let room = left - 10. - x;
+        if room <= 0. {
+            return limits;
+        }
         let shown = self.locale.type_line(card);
         let types = crate::text::typographic(&shown.replace(" - ", " — "));
-        let shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
+        let mut shaped = self.fonts.fit_line(&types, Face::Type, spec.size, spec.min_size, room);
+        // The layout minimum is a readability target, not permission to
+        // print over the symbol on an unusually long type line.
+        if shaped.width() > room {
+            shaped = self.fonts.line(&types, Face::Type, (shaped.size * room / shaped.width() * 0.99).max(1.));
+        }
         self.line(Face::Type, &shaped, x, text);
+        limits
     }
 
     /// Rules and flavor text, fitted to the text box, with inline symbols,
