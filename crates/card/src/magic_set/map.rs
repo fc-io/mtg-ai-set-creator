@@ -94,6 +94,7 @@ fn front(face: &CardFace) -> Card {
         toughness: text(&face.toughness),
         loyalty: text(&face.loyalty),
         defense: text(&face.defense),
+        lang: face.translations.clone(),
         ..Card::default()
     })
 }
@@ -111,6 +112,7 @@ fn back(face: &CardFace) -> Face {
         toughness: card.toughness,
         loyalty: card.loyalty,
         defense: card.defense,
+        lang: card.lang,
         ..Face::default()
     }
 }
@@ -178,6 +180,7 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
         .filter(|rarity| !rarity.is_empty());
         card.collector_number = Some(scry.collector_number.clone()).filter(|number| !number.is_empty());
         card.scryfall_id = id(scry);
+        card.extra.extend(scry.references.clone());
         if let Some(oracle) = scry.oracle_id.as_ref().filter(|id| super::is_id(id)) {
             card.extra.insert("scryfall_oracle_id".into(), oracle.clone().into());
         }

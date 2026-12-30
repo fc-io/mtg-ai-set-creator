@@ -20,6 +20,16 @@ use card::magic_set::{self, Art};
 
 /// Where the answers come from.
 pub trait Source: Send + Sync {
+    /// Only a live source or an isolated fixture has a bulk catalog.
+    fn catalog_dir(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn catalog(&self) -> Result<Option<card::magic_set::bulk::Catalog>> {
+        let Some(dir) = self.catalog_dir() else { return Ok(None) };
+        card::magic_set::bulk::Catalog::open(&dir)
+    }
+
     /// The text at `url`, one of [`API`]'s.
     fn text(&self, url: &str) -> Result<String>;
     /// The answer to `url` kept from before, however old, and when it came.
@@ -126,6 +136,10 @@ fn sets_in(text: &str) -> Result<Vec<SetInfo>> {
 /// The list of sets kept from before, and when it came: to show at once,
 /// also offline.
 pub fn kept_sets(source: &dyn Source) -> Option<(Vec<SetInfo>, SystemTime)> {
+    if let Some(db) = source.catalog().ok().flatten() {
+        let at = card::magic_set::bulk::Catalog::modified(&source.catalog_dir()?).ok()?;
+        return Some((db.sets().ok()?, at));
+    }
     let (text, at) = source.kept(&sets_url())?;
     Some((sets_in(&text).ok()?, at))
 }
@@ -137,6 +151,9 @@ pub fn fresh_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
 
 /// Every set, newest first; of today will do.
 pub fn list_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
+    if let Some(db) = source.catalog()? {
+        return db.sets();
+    }
     sets_in(&source.text(&sets_url())?)
 }
 
@@ -172,6 +189,16 @@ const NAMES_A_SEARCH: usize = 12;
 
 /// The printings on paper of the cards called `names`.
 pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryCard>> {
+    if names.is_empty() {
+        return Ok(Vec::new());
+    }
+    if let Some(db) = source.catalog()? {
+        return db.printings(names);
+    }
+    ensure!(
+        source.catalog_dir().is_none() || names.len() <= NAMES_A_SEARCH,
+        "Set up offline cards to look up this many names. The search will resume when the catalog is ready."
+    );
     let mut out = Vec::new();
     // A name is asked for as its front face's: `Fire // Ice` as `Fire`.
     let mut asked: Vec<String> = names
@@ -192,6 +219,14 @@ pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryC
 /// the set (borderless, showcase) the one numbered lowest, the ordinary.
 pub fn fetch_cards(source: &dyn Source, code: &str, progress: &Progress) -> Result<Vec<ScryCard>> {
     ensure!(is_code(code), "{code:?} isn't a set's code");
+    if progress.stopped() {
+        return Err(Stopped.into());
+    }
+    if let Some(db) = source.catalog()? {
+        let cards = db.cards(code)?;
+        progress.at(cards.len(), cards.len());
+        return Ok(cards);
+    }
     // Tokens and art cards are left out of a search as it is, so a set of
     // only those has none.
     let mut all: Vec<ScryCard> = pages(source, search(&format!("e:{code}")), progress)?;
@@ -293,9 +328,20 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
     let making = tempfile::Builder::new().prefix(".adding-").tempdir_in(dir)?;
     let receipt = Receipt::downloaded(&info.code, &mapped);
     managed::maintain(making.path(), Operation::Install, || -> Result<()> {
-        let set = magic_set::set_meta(info, code);
+        let mut set = magic_set::set_meta(info, code);
+        let preferences = super::catalog::preferences(source);
+        if !card::lang::is_english(&preferences.language) {
+            set.language = preferences.language;
+        }
         card::project::atomic_write(&making.path().join(card::project::SET_FILE), &set.to_toml())?;
-        crate::project::init(making.path(), Some(&info.name), Some(code))?;
+        if source.catalog_dir().is_some_and(|dir| card::magic_set::bulk::Catalog::installed(&dir)) {
+            // A whole format would otherwise copy the built-in template
+            // (over 60 MB) into every read-only set.
+            std::fs::create_dir_all(card::folders::cards_dir(making.path()))?;
+            std::fs::create_dir_all(card::folders::art_dir(making.path()))?;
+        } else {
+            crate::project::init(making.path(), Some(&info.name), Some(code))?;
+        }
         let cards = card::folders::cards_dir(making.path());
         for card in &mapped {
             if progress.stopped() {
@@ -304,7 +350,7 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
             card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
         }
         let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
-        save_left(making.path(), &art, false)?;
+        save_left(making.path(), &art, !preferences.art)?;
         save_seen(making.path(), &numbers_of(&mapped))?;
         // The cards still arrive when the icon server is unavailable.
         super::symbol::install_missing(source, info, making.path());
@@ -350,6 +396,7 @@ fn update_managed(source: &dyn Source, root: &Path, info: &SetInfo, progress: &P
     let cards = card::folders::cards_dir(root);
     let (mut art, mut notes) = (left(root), Vec::new());
     let new: Vec<_> = mapped.into_iter().filter(|card| is_new(&card.card)).collect();
+    let defer_art = !super::catalog::preferences(source).art;
     numbers.extend(numbers_of(&new));
     for mut card in new {
         if progress.stopped() {
@@ -364,7 +411,7 @@ fn update_managed(source: &dyn Source, root: &Path, info: &SetInfo, progress: &P
         card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
         notes.push(card.card.name.clone());
         art.extend(card.art.into_iter().map(|art| Art { card: card.file.clone(), ..art }));
-        save_left(root, &art, false)?;
+        save_left(root, &art, defer_art)?;
     }
     save_seen(root, &numbers)?;
     let file = root.join(card::project::SET_FILE);
@@ -408,6 +455,10 @@ fn as_printed(root: &Path, mapped: &[magic_set::Mapped]) -> Result<()> {
 struct Fresh<'s>(&'s dyn Source);
 
 impl Source for Fresh<'_> {
+    fn catalog_dir(&self) -> Option<PathBuf> {
+        self.0.catalog_dir()
+    }
+
     fn text(&self, url: &str) -> Result<String> {
         self.0.fresh(url)
     }

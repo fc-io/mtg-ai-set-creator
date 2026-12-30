@@ -217,6 +217,15 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.listen_for_magic_sets(window, cx);
+        if crate::magic_set::jobs::needs_catalog(sets.len(), cx) {
+            if self.magic.dialog.is_none() {
+                self.add_magic_set(window, cx);
+            }
+            if let Some(dialog) = self.magic.dialog.clone() {
+                dialog.update(cx, |dialog, cx| dialog.open_catalog(sets, window, cx));
+            }
+            return;
+        }
         jobs(cx).update(cx, |jobs, cx| {
             for (scryfall, code, name) in sets {
                 let info = card::magic_set::scryfall::SetInfo { code: scryfall, name, ..Default::default() };
@@ -285,7 +294,8 @@ impl Workspace {
         // Its art may still be on its way: said until it is there.
         let mut said = match crate::magic_set::download::left(&own.path).is_empty() {
             true => format!("Added {}.", own.name),
-            false => cards_added(&own.name),
+            false if crate::magic_set::download::was_cut_short(&own.path) => cards_added(&own.name),
+            false => format!("Added {}. Use Get Its Art to download images.", own.name),
         };
         let Some(library) = self.library().cloned() else { return Ok(said) };
         let code = library.know_set(&own.path, &own.name, &own.code)?;

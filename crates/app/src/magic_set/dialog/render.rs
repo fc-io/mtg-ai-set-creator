@@ -30,6 +30,7 @@ impl MagicSets {
         });
         facts.push(match own {
             Some(own) => format!("on this computer as {}", own.name),
+            None if installed_catalog(cx) => "in offline catalog".to_owned(),
             None => download,
         });
         let selector = format!("magic-set {}", set.code);
@@ -299,10 +300,14 @@ impl MagicSets {
 
 impl Render for MagicSets {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if self.catalog_open {
+            return self.render_catalog(window, cx);
+        }
         self.offer_name(window, cx);
         // In a low window the list gives way, never the buttons.
         let rest = if self.choose.is_some() { 430. } else { 380. };
         let rest = if self.name.is_some() { rest + 10. } else { rest };
+        let rest = if super::super::jobs::library(cx).is_some_and(|lib| lib.supported()) { rest + 36. } else { rest };
         self.list_height = (window.viewport_size().height - px(rest)).clamp(px(90.), px(330.));
         let colors = theme::colors(cx);
         let listed: Vec<(SetInfo, usize)> = self.listed(cx).into_iter().map(|(set, has)| (set.clone(), has)).collect();
@@ -374,7 +379,16 @@ impl Render for MagicSets {
         self.choose = choice;
         let groups = (!on_yours && !formats && self.cards.is_none()).then(|| self.render_groups(cx));
         let list = if formats { self.render_formats(cx) } else { yours.unwrap_or(list) };
-        let total = self.to_download();
+        let local = super::super::jobs::library(cx).filter(|lib| lib.details.is_some());
+        let total = if let Some(lib) = local {
+            Some(if lib.preferences.art {
+                "Local cards; art downloads separately.".into()
+            } else {
+                "Local cards; use Get Its Art for images.".into()
+            })
+        } else {
+            self.to_download()
+        };
         let lines: Vec<(String, String, State)> =
             jobs(cx).read(cx).list.iter().map(|job| (job.info.code.clone(), job.say(), job.state.clone())).collect();
         let mut running = div().flex().flex_col().gap_1();
@@ -387,7 +401,7 @@ impl Render for MagicSets {
                 true => "New sets are added right away; your decks don't change.".to_owned(),
                 false => "You can start right away; sets download in the background.".to_owned(),
             },
-            None => "Adds the read-only Magic set and its art. Duplicate the set to edit a copy.".to_owned(),
+            None => "Adds a read-only set. Duplicate the set to edit a copy.".to_owned(),
         };
         let join = if self.download_later {
             "Download later from format.toml. Your decks won’t change.".to_owned()
@@ -423,7 +437,7 @@ impl Render for MagicSets {
                         false => this.add(cx),
                     })),
             );
-        let from = match choosing {
+        let from = match choosing || installed_catalog(cx) {
             true => "Sets, cards and art come from Scryfall, which has no part in this app.",
             false => {
                 "Sets, cards and art come from Scryfall, which has no part in this app. The names typed or missing \
@@ -473,6 +487,7 @@ impl Render for MagicSets {
                             }),
                     )
                     .children(top)
+                    .children(self.catalog_bar(cx))
                     .children(self.format_summary(cx))
                     .when(formats, |el| {
                         let day = &card::play::official::catalog().updated;

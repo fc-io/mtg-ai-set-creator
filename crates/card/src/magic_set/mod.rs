@@ -17,6 +17,7 @@ use anyhow::ensure;
 
 use crate::{Card, SetMeta};
 
+pub mod bulk;
 pub mod cover;
 pub mod managed;
 mod map;

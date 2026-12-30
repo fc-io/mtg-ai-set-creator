@@ -8,6 +8,7 @@
 //! collection only lists its code. It is never uploaded
 //! ([`card::magic_set::check_shareable`]). `docs/magic-sets.md`.
 
+mod catalog;
 pub mod client;
 pub mod dialog;
 pub mod download;

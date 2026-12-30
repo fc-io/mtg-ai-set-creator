@@ -27,9 +27,14 @@ use gpui_kit::*;
 use super::jobs::{Jobs, State, jobs};
 use super::{Own, code_problem, download, here};
 
+mod catalog;
 mod formats;
 mod naming;
 mod render;
+
+fn installed_catalog(cx: &App) -> bool {
+    super::jobs::library(cx).is_some_and(|lib| lib.details.is_some())
+}
 
 /// The most sets listed at once; the search finds the others.
 const MAX_LISTED: usize = 120;
@@ -115,6 +120,8 @@ struct Cards {
 }
 
 pub struct MagicSets {
+    catalog_open: bool,
+    pending: Vec<(String, String, String)>,
     /// The format sets join, for the title.
     into: Option<String>,
     own: Vec<Own>,
@@ -183,7 +190,20 @@ impl MagicSets {
         });
         query.update(cx, |query, cx| query.focus(window, cx));
         let jobs = jobs(cx);
-        let on_jobs = cx.observe(&jobs, |_, _, cx| cx.notify());
+        let mut installed = jobs.read(cx).catalog.details.as_ref().map(|d| d.manifest.clone());
+        let on_jobs = cx.observe_in(&jobs, window, move |this, jobs, window, cx| {
+            let latest = jobs.read(cx).catalog.details.as_ref().map(|d| d.manifest.clone());
+            if installed != latest {
+                installed = latest;
+                this.sets = None;
+                this.stale = None;
+                this.load(this.asked.clone(), window, cx);
+            }
+            cx.notify();
+        });
+        if installed_catalog(cx) {
+            jobs.update(cx, |jobs, cx| jobs.check_catalog(false, cx));
+        }
         let room = cx.background_spawn(async move { super::free_space(&crate::project::sets_dir()) });
         cx.spawn(async move |this, cx| {
             let room = room.await;
@@ -195,6 +215,8 @@ impl MagicSets {
         })
         .detach();
         MagicSets {
+            catalog_open: false,
+            pending: Vec::new(),
             into,
             own,
             query,
@@ -321,6 +343,11 @@ impl MagicSets {
 
     /// Asks Scryfall for the list of sets anew.
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if installed_catalog(cx) {
+            jobs(cx).update(cx, |jobs, cx| jobs.check_catalog(true, cx));
+            self.open_catalog(Vec::new(), window, cx);
+            return;
+        }
         let source = jobs(cx).read(cx).source();
         self.busy = Some("Asking Scryfall for Magic's sets…");
         let task = cx.background_spawn(async move { download::fresh_sets(&*source) });
@@ -348,8 +375,7 @@ impl MagicSets {
     fn load(&mut self, wanted: Vec<Wanted>, window: &mut Window, cx: &mut Context<Self>) {
         self.error = None;
         self.asked = wanted.clone();
-        self.busy =
-            Some(if wanted.is_empty() { "Reading Magic's sets…" } else { "Looking the cards up at Scryfall…" });
+        self.busy = Some(if wanted.is_empty() { "Reading Magic's sets…" } else { "Looking up cards…" });
         let source = jobs(cx).read(cx).source();
         let known = self.sets.clone();
         let task = cx.background_spawn(async move {
@@ -389,7 +415,7 @@ impl MagicSets {
                         for code in this.picked.clone() {
                             this.ask_code(&code, window, cx);
                         }
-                        if old {
+                        if old && !installed_catalog(cx) {
                             this.refresh(window, cx);
                         }
                     }
@@ -522,6 +548,17 @@ impl MagicSets {
 
     /// Why Add can't be pressed.
     fn waits_for(&self, cx: &App) -> Option<String> {
+        if !self.download_later
+            && let Some(library) = super::jobs::library(cx)
+        {
+            let count = self.picked.iter().filter(|code| here(&self.own, code).is_none()).count();
+            if count > 0 && library.busy() {
+                return Some("Wait for the catalog download to finish.".into());
+            }
+            if library.needs_setup(count) {
+                return Some("Set up offline cards for multiple sets, or download later.".into());
+            }
+        }
         match &self.choose {
             Some(choose) if choose.chosen.is_empty() && self.picked.is_empty() => {
                 return Some("Pick one or more sets.".to_owned());
@@ -597,7 +634,14 @@ impl MagicSets {
         self.learned().into_iter().map(|(_, said)| said).collect()
     }
 
-    pub(super) fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if self.catalog_open {
+            if event.keystroke.key == "escape" {
+                self.back_from_catalog(window, cx);
+            }
+            cx.stop_propagation();
+            return;
+        }
         match event.keystroke.key.as_str() {
             "escape" => cx.emit(MagicSetEvent::Dismiss),
             "enter" if self.choose.is_some() && event.keystroke.modifiers.secondary() => self.finish(cx),

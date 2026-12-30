@@ -111,6 +111,17 @@ pub struct ImageUris {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CardFace {
     #[serde(default)]
+    pub printed_name: Option<String>,
+    #[serde(default)]
+    pub printed_type_line: Option<String>,
+    #[serde(default)]
+    pub printed_text: Option<String>,
+    #[serde(default)]
+    pub illustration_id: Option<String>,
+    /// Matched printings in the local catalog, not fields of a remote card.
+    #[serde(skip)]
+    pub translations: std::collections::BTreeMap<String, crate::lang::Translation>,
+    #[serde(default)]
     pub name: String,
     #[serde(default)]
     pub mana_cost: Option<String>,
@@ -148,6 +159,12 @@ pub struct Part {
 /// A card: its own fields are a face's, or its faces are in `card_faces`.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ScryCard {
+    #[serde(default)]
+    pub lang: String,
+    #[serde(default)]
+    pub games: Vec<String>,
+    #[serde(skip)]
+    pub references: toml::Table,
     /// The printing's, whichever side; its `card_faces` have none.
     #[serde(default)]
     pub id: String,

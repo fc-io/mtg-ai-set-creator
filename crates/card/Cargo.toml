@@ -18,6 +18,10 @@ image.workspace = true
 include_dir = "0.7"
 serde.workspace = true
 serde_json.workspace = true
+# Stream Scryfall's gzip feeds into an indexed local catalog.
+flate2 = "1"
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+tempfile.workspace = true
 toml.workspace = true
 # Lint fixes and print run edits change part of a file, keeping the
 # rest (comments, layout) as it was.
@@ -51,7 +55,6 @@ test-writes = []
 # How Cockatrice takes accents off a name (deck_list/cockatrice_tests.rs);
 # already in the lock file.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
-tempfile.workspace = true
 
 [[bin]]
 name = "gen-placeholder-art"

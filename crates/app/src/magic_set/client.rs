@@ -38,8 +38,12 @@ fn wait_turn(url: &str) {
     *next = Some(Instant::now() + gap(url));
 }
 
+pub(super) fn agent() -> String {
+    format!("MTGAISetCreator/{} (desktop app)", env!("CARGO_PKG_VERSION"))
+}
+
 fn curl(url: &str, seconds: u32, accept: &str) -> Result<(u32, Vec<u8>)> {
-    let agent = format!("MTGAISetCreator/{} (desktop app)", env!("CARGO_PKG_VERSION"));
+    let agent = agent();
     let output = card::platform::command("curl")
         .args(["-sS", "--proto", "=https", "--max-filesize", "33554432", "--max-time", &seconds.to_string()])
         .args(["-w", "\n%{http_code}", "-H", &format!("User-Agent: {agent}"), "-H", &format!("Accept: {accept}")])
@@ -100,6 +104,13 @@ fn is_list(text: &str) -> bool {
 pub struct Live;
 
 impl Source for Live {
+    fn catalog_dir(&self) -> Option<PathBuf> {
+        if cfg!(any(test, feature = "screenshot")) {
+            return Some(crate::project::sets_dir().join(".scryfall"));
+        }
+        Some(dirs::data_local_dir()?.join("mtg-ai-set-creator").join("scryfall"))
+    }
+
     fn text(&self, url: &str) -> Result<String> {
         let file = cache_dir().map(|dir| cache_path(&dir, url));
         let fresh = file.as_ref().and_then(|file| {

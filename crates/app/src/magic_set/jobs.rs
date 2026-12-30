@@ -66,6 +66,7 @@ impl Job {
 }
 
 pub struct Jobs {
+    pub(super) catalog: super::catalog::Library,
     source: Arc<dyn Source>,
     /// Where new sets go.
     dir: PathBuf,
@@ -85,6 +86,14 @@ impl EventEmitter<Complete> for Jobs {}
 struct TheJobs(Entity<Jobs>);
 
 impl Global for TheJobs {}
+
+pub(super) fn library(cx: &App) -> Option<&super::catalog::Library> {
+    Some(&cx.try_global::<TheJobs>()?.0.read(cx).catalog)
+}
+
+pub(crate) fn needs_catalog(sets: usize, cx: &App) -> bool {
+    library(cx).is_some_and(|lib| lib.needs_setup(sets))
+}
 
 /// The app's downloads.
 pub fn jobs(cx: &mut App) -> Entity<Jobs> {
@@ -127,7 +136,8 @@ pub fn on_its_way(scryfall: &str, cx: &App) -> Option<&'static str> {
 
 /// Downloads from `source` into `dir` from now on.
 pub fn set_source(source: Arc<dyn Source>, dir: PathBuf, cx: &mut App) -> Entity<Jobs> {
-    let jobs = cx.new(|_| Jobs { source, dir, list: Vec::new(), _tick: None });
+    let catalog = super::catalog::Library::open(&*source);
+    let jobs = cx.new(|_| Jobs { catalog, source, dir, list: Vec::new(), _tick: None });
     cx.set_global(TheJobs(jobs.clone()));
     jobs
 }
@@ -157,6 +167,9 @@ impl Jobs {
     /// What the status bar says while something comes: "Ice Age: Art 12 of
     /// 280, 2 more waiting".
     pub fn status(&self) -> Option<String> {
+        if let Some(status) = self.catalog.progress() {
+            return Some(status);
+        }
         let job = self.list.iter().find(|job| job.state == State::Running)?;
         let waiting = self.list.iter().filter(|job| job.state == State::Waiting).count();
         let more = if waiting > 0 { format!(", {waiting} more waiting") } else { String::new() };
@@ -240,6 +253,9 @@ impl Jobs {
                 let (info, added, came) = text.await?;
                 if came {
                     this.update(cx, |this, cx| this.there(&info, &code, &added, cx))?;
+                    if !download::was_cut_short(&added.root) {
+                        return Ok(0);
+                    }
                 }
                 progress.at_start_of_art();
                 let (source, progress) = (source.clone(), progress.clone());
@@ -288,13 +304,13 @@ impl Jobs {
     }
 
     /// Redraws who shows the progress while something runs.
-    fn tick(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn tick(&mut self, cx: &mut Context<Self>) {
         self._tick = Some(cx.spawn(async move |this, cx| {
             loop {
                 cx.background_executor().timer(Duration::from_millis(300)).await;
                 let more = this.update(cx, |this, cx| {
                     cx.notify();
-                    this.list.iter().any(|job| job.state == State::Running)
+                    this.catalog.busy() || this.list.iter().any(|job| job.state == State::Running)
                 });
                 if !more.unwrap_or(false) {
                     break;

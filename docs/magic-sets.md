@@ -10,12 +10,13 @@ look at, filter and learn from in the set editor.
 palette, in both windows) lists Magic's sets on paper, newest first:
 search by name, code or year, tick the ones you want, **Add**. A set is
 always added whole: every card once (of several printings of a card in the
-set, the ordinary one), with its art.
+set, the ordinary one). With [offline cards](#offline-cards) you can
+get the art separately.
 
 - It is a [read-only original](#originals-and-editable-copies) in
   `Documents/MTG Sets`. Browse, filter, print, export and build decks
   from it. To change the cards themselves, duplicate the set.
-- The cards come first, in seconds; the set can be used at once. The art
+- The cards come first; the set can be used at once. When requested, the art
   follows in the background (Duskmourn's 276 images, 17 MB, took half a minute
   when we tried). Close the
   dialog, or cancel: open it again to see how far it is or to go on. A
@@ -45,6 +46,46 @@ A set from an earlier version of the app gets the numbers printed on its
 cards and its ability words in italics the same way.
 
 Several sets come one at a time, the one that comes shown in the status bar.
+
+## Offline cards
+
+Open **File ▸ Add Magic Set…** or the Constructed collection picker. Choose
+**Offline cards ▸ Set up…**. Review the current sizes and dates, select
+a display language for new sets and choose **Download**. You can still add
+one set online without this download. For several sets at once or more
+than 12 missing names, use the catalog instead of many online searches.
+With **Add Format**, **Download later** saves the collection without
+starting any download.
+
+- **All Cards** covers every printing and language in Scryfall's
+  [bulk data](https://scryfall.com/docs/api/bulk-data). **Rulings** is
+  included. Uncheck **Include both tag files** to skip Art Tags and Oracle
+  Tags. The app streams the compressed files into a local SQLite index
+  in its application data folder, not in a set or shared repository.
+  At the end of 2026 the full download was about 245 MB, the index about
+  970 MB. Allow about 1.8 GB free while building it, plus space for sets
+  and any images. The compressed temporary files are removed.
+- **Get art after each set** is off by default for catalog imports.
+  Use **Get Its Art** on a set to fetch its missing pictures later.
+  Images stay in that set, shared by every collection using it.
+  The small set icon is separate and optional; it can be filled in later.
+- **Manage…** shows the installed date and checks Scryfall's file dates.
+  The app checks at most once a day when you open the picker unless you
+  select **Check for updates**. It never downloads another snapshot just
+  because the dates changed. Confirm to fetch the changed files. You can
+  close the dialog and come back, or cancel. A failed or canceled update
+  leaves the previous catalog usable. Updating the catalog does not
+  rewrite any set, accepted card revision, collection or deck.
+- New imports keep English Oracle fields and add available printed text
+  to the card and each face as [translations](languages.md). A missing
+  translation falls back to English. Printed wording may predate errata;
+  gameplay checks use the English fields, not display text. A set's
+  chosen language doesn't change when you change the import preference.
+  Lookups recognize both English and printed names. Reference fields
+  `scryfall_rulings`, `scryfall_oracle_tags` and `scryfall_art_tags` in
+  imported card files are matched by Oracle and illustration IDs.
+
+The [format presets](#add-format) and ban lists are bundled separately.
 
 ## Originals and editable copies
 
