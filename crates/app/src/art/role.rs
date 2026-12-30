@@ -48,6 +48,18 @@ impl Role {
         }
     }
 
+    /// The example in the empty "What to take from it" field.
+    pub fn example(self) -> &'static str {
+        match self {
+            Role::Character => "Such as: the face and hair, not the clothes",
+            Role::Subject => "Such as: only the sword, not the hand holding it",
+            Role::Composition => "Such as: the low angle, looking up",
+            Role::Setting => "Such as: the fog, not the houses",
+            Role::Colors => "Such as: the cold blue light",
+            Role::Sketch => "Such as: the poses, not the background",
+        }
+    }
+
     /// Whether the person in it has to have agreed.
     pub fn needs_consent(self) -> bool {
         self == Role::Character

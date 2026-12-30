@@ -525,3 +525,27 @@ fn what_to_take_from_it_is_sent_and_kept_nowhere(cx: &mut TestAppContext) {
     assert!(!holds(&log.stdout, b"zebrasword"));
     assert!(!stage.notice().contains("zebrasword"));
 }
+
+/// The example in the empty "What to take from it" field fits the role
+/// picked: a person's isn't about a sword.
+#[gpui_kit::test]
+fn what_to_take_has_an_example_for_each_role(cx: &mut TestAppContext) {
+    let mut stage = stage("Codex (ChatGPT)", true, cx);
+    stage.pick(85);
+    let shown = |stage: &mut Stage| {
+        stage
+            .workspace
+            .read_with(stage.cx, |this, cx| this.photo_art.as_ref().unwrap().dialog.read(cx).example().to_string())
+    };
+    assert_eq!(shown(&mut stage), Role::Character.example());
+    assert!(!shown(&mut stage).contains("sword"));
+    let mut examples = vec![shown(&mut stage)];
+    for role in [Role::Subject, Role::Composition, Role::Setting, Role::Colors, Role::Sketch, Role::Character] {
+        stage.choose(role);
+        assert_eq!(shown(&mut stage), role.example(), "{role:?}");
+        examples.push(shown(&mut stage));
+    }
+    examples.sort();
+    examples.dedup();
+    assert_eq!(examples.len(), Role::ALL.len(), "each role has its own");
+}

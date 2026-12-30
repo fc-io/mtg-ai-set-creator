@@ -50,6 +50,8 @@ pub struct PhotoDialog {
     recipient: String,
     role: Role,
     take: Entity<InputState>,
+    /// The example shown in `take` while it's empty ([`Role::example`]).
+    example: &'static str,
     consent: bool,
     focus: FocusHandle,
 }
@@ -82,7 +84,7 @@ impl PhotoDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let take = cx.new(|cx| InputState::new(window, cx).placeholder("Such as: only the sword"));
+        let take = cx.new(|cx| InputState::new(window, cx).placeholder(Role::default().example()));
         Self {
             image: Arc::new(image),
             file,
@@ -90,6 +92,7 @@ impl PhotoDialog {
             recipient,
             role: Role::default(),
             take,
+            example: Role::default().example(),
             consent: false,
             focus: cx.focus_handle(),
         }
@@ -158,6 +161,11 @@ impl PhotoDialog {
     }
 
     #[cfg(test)]
+    pub fn example(&self) -> &'static str {
+        self.example
+    }
+
+    #[cfg(test)]
     pub fn role(&self) -> Role {
         self.role
     }
@@ -189,7 +197,13 @@ impl PhotoDialog {
 }
 
 impl Render for PhotoDialog {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        // The example under "What to take from it" follows the role.
+        let example = self.role.example();
+        if self.example != example {
+            self.example = example;
+            self.take.update(cx, |take, cx| take.set_placeholder(example, window, cx));
+        }
         let colors = theme::colors(cx);
         let note = |text: String| div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(text);
         let field = |label: &'static str| div().w(px(150.)).flex_none().child(label);

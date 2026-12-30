@@ -104,7 +104,8 @@ iPhone's HEIC). **Use it for** says what:
 | Colors & mood | the palette, light and atmosphere |
 | Sketch | a finished version of a drawing, with its layout and poses |
 
-**What to take from it** is optional: "only the sword", "the fog, not the
+**What to take from it** is optional, and its example follows the role:
+"the face and hair, not the clothes", "the fog, not the
 houses" (up to 200 characters). The card's art prompt still decides the
 rest of the scene and its art style how it is painted; a composition or a
 sketch also replaces the [framing](#framing) and the style's composition
