@@ -99,6 +99,7 @@ lists them as developer overrides.
 | `art` | `openai_quality` | `medium` | `MTG_ART_QUALITY` | `low`, `medium`, `high`, `xhigh` or `max` |
 | `art` | `fal_model` | `fal-ai/flux/dev` | `MTG_FAL_MODEL` | The fal.ai model |
 | `art` | `codex_model` | (Codex's own) | `MTG_CODEX_ART_MODEL` | The model that calls Codex's image tool |
+| `art` | `symbol_model` | (art default) | `MTG_SYMBOL_MODEL` | [Set symbol overview](templates.md#set-symbol) only: `provider:model`, e.g. `fal:fal-ai/flux/schnell`. Providers: `codex`, `openai`, `fal`, `mflux`. |
 | `art` | `mflux_model` | `schnell` | `MTG_MFLUX_MODEL` | mflux's model |
 | `art` | `mflux_steps` | `4` | `MTG_MFLUX_STEPS` | mflux's steps (1–50) |
 | `rendering` | `render_log` | `false` | `MTG_RENDER_LOG` | Log every card image made, with times ([development.md](development.md#card-images)) |

@@ -24,6 +24,7 @@ pub mod watch;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock, RwLock};
 
+pub(crate) use values::IMAGE_MODELS;
 pub use values::{Key, Kind, Section};
 
 /// Where the settings live.

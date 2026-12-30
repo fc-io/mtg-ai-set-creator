@@ -2,6 +2,7 @@
 //! images. The set's template paints it by rarity. New designs are saved
 //! beside the active one; only Use on cards changes the selection.
 
+mod model;
 mod render;
 #[cfg(test)]
 mod tests;
@@ -19,13 +20,17 @@ use card::set_symbol::{
 use gpui_kit::component::input::InputState;
 use gpui_kit::*;
 
+use crate::art::symbol_model::{Choice, Provider};
 use crate::art::{ArtBackend, ArtRequest};
+use card::attribution::AgentMark;
+
+type Design = (String, Option<AgentMark>);
 
 pub const TAB_FILE: &str = ".mtg/set-symbol";
 
 pub enum Event {
     Generate(String),
-    Created(String, Source),
+    Created(String, Option<AgentMark>),
     Edit(Change),
     Open(String),
 }
@@ -43,6 +48,11 @@ pub struct SymbolView {
     code: Entity<InputState>,
     message: Option<(String, bool)>,
     pending: Option<Task<()>>,
+    generating_with: Option<String>,
+    providers: Vec<Provider>,
+    custom: Option<model::Custom>,
+    detecting: Option<Task<()>>,
+    _settings: Subscription,
     gems: Option<(blake3::Hash, Vec<Arc<RenderImage>>)>,
 }
 
@@ -58,7 +68,11 @@ impl SymbolView {
             field.set_value(initial, window, cx);
             field
         });
-        Self {
+        let settings = cx.observe_global::<crate::settings::watch::SettingsChanged>(|view, cx| {
+            view.refresh_models(cx);
+            cx.notify();
+        });
+        let mut view = Self {
             path: root.join(TAB_FILE),
             files: versions::list(&root),
             active: set_symbol::resolved(&root, &set),
@@ -69,9 +83,16 @@ impl SymbolView {
             selected: None,
             preview_size: None,
             pending: None,
+            generating_with: None,
+            providers: Vec::new(),
+            custom: None,
+            detecting: None,
+            _settings: settings,
             message: None,
             gems: None,
-        }
+        };
+        view.refresh_models(cx);
+        view
     }
 
     pub fn path(&self) -> &Path {
@@ -130,22 +151,23 @@ impl SymbolView {
         cx.notify();
     }
 
-    fn finish(&mut self, source: Source, result: Result<String>, cx: &mut Context<Self>) {
+    fn finish(&mut self, source: Source, result: Result<Design>, cx: &mut Context<Self>) {
         self.pending = None;
-        let saved = result.and_then(|svg| versions::save(&self.root, source, &svg));
+        self.generating_with = None;
+        let saved = result.and_then(|(svg, mark)| Ok((versions::save(&self.root, source, &svg)?, mark)));
         match saved {
-            Ok(rel) => {
+            Ok((rel, mark)) => {
                 self.selected = Some(rel.clone());
                 self.preview_size = None;
                 self.message = Some(("Saved a new design. Choose Use on cards to apply it.".into(), false));
                 self.reload(cx);
-                cx.emit(Event::Created(rel, source));
+                cx.emit(Event::Created(rel, mark));
             }
             Err(err) => self.fail(err, cx),
         }
     }
 
-    fn start(&mut self, source: Source, task: Task<Result<String>>, cx: &mut Context<Self>) {
+    fn start(&mut self, source: Source, task: Task<Result<Design>>, cx: &mut Context<Self>) {
         self.message = None;
         self.pending = Some(cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -158,10 +180,15 @@ impl SymbolView {
         let idea = self.idea.read(cx).value();
         let seed = format!("{} · {idea}", self.set.name);
         let svg = design::seal(&seed, self.files.len());
-        self.finish(Source::Local, Ok(svg), cx);
+        self.finish(Source::Local, Ok((svg, None)), cx);
     }
 
     fn request(&mut self, cx: &mut Context<Self>) {
+        if self.custom.is_some() {
+            self.message = Some(("Choose Use model or Cancel before generating.".into(), true));
+            cx.notify();
+            return;
+        }
         let idea = self.idea.read(cx).value().trim().to_owned();
         if idea.is_empty() {
             self.message = Some(("Describe the symbol to generate first.".into(), true));
@@ -175,11 +202,25 @@ impl SymbolView {
         if self.pending.is_some() {
             return;
         }
+        let choice = match Choice::current() {
+            Ok(choice) => choice,
+            Err(error) => return self.fail(error, cx),
+        };
+        self.generating_with = Some(Self::model_label(cx));
+        let requester = crate::attribution::requester(&self.root, cx);
         let task = cx.background_spawn(async move {
+            let backend = match &choice {
+                Some(choice) => choice.backend()?,
+                None => backend,
+            };
             ensure!(
                 backend.name() != crate::art::placeholder::NAME,
                 "Connect an image generator under Settings → AI, or make a geometric design."
             );
+            let mut mark = crate::attribution::art_mark(backend.as_ref(), &requester);
+            if let Some(choice) = choice {
+                mark.model = choice.model;
+            }
             let request = ArtRequest {
                 prompts: vec![design::prompt(&idea)],
                 aspect: 1.,
@@ -194,7 +235,7 @@ impl SymbolView {
                 .images
                 .first()
                 .with_context(|| generated.failures().unwrap_or_else(|| "No symbol was returned.".into()))?;
-            trace_bytes(&first.bytes)
+            Ok((trace_bytes(&first.bytes)?, Some(mark)))
         });
         self.start(Source::Generated, task, cx);
     }
@@ -207,7 +248,10 @@ impl SymbolView {
             return;
         }
         let source = crate::magic_set::jobs::jobs(cx).read(cx).source();
-        let task = cx.background_spawn(async move { crate::magic_set::symbol::for_code(&*source, &code) });
+        let task =
+            cx.background_spawn(
+                async move { crate::magic_set::symbol::for_code(&*source, &code).map(|svg| (svg, None)) },
+            );
         self.start(Source::Magic, task, cx);
     }
 
@@ -224,7 +268,7 @@ impl SymbolView {
             };
             this.update(cx, |this, cx| {
                 if this.pending.is_none() {
-                    let task = cx.background_spawn(async move { import_file(&file) });
+                    let task = cx.background_spawn(async move { import_file(&file).map(|svg| (svg, None)) });
                     this.start(Source::Import, task, cx);
                 }
             })

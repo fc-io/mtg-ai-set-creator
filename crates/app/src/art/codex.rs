@@ -90,6 +90,10 @@ impl CodexArtBackend {
     /// The backend, if `codex` is installed, signed in, and has image
     /// generation turned on.
     pub fn detect() -> Option<Self> {
+        Self::detect_with_model(crate::settings::get_opt(crate::settings::Key::CodexArtModel))
+    }
+
+    pub(super) fn detect_with_model(model: Option<String>) -> Option<Self> {
         let bin = find_codex()?;
         if !image_generation_on(&bin) {
             return None;
@@ -102,7 +106,6 @@ impl CodexArtBackend {
             .filter(|out| out.status.success())?;
         let login = String::from_utf8_lossy(&login.stdout).to_string() + &String::from_utf8_lossy(&login.stderr);
         let account = if login.contains("ChatGPT") { "ChatGPT" } else { "API key" };
-        let model = crate::settings::get_opt(crate::settings::Key::CodexArtModel);
         Some(Self { name: format!("Codex ({account})"), bin, model, gate: super::gate::global() })
     }
 }

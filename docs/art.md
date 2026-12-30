@@ -272,6 +272,9 @@ apart; the dialog says so under the parallelism.
 
 ### The model line
 
+[Set symbol overview](templates.md#set-symbol) uses the same art
+default unless you pick a model specifically for symbols.
+
 The dialogs and `generate-art`'s header name what draws, not only the
 backend (`art::model_line`): "Codex (ChatGPT) · gpt-6.2-astra · xhigh ·
 fast (from your Codex config)". Codex's art runs pass only the Codex art

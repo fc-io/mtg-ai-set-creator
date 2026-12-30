@@ -35,8 +35,11 @@ pub struct OpenAiBackend {
 impl OpenAiBackend {
     /// The backend, if there is an API key.
     pub fn detect() -> Option<Self> {
+        Self::detect_with_model(crate::settings::get(crate::settings::Key::OpenAiImageModel))
+    }
+
+    pub(super) fn detect_with_model(model: String) -> Option<Self> {
         keys::get("OPENAI_API_KEY")?;
-        let model = crate::settings::get(crate::settings::Key::OpenAiImageModel);
         let quality = crate::settings::get(crate::settings::Key::ArtQuality);
         Some(Self { name: format!("OpenAI {model}"), model, quality })
     }

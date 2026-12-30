@@ -29,8 +29,11 @@ pub struct MfluxBackend {
 impl MfluxBackend {
     /// The backend, if `mflux-generate` is installed.
     pub fn detect() -> Option<Self> {
+        Self::detect_with_model(crate::settings::get(crate::settings::Key::MfluxModel))
+    }
+
+    pub(super) fn detect_with_model(model: String) -> Option<Self> {
         let bin = find()?;
-        let model = crate::settings::get(crate::settings::Key::MfluxModel);
         let steps = crate::settings::get_u32(crate::settings::Key::MfluxSteps);
         Some(Self { name: format!("mflux {model} (local)"), bin, model, steps })
     }

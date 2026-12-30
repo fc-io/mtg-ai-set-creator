@@ -21,8 +21,12 @@ pub struct FalBackend {
 impl FalBackend {
     /// The backend, if there is a key.
     pub fn detect() -> Option<Self> {
+        Self::detect_with_model(crate::settings::get(crate::settings::Key::FalModel))
+    }
+
+    pub(super) fn detect_with_model(model: String) -> Option<Self> {
         keys::get("FAL_KEY")?;
-        let model = crate::settings::get(crate::settings::Key::FalModel).trim_matches('/').to_string();
+        let model = model.trim_matches('/').to_string();
         Some(Self { name: format!("fal.ai {}", model.trim_start_matches("fal-ai/")), model })
     }
 }

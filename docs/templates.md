@@ -703,6 +703,15 @@ and never change the downloaded files.
 
 Under **Commands**:
 
+- **Model** shows the generator and model that **Generate symbol** will
+  use. Pick a model from a connected provider or choose **Custom…** and
+  enter its model ID. This choice is remembered on this computer for set
+  symbols only; it doesn't change chat or regular card art. **Use art
+  default** follows the current [art settings](art.md#backends) again.
+  For Codex, the name is the model calling its image tool; the tool
+  doesn't report its internal image model. A missing provider won't
+  silently switch to another account. History credits the model used
+  when the request started.
 - Describe the mark, then **Generate symbol** asks the
   [art backend](art.md) for one black silhouette on white. The app
   traces it into an SVG with transparent cutouts. **New geometric design**

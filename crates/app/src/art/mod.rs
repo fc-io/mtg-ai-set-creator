@@ -26,6 +26,7 @@ pub mod placeholder;
 pub(crate) mod process;
 pub mod prompt;
 pub mod role;
+pub(crate) mod symbol_model;
 pub mod timing;
 
 use std::sync::Arc;

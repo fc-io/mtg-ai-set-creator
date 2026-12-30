@@ -466,6 +466,7 @@ value an environment variable overrides.
 | `MTG_AGENT_TOOLS` | Let the agent look things up (`true` or `false`): its read-only tools | [agent.md](agent.md#tools) |
 | `MTG_REASONING_EFFORT` | The agent's reasoning effort: `low`, `medium`, `high`, `xhigh` or `max` (Codex's `model_reasoning_effort`, Claude's `--effort`) | [agent.md](agent.md#reasoning-effort) |
 | `MTG_ART` | Art backend: `auto`, `openai`, `fal`, `codex`, `mflux`, `placeholder` | [art.md](art.md) |
+| `MTG_SYMBOL_MODEL` | Image model for set symbols only (`provider:model`) | [templates.md](templates.md#set-symbol) |
 | `MTG_ART_PARALLEL` | Images drawn at once (a batch's cards, Codex runs; Codex at most 3) | [settings.md](settings.md#every-setting) |
 | `OPENAI_API_KEY`, `FAL_KEY` | API keys for art (else the Keychain) | [settings.md](settings.md#api-keys) |
 | `MTG_OPENAI_IMAGE_MODEL`, `MTG_ART_QUALITY`, `MTG_FAL_MODEL`, `MTG_CODEX_ART_MODEL`, `MTG_MFLUX_BIN`, `MTG_MFLUX_MODEL`, `MTG_MFLUX_STEPS` | Art backend settings | [art.md](art.md#backends) |

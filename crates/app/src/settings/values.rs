@@ -102,6 +102,7 @@ pub enum Key {
     AgentTools,
     AgentExamples,
     ArtBackend,
+    SymbolModel,
     ArtParallel,
     OpenAiImageModel,
     ArtQuality,
@@ -159,6 +160,7 @@ const QUALITIES: &[Choice] = &[
 /// The OpenAI Images API's model, unless the settings name another.
 const IMAGE_MODEL: &str = "gpt-image-2.6-sunburst";
 const FAST_IMAGE_MODEL: &str = "gpt-image-2.6-flare";
+pub(crate) const IMAGE_MODELS: [&str; 2] = [IMAGE_MODEL, FAST_IMAGE_MODEL];
 
 /// The image models OpenAI has shut down (its deprecations page, December
 /// 2026), each with what a settings file naming it means now
@@ -178,7 +180,7 @@ pub(super) fn image_model_after(name: &str) -> Option<&'static str> {
 }
 
 impl Key {
-    pub const ALL: [Key; 35] = [
+    pub const ALL: [Key; 36] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
@@ -196,6 +198,7 @@ impl Key {
         Key::ArtQuality,
         Key::FalModel,
         Key::CodexArtModel,
+        Key::SymbolModel,
         Key::MfluxModel,
         Key::MfluxSteps,
         Key::RenderLog,
@@ -222,8 +225,8 @@ impl Key {
             Zoom | CardNames => Section::Appearance,
             AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers
             | AskLargeFilters | AgentTools | AgentExamples => Section::Agent,
-            ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
-            | MfluxSteps => Section::Art,
+            ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | SymbolModel
+            | MfluxModel | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
             ReopenLast | RecentMax => Section::Recent,
             GitHubClientId | AutoSync | SyncDelay => Section::GitHub,
@@ -249,6 +252,7 @@ impl Key {
             AgentTools => "tools",
             AgentExamples => "real_card_examples",
             ArtParallel => "parallel",
+            SymbolModel => "symbol_model",
             OpenAiImageModel => "openai_model",
             ArtQuality => "openai_quality",
             FalModel => "fal_model",
@@ -295,6 +299,7 @@ impl Key {
             AgentTools => "MTG_AGENT_TOOLS",
             AgentExamples => "MTG_AGENT_EXAMPLES",
             ArtBackend => "MTG_ART",
+            SymbolModel => "MTG_SYMBOL_MODEL",
             ArtParallel => "MTG_ART_PARALLEL",
             OpenAiImageModel => "MTG_OPENAI_IMAGE_MODEL",
             ArtQuality => "MTG_ART_QUALITY",
@@ -329,7 +334,7 @@ impl Key {
             Zoom => "100",
             CardNames => crate::card_names::SET_LANGUAGE,
             AgentBackend | ArtBackend => "auto",
-            CodexModel | CodexArtModel | ReasoningEffort => "",
+            CodexModel | CodexArtModel | SymbolModel | ReasoningEffort => "",
             ClaudeModel => "sonnet",
             ArtParallel => "2",
             OpenAiImageModel => IMAGE_MODEL,
@@ -374,9 +379,8 @@ impl Key {
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
             ReasoningEffort => Kind::Effort,
-            OpenAiImageModel | FalModel | CodexArtModel | MfluxModel | GitHubClientId | SampleRepo | UpdateRepo => {
-                Kind::Text
-            }
+            OpenAiImageModel | FalModel | CodexArtModel | SymbolModel | MfluxModel | GitHubClientId | SampleRepo
+            | UpdateRepo => Kind::Text,
         }
     }
 
@@ -400,6 +404,7 @@ impl Key {
             ArtQuality => "OpenAI quality",
             FalModel => "fal.ai model",
             CodexArtModel => "Codex model",
+            SymbolModel => "Set symbol model",
             MfluxModel => "mflux model",
             MfluxSteps => "mflux steps",
             RenderLog => "Render log",
@@ -476,6 +481,9 @@ impl Key {
             }
             FalModel => "fal-ai/flux/dev, or fal-ai/flux/schnell (cheaper, faster).",
             CodexArtModel => "The model that calls Codex's image tool. Empty: Codex's default.",
+            SymbolModel => {
+                "Choose in Set symbol overview, or enter provider:model (codex, openai, fal or mflux). Empty: use the art default."
+            }
             MfluxModel => "schnell (fast) or dev.",
             MfluxSteps => "More steps: slower, more detail.",
             RenderLog => "Log every card image made, with times, on stderr.",
@@ -529,7 +537,7 @@ impl Key {
     }
 
     pub fn affects_art(self) -> bool {
-        self.section() == Section::Art || matches!(self, Key::CodexBin | Key::MfluxBin)
+        (self.section() == Section::Art && self != Key::SymbolModel) || matches!(self, Key::CodexBin | Key::MfluxBin)
     }
 
     /// `value` as it is written in the file: a switch as a boolean, a

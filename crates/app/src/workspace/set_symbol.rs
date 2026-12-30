@@ -24,11 +24,9 @@ impl Workspace {
                 Event::Generate(idea) => {
                     view.update(cx, |v, cx| v.generate(idea.clone(), this.art_backend.clone(), cx))
                 }
-                Event::Created(rel, source) => {
+                Event::Created(rel, mark) => {
                     this.files_changed([root.join(rel)].into(), window, cx);
-                    let mark = (*source == set_symbol::versions::Source::Generated)
-                        .then(|| crate::attribution::art_mark(this.art_backend.as_ref(), &this.requester(cx)));
-                    this.commit_history_as(Some(format!("Add set symbol {rel}")), mark, cx);
+                    this.commit_history_as(Some(format!("Add set symbol {rel}")), mark.clone(), cx);
                 }
                 Event::Edit(edit) => {
                     this.write_all(cx);

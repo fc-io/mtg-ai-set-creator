@@ -1,7 +1,7 @@
 //! The preview uses the same SVG and template paints as the cards.
 use super::*;
 use crate::zoom::pt;
-use crate::{ai_gate, symbol_preview, theme, ui};
+use crate::{symbol_preview, theme, ui};
 use gpui_kit::component::input::Input;
 use gpui_kit::prelude::FluentBuilder as _;
 
@@ -163,19 +163,20 @@ impl SymbolView {
         let c = theme::colors(cx);
         let mut panel = ui::panel(cx).gap_3().child(title("Commands"));
         if self.pending.is_some() {
-            return panel.child(ui::row().child("Preparing symbol…").child(
+            let label = self
+                .generating_with
+                .as_ref()
+                .map_or_else(|| "Preparing symbol…".to_owned(), |m| format!("Generating with {m}…"));
+            return panel.child(ui::row().child(label).child(
                 ui::small_button("symbol-cancel", "Cancel", cx).on_click(cx.listener(|this, _, _, cx| {
                     this.pending = None;
+                    this.generating_with = None;
                     this.message = Some(("Canceled. No symbol was changed.".into(), false));
                     cx.notify();
                 })),
             ));
         }
-        let generate = ui::small_button("symbol-generate", "✦ Generate symbol", cx)
-            .debug_selector(|| "symbol-generate".into())
-            .border_color(c.border_focused);
-        let generate =
-            ai_gate::gate(generate, ai_gate::Need::Image, cx, cx.listener(|this, _, _, cx| this.request(cx)));
+        let generate = self.generate_button(cx);
         let local = ui::small_button("symbol-local", "New geometric design", cx)
             .debug_selector(|| "symbol-local".into())
             .on_click(cx.listener(|this, _, _, cx| this.local(cx)));
@@ -185,19 +186,14 @@ impl SymbolView {
         let magic = ui::small_button("symbol-magic", "Get Magic symbol", cx)
             .debug_selector(|| "symbol-magic".into())
             .on_click(cx.listener(|this, _, _, cx| this.magic(cx)));
-        let backend = cx.try_global::<crate::card_tab::ArtBackendName>().map(|n| n.0.to_string());
-        let hint = match backend.filter(|s| s != crate::art::placeholder::NAME) {
-            Some(name) => format!("Generate one image with {name}, or make a geometric design offline."),
-            None => "Connect an image generator for custom designs, or make a geometric design offline.".into(),
-        };
         panel = panel
+            .child(self.model_row(cx))
             .child(
                 ui::row()
                     .child(div().flex_1().min_w(pt(185.)).child(Input::new(&self.idea)))
                     .child(generate)
                     .child(local),
             )
-            .child(ui::note(hint, cx))
             .child(
                 ui::row()
                     .pt_2()
