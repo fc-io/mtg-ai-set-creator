@@ -133,9 +133,32 @@ pub fn is_thin(code: &str) -> bool {
 /// The symbol as an SVG on a 100 × 100 view box. Line-drawn glyphs are
 /// emboldened by `bold` units, so they stay legible when small.
 pub fn symbol_svg(symbol: &Symbol, bold: f32) -> String {
+    draw_symbol(symbol, bold, 1.)
+}
+
+/// Title costs have more ink than running text. These are multipliers of
+/// the font's per-glyph fit, measured against Core Set 2021 printings.
+/// Scale the stroke along with the outline, never the surrounding disc.
+pub(super) fn cost_svg(symbol: &Symbol, bold: f32) -> Option<String> {
+    let scale = match symbol.kind() {
+        // The corners of two-digit glyphs already nearly reach the rim.
+        // The font's 100 is a separate, much wider and shorter glyph.
+        SymbolKind::Generic(10..=99) => 1.05,
+        SymbolKind::Generic(_) => 1.20,
+        SymbolKind::Color(ManaColor::White) => 1.15,
+        SymbolKind::Color(ManaColor::Blue) => 1.16,
+        SymbolKind::Color(ManaColor::Black) => 1.22,
+        SymbolKind::Color(ManaColor::Red) => 1.19,
+        SymbolKind::Color(ManaColor::Green) => 1.28,
+        _ => return None,
+    };
+    Some(draw_symbol(symbol, bold, scale))
+}
+
+fn draw_symbol(symbol: &Symbol, bold: f32, scale: f32) -> String {
     let mut body = String::new();
     let glyph_svg = |code: &str, cx: f32, cy: f32, size: f32, fill: &str| {
-        glyph_svg(code, cx, cy, size, fill, if is_thin(code) { bold } else { 0. })
+        glyph_svg(code, cx, cy, size * scale, fill, if is_thin(code) { bold * scale } else { 0. })
     };
     let disc = |fill: &str| format!(r#"<circle cx="50" cy="50" r="50" fill="{fill}"/>"#);
     let half = |fill: &str, first: bool| {
@@ -244,6 +267,29 @@ mod tests {
     fn glyphs_exist_for_the_common_symbols() {
         for code in ["W", "U", "B", "R", "G", "C", "X", "S", "T", "Q", "P", "E", "1", "10", "16"] {
             assert!(glyph(code).and_then(outline).is_some(), "{code}");
+        }
+    }
+
+    #[test]
+    fn title_ink_stays_clear_of_the_rim_even_on_two_digit_costs() {
+        use resvg::tiny_skia::{Pixmap, Transform};
+
+        for code in super::super::symbol_codes() {
+            let symbol = Symbol(code.clone());
+            for bold in [0., 3.] {
+                let Some(svg) = cost_svg(&symbol, bold) else { continue };
+                let tree = resvg::usvg::Tree::from_str(&svg, &Default::default()).unwrap();
+                let mut pixmap = Pixmap::new(200, 200).unwrap();
+                resvg::render(&tree, Transform::from_scale(2., 2.), &mut pixmap.as_mut());
+                // A 100 px radius with at least 4 px of background around the ink.
+                for (i, p) in pixmap.pixels().iter().enumerate() {
+                    if p.alpha() > 127 && p.red() < 80 {
+                        let x = (i % 200) as f32 - 99.5;
+                        let y = (i / 200) as f32 - 99.5;
+                        assert!(x.hypot(y) < 96., "{code} at stroke {bold} touches the rim");
+                    }
+                }
+            }
         }
     }
 

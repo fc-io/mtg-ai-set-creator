@@ -371,6 +371,11 @@ impl Template {
         std::fs::read(path).ok()
     }
 
+    /// A set's own file, not a copy supplied by this or an older default.
+    pub(crate) fn overrides(&self, rel: &str) -> bool {
+        self.user_bytes(rel).is_some_and(|bytes| files::builtin(rel).is_none() || !stock::is_stock(&bytes))
+    }
+
     /// The set's template file `rel` as [`Self::user_bytes`] reads it, else
     /// the default's.
     pub(crate) fn file_bytes(&self, rel: &str) -> Option<Vec<u8>> {

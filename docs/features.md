@@ -271,7 +271,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   the short and tall planeswalker frames, picked by how much text fits
   ([templates.md](templates.md#short-and-tall-planeswalker-frames)),
   [planeswalker frames on custom cards](card-types.md#rune), [custom types and counters you can edit by hand or in chat](card-types.md#custom-card-types), black/white/silver/borderless
-  borders. Colors, shapes, fonts and line breaks are measured against
+  borders. [Title mana costs](templates.md#mana-symbols) use larger
+  numbers and color emblems than symbols in rules text. Colors, shapes,
+  fonts and line breaks are measured against
   printed cards ([templates.md](templates.md#the-defaults-colors)). Fonts are bundled, so a card renders the same on every
   machine ([card-rendering.md](card-rendering.md)).
 - More card types, each on a layout of its own: tokens, sagas (chapter

@@ -1,5 +1,6 @@
 //! Mana symbols, from the template's SVGs (`symbols/<code>.svg`, bolder
-//! ones for small sizes in `symbols/small/`), rasterized with resvg. Costs
+//! ones for small sizes in `symbols/small/`, larger glyphs for title costs
+//! in `symbols/cost/`), rasterized with resvg. Costs
 //! get a shadow of the symbol's shape, symbols in rules text a dark rim
 //! inside its edge (the template's `cost_shadow` and `text_rim`).
 //! Rasterized symbols are cached per template by symbol, size and kind.
@@ -41,9 +42,10 @@ pub fn symbol_svg(symbol: &Symbol, _shadow: bool, bold: f32) -> String {
         .unwrap_or_default()
 }
 
-/// The SVG for `code`: the small version below `small_below` pixels, the
-/// two halves of a hybrid in either order, or a blank disc.
-fn tree(template: &Template, code: &str, diameter: f32) -> Option<std::sync::Arc<usvg::Tree>> {
+/// Try the title artwork for costs, then the regular symbol, preferring
+/// the small version of each below `small_below` pixels. Hybrids work in
+/// either order; a missing symbol gets the blank disc.
+fn tree(template: &Template, code: &str, diameter: f32, cost: bool) -> Option<Arc<usvg::Tree>> {
     let spec = &template.manifest.symbols;
     let stem = file_stem(code);
     let mut stems = vec![stem.clone()];
@@ -53,18 +55,23 @@ fn tree(template: &Template, code: &str, diameter: f32) -> Option<std::sync::Arc
     }
     let small = diameter < spec.small_below;
     for stem in &stems {
-        if small {
-            let rel = format!("{}/small/{stem}.svg", spec.dir);
-            if template.has(&rel)
-                && let Some(tree) = template.svg(&rel)
-            {
-                return Some(tree);
-            }
-        }
-        let rel = format!("{}/{stem}.svg", spec.dir);
-        if template.has(&rel)
-            && let Some(tree) = template.svg(&rel)
+        let dir = &spec.dir;
+        let paths = [
+            (cost && small).then(|| format!("{dir}/cost/small/{stem}.svg")),
+            cost.then(|| format!("{dir}/cost/{stem}.svg")),
+            small.then(|| format!("{dir}/small/{stem}.svg")),
+            Some(format!("{dir}/{stem}.svg")),
+        ];
+        let candidates = paths.iter().flatten();
+        // A set's custom symbol must not be hidden by a new stock cost.
+        // A dedicated cost override is more specific still.
+        if cost
+            && let Some(tree) =
+                candidates.clone().filter(|rel| template.overrides(rel)).find_map(|rel| template.svg(rel))
         {
+            return Some(tree);
+        }
+        if let Some(tree) = candidates.filter(|rel| template.has(rel)).find_map(|rel| template.svg(rel)) {
             return Some(tree);
         }
     }
@@ -90,7 +97,7 @@ pub fn render(template: &Template, symbol: &Symbol, diameter: f32, shadow: bool)
     let w = (diameter + pad[0] + pad[2]).ceil() as u32;
     let h = (diameter + pad[1] + pad[3]).ceil() as u32;
     let mut shape = Pixmap::new(w.max(1), h.max(1)).expect("a symbol has a size");
-    if let Some(tree) = tree(template, &symbol.0, diameter) {
+    if let Some(tree) = tree(template, &symbol.0, diameter, shadow) {
         let size = tree.size();
         let k = diameter / size.width().max(size.height());
         let (ox, oy) = (pad[0] + (diameter - size.width() * k) / 2., pad[1] + (diameter - size.height() * k) / 2.);
@@ -174,6 +181,50 @@ mod tests {
         assert_eq!(file_stem("B/G/P"), "bgp");
         assert_eq!(file_stem("∞"), "infinity");
         assert_eq!(file_stem("T"), "t");
+    }
+
+    #[test]
+    fn only_numbers_and_colors_use_the_larger_title_glyphs() {
+        let template = Template::builtin();
+        for (code, diameter, title, inline) in [
+            ("2", 34., "cost/small/2", "small/2"),
+            ("10", 68., "cost/10", "10"),
+            ("G", 34., "cost/g", "g"),
+            ("U", 68., "cost/u", "u"),
+            ("U/W", 34., "wu", "wu"),
+            ("G/P", 68., "gp", "gp"),
+            ("X", 34., "small/x", "small/x"),
+        ] {
+            for (cost, path) in [(true, title), (false, inline)] {
+                let expected = template.svg(&format!("symbols/{path}.svg")).unwrap();
+                assert!(Arc::ptr_eq(&tree(&template, code, diameter, cost).unwrap(), &expected), "{path}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_custom_symbol_beats_stock_costs_but_not_a_custom_cost() {
+        let dir = tempfile::tempdir().unwrap();
+        let symbols = dir.path().join("template/symbols");
+        std::fs::create_dir_all(symbols.join("cost")).unwrap();
+        for rel in ["g.svg", "cost/g.svg"] {
+            let stock = crate::template::builtin_file(&format!("symbols/{rel}")).unwrap();
+            std::fs::write(symbols.join(rel), stock).unwrap();
+        }
+        let check = |title: &str| {
+            crate::invalidate_template(dir.path());
+            let t = Template::for_set(dir.path());
+            for (cost, path) in [(true, title), (false, "g.svg")] {
+                let expected = t.svg(&format!("symbols/{path}")).unwrap();
+                assert!(Arc::ptr_eq(&tree(&t, "G", 34., cost).unwrap(), &expected), "{path}");
+            }
+        };
+        check("cost/g.svg");
+        let custom = r#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><circle r="5"/></svg>"#;
+        std::fs::write(symbols.join("g.svg"), custom).unwrap();
+        check("g.svg");
+        std::fs::write(symbols.join("cost/g.svg"), custom).unwrap();
+        check("cost/g.svg");
     }
 
     #[test]

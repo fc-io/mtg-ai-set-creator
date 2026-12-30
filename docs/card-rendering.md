@@ -253,7 +253,9 @@ procedurally, it took 34 ms and 200 ms. `card-render <set-dir> <out-dir>
 - **Symbols** (`symbols.rs`): the template's SVGs, one per symbol
   (`symbols/w.svg`, `2.svg`, `wu.svg`, `2r.svg`, `gp.svg`, `t.svg`, …),
   rasterized by resvg; bolder ones from `symbols/small/` when drawn under
-  42 px. The default's were baked from our circles and splits with the
+  42 px. For title costs, [`symbols/cost/`](templates.md#mana-symbols)
+  enlarges the numbers and five color emblems without changing the
+  circles, spacing or rules text. The SVGs were baked from our circles and splits with the
   Mana font's glyph outlines: colors, generic numbers, X/Y/Z, C, S, T, Q,
   E, hybrid, two-hybrid, Phyrexian and Phyrexian hybrid. Costs get a
   shadow of the symbol's shape; symbols in rules text are 0.82 em across

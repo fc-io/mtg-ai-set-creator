@@ -81,7 +81,8 @@ template/
 │   ├── vertical.png       the same, top color → bottom color
 │   └── pinline/<part>.png where each part's pinline is
 ├── symbols/               one SVG per mana symbol (w.svg, 2.svg, wu.svg, …)
-│   └── small/             bolder versions of the line-drawn ones, for small sizes
+│   ├── small/             bolder versions of the line-drawn ones, for small sizes
+│   └── cost/              title-only symbols, with their own small/ versions
 ├── set-symbol/            common.svg uncommon.svg rare.svg mythic.svg special.svg
 ├── loyalty/               shield.png plus.png minus.png zero.png
 ├── faces/                 sun.png moon.png (marks by a transform card's
@@ -661,6 +662,11 @@ larger side is the symbol's diameter.
 - `symbols/small/<code>.svg` is used instead when a symbol is drawn fewer
   than `small_below` physical pixels across (rules text at 1×). The
   default's small versions have thicker line-drawn glyphs.
+- In the title bar, `symbols/cost/<code>.svg` and
+  `symbols/cost/small/<code>.svg` can replace those symbols. The default
+  enlarges the numbers and five color emblems inside the same circles.
+  A set's own symbol still takes precedence over a built-in cost, so
+  you only need a cost file to use different artwork in the title.
 - Costs in the title bar get `cost_shadow`: the symbol's shape in `color`,
   offset by `offset` × its size.
 - Symbols in rules text get `text_rim`: a band of `color`, `width` × the

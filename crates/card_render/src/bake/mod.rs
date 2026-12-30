@@ -251,9 +251,14 @@ pub fn bake(dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
     for code in symbol_codes() {
         let symbol = Symbol(code.clone());
         let stem = crate::symbols::file_stem(&code);
-        out.text(&format!("{dir_symbols}/{stem}.svg"), &symbols::symbol_svg(&symbol, 0.))?;
-        if symbols::has_thin_glyph(&symbol) {
-            out.text(&format!("{dir_symbols}/small/{stem}.svg"), &symbols::symbol_svg(&symbol, 3.))?;
+        for (size, bold) in [("", 0.), ("small/", 3.)] {
+            if bold > 0. && !symbols::has_thin_glyph(&symbol) {
+                continue;
+            }
+            out.text(&format!("{dir_symbols}/{size}{stem}.svg"), &symbols::symbol_svg(&symbol, bold))?;
+            if let Some(cost) = symbols::cost_svg(&symbol, bold) {
+                out.text(&format!("{dir_symbols}/cost/{size}{stem}.svg"), &cost)?;
+            }
         }
     }
     // A basic land's big symbol per color.
