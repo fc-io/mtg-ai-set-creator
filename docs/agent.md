@@ -90,8 +90,9 @@ is flagged, it refreshes only the invalidated sets.
 
 For a search that needs AI, the app checks the cache and rules out
 cards locally where possible. If it would send **five or more messages**
-to AI, it shows the number of cards and messages before sending any.
-Choose **Cancel**, **Allow Once**, or **Always Allow** for card searches.
+to AI, the agent sidebar opens and shows the card and message counts
+under your search before sending any. Click **Cancel**, **Allow Once**,
+or **Always Allow** for card searches. Pressing Return doesn't approve it.
 To ask again, turn on **Settings ▸ Agent ▸ Ask before large card searches**.
 The agent shows progress. **Stop** cancels the search and keeps the previous
 filter; it can't take back messages already sent.

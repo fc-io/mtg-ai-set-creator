@@ -35,6 +35,8 @@ pub(super) struct Run {
     pub(super) streamed: String,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
+    /// A large search awaiting a click in this chat; never a saved message.
+    pub(super) filter_approval: Option<super::filter::Approval>,
     /// Groups of cards checked by the AI for a filter.
     pub(super) filter_progress: Option<String>,
     /// The agent's tool calls so far ("Looking up 3 cards"), while it
@@ -61,6 +63,7 @@ impl Run {
             _stream_task: None,
             streamed: String::new(),
             searching: false,
+            filter_approval: None,
             filter_progress: None,
             tools: None,
             round: None,

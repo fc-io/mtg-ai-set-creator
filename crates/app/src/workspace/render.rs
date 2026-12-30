@@ -419,10 +419,17 @@ impl Workspace {
         )
     }
 
-    fn focus_agent(&mut self, _: &FocusAgent, window: &mut Window, cx: &mut Context<Self>) {
+    /// A saved card search can need an answer while the dock is hidden.
+    /// Show it without moving focus into the composer.
+    pub(crate) fn reveal_agent(&mut self, cx: &mut Context<Self>) {
+        self.leave_expanded(cx);
         self.right_open = true;
-        self.agent.update(cx, |agent, cx| agent.focus(window, cx));
         cx.notify();
+    }
+
+    fn focus_agent(&mut self, _: &FocusAgent, window: &mut Window, cx: &mut Context<Self>) {
+        self.reveal_agent(cx);
+        self.agent.update(cx, |agent, cx| agent.focus(window, cx));
     }
 }
 

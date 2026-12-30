@@ -174,6 +174,9 @@ impl AgentPanel {
         let note = match (running, self.unread.len()) {
             (0, 0) => None,
             (0, _) => Some(div().text_color(colors.border_focused).child("●")),
+            _ if self.background.iter().any(|chat| chat.needs_approval()) => {
+                Some(div().debug_selector(|| "agent-chats-approval".into()).text_color(colors.text_accent).child("!"))
+            }
             (n, _) if level >= Level::ShortNote => {
                 Some(div().text_color(colors.text_placeholder).child(format!("{n}…")))
             }

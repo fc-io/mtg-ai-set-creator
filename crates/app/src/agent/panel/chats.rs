@@ -218,7 +218,7 @@ impl AgentPanel {
             .enumerate()
             .map(|(ix, chat)| {
                 let current = self.chat.is(&chat.id);
-                let running = self.is_running(&chat.id);
+                let live = self.chat_ref(&chat.id);
                 let unread = self.unread.contains(&chat.id);
                 let open_id = chat.id.clone();
                 let delete_id = chat.id.clone();
@@ -247,9 +247,12 @@ impl AgentPanel {
                             .text_color(colors.text)
                             .child(chat.title.clone()),
                     )
-                    .child(div().flex_none().text_color(colors.text_placeholder).child(match running {
-                        true => thinking(None, self.dots).into_any_element(),
-                        false => format!("{} · {}", chat.messages, threads::ago(chat.updated, now)).into_any_element(),
+                    .child(div().flex_none().text_color(colors.text_placeholder).child(match live {
+                        Some(chat) if chat.needs_approval() => {
+                            div().text_color(colors.text_accent).child("Approval").into_any_element()
+                        }
+                        Some(chat) if chat.run.is_some() => thinking(None, self.dots).into_any_element(),
+                        _ => format!("{} · {}", chat.messages, threads::ago(chat.updated, now)).into_any_element(),
                     }))
                     .child(
                         div()

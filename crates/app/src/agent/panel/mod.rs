@@ -105,6 +105,8 @@ struct Message {
     /// A small note under it (kept from chats saved before: a queued
     /// message that started while changes waited for review).
     note: Option<String>,
+    /// A problem saving this search's preference, shown here but not saved.
+    filter_notice: Option<String>,
     /// What its request carried, for an answer ([`context`]); not saved.
     plan: Option<Arc<crate::agent::prompt::Plan>>,
 }
@@ -123,6 +125,7 @@ impl Message {
             sent: None,
             references: Vec::new(),
             note: None,
+            filter_notice: None,
             plan: None,
         }
     }
@@ -195,6 +198,10 @@ impl Chat {
     /// to send next: it stays in memory.
     fn busy(&self) -> bool {
         self.answering() || (!self.queue.is_empty() && !self.queue_paused)
+    }
+
+    fn needs_approval(&self) -> bool {
+        self.run.as_ref().is_some_and(|run| run.filter_approval.is_some())
     }
 
     /// A request of its own is under way, follow-up rounds and writing
@@ -709,6 +716,9 @@ impl AgentPanel {
             .children(message.note.as_ref().map(|note| {
                 div().mt_0p5().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(note.clone())
             }))
+            .children(message.filter_notice.as_ref().map(|note| {
+                div().mt_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(note.clone())
+            }))
             .children(setup)
             .children(context)
             .when(reconnect, |el| el.child(self.render_reconnect(cx)));
@@ -716,7 +726,10 @@ impl AgentPanel {
     }
 
     /// The answer while it is on its way: the text so far and the dots.
-    fn render_pending(&self, run: &run::Run, cx: &App) -> Stateful<Div> {
+    fn render_pending(&self, run: &run::Run, cx: &mut Context<Self>) -> Stateful<Div> {
+        if let Some(approval) = &run.filter_approval {
+            return approval.render(cx);
+        }
         let colors = theme::colors(cx);
         let text = actions::visible_text(&run.streamed);
         let dots = div().flex().flex_row().items_center().gap_1().children((0..3).map(|dot| {
@@ -838,6 +851,7 @@ impl Render for AgentPanel {
         let button = |id: &'static str, label: &'static str| {
             div()
                 .id(id)
+                .debug_selector(move || id.into())
                 .px_2()
                 .py_0p5()
                 .rounded(px(4.))
@@ -905,6 +919,9 @@ impl Render for AgentPanel {
                         div()
                             .flex()
                             .flex_row()
+                            // Keep Stop and Queue together below the hint in a narrow dock.
+                            .flex_wrap()
+                            .gap_1()
                             .items_center()
                             .justify_between()
                             .text_size(theme::TEXT_UI_SM_SIZE)
@@ -915,7 +932,7 @@ impl Render for AgentPanel {
                                 if queues { "queue" } else { "send" },
                                 crate::keys::label("shift-enter")
                             ))
-                            .child(div().flex().flex_row().gap_1().children(stop).child(send)),
+                            .child(div().flex().flex_row().flex_none().gap_1().children(stop).child(send)),
                     ),
             )
     }
