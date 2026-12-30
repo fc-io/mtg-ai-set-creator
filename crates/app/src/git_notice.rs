@@ -142,7 +142,7 @@ thread_local! {
 }
 
 /// What was clicked on this thread, for tests: nothing is opened there.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub fn acts() -> Vec<Act> {
     ACTS.with(|acts| acts.borrow().clone())
 }

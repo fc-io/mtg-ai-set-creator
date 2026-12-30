@@ -67,8 +67,10 @@ fn a_lock_in_a_windows_gits_message_is_found() {
 
 /// Joins a thread when dropped, whether the test's assertions held or not,
 /// so nothing it runs outlives the test.
+#[cfg(unix)]
 struct Joined(Option<std::thread::JoinHandle<anyhow::Result<String>>>);
 
+#[cfg(unix)]
 impl Drop for Joined {
     fn drop(&mut self) {
         if let Some(thread) = self.0.take() {

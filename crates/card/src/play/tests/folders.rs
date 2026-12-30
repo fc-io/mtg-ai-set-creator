@@ -3,7 +3,9 @@
 //! folder of the collection is never read or written.
 
 use super::*;
-use crate::decks::{self as files, DeckFile};
+#[cfg(unix)]
+use crate::decks as files;
+use crate::decks::DeckFile;
 use crate::play::{Done, PlayChange, deck_rel, folder_key_of_rel, key_of_rel, split_key};
 
 fn keys(library: &Library) -> Vec<String> {

@@ -155,6 +155,7 @@ fn a_set_an_editor_of_this_app_has_open_is_recorded_through_its_history() {
 
 /// Whether process `pid` is still there (its exit may take a moment to be
 /// noticed).
+#[cfg(unix)]
 fn alive(pid: &str) -> bool {
     (0..50).all(|_| {
         let there = std::process::Command::new("kill").args(["-0", pid]).output().is_ok_and(|out| out.status.success());

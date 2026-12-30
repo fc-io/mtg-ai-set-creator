@@ -674,8 +674,8 @@ pub(crate) mod tests {
 
     /// [`kill_all`] kills every guarded child in the process: the test of
     /// it takes this for writing, tests that run guarded children for
-    /// reading, so it never kills theirs. Those all run `sh`, so Unix only.
-    #[cfg(unix)]
+    /// reading, so it never kills theirs. Most run `sh`, so are Unix only;
+    /// those that run `curl` are on Windows too.
     pub(crate) static GUARDED_CHILDREN: std::sync::RwLock<()> = std::sync::RwLock::new(());
 
     /// A [`QuitGuard`] is held: [`quit`] may mark the app quitting.
@@ -726,6 +726,7 @@ pub(crate) mod tests {
     }
 
     /// The id of the CLI `guard` guards, not reaped yet.
+    #[cfg(unix)]
     fn pid_of(guard: &KillOnDrop) -> u32 {
         guard.0.0.slot().process.as_ref().expect("not reaped").child.id()
     }
@@ -765,6 +766,7 @@ pub(crate) mod tests {
     }
 
     /// Waits for `path` to be there.
+    #[cfg(unix)]
     pub(crate) fn wait_for(path: &Path) {
         let started = std::time::Instant::now();
         while !path.exists() {
