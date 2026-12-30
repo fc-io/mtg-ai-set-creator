@@ -119,6 +119,7 @@ pub fn load_set_taking(root: &Path, take: &dyn Fn(&Path) -> bool) -> anyhow::Res
     {
         set.targets = Some(goals);
     }
+    crate::set_symbol::appearance::load_local(root, &mut set, take);
     set.locale = crate::lang::Locale::load_taking(root, &set.language, take);
     set.card_types = crate::card_types::Catalog::load_taking(root, take);
     set.locale.add_types(&set.card_types);

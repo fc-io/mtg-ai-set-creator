@@ -10,6 +10,53 @@ fn title(label: &'static str) -> Div {
 }
 
 impl SymbolView {
+    fn size_controls(&self, cx: &mut Context<Self>) -> Div {
+        let c = theme::colors(cx);
+        let n = self.size();
+        let step = |id: &'static str, label: &'static str, to: i64| {
+            let to = to.clamp(appearance::MIN, appearance::MAX);
+            ui::small_button(id, label, cx)
+                .debug_selector(move || id.into())
+                .min_w(pt(28.))
+                .text_center()
+                .when(to == n, |el| el.opacity(0.5))
+                .on_click(cx.listener(move |this, _, _, cx| this.resize(to, cx)))
+        };
+        let size = ui::row()
+            .gap_1()
+            .child(step("symbol-smaller", "−", n - appearance::STEP))
+            .child(div().w(pt(48.)).text_center().font_weight(FontWeight::SEMIBOLD).child(format!("{n}%")))
+            .child(step("symbol-larger", "+", n + appearance::STEP));
+        let shortcuts = ui::row()
+            .gap_1()
+            .child(step("symbol-size-75", "75%", 75))
+            .child(step("symbol-size-85", "85%", 85))
+            .child(step("symbol-size-100", "100%", appearance::DEFAULT));
+        let reset = ui::small_button("symbol-reset", "Reset set symbol", cx)
+            .debug_selector(|| "symbol-reset".into())
+            .on_click(cx.listener(|_, _, _, cx| cx.emit(Event::Edit(Change::Reset))));
+        let controls = ui::row()
+            .gap_3()
+            .child(title(if self.selected.is_some() { "Preview size" } else { "Size on cards" }))
+            .child(size)
+            .child(shortcuts)
+            .child(div().flex_1())
+            .child(reset);
+        let what = if self.root.join(set_symbol::TEMPLATE_SYMBOL).is_file() {
+            if card::magic_set::scryfall_code(&self.set).is_some() {
+                "the downloaded symbol"
+            } else if self.set.extra.contains_key("mse") {
+                "the original MSE symbol"
+            } else {
+                "the original symbol"
+            }
+        } else {
+            "the default diamond"
+        };
+        let hint = format!("Reset restores {what} at 100%. Saved designs are kept.");
+        ui::stack().gap_1().pt_2().border_t_1().border_color(c.border).child(controls).child(ui::note(hint, cx))
+    }
+
     fn previews(&mut self, rel: Option<&str>, cx: &mut App) -> Vec<Arc<RenderImage>> {
         if let Some(rel) = rel {
             return symbol_preview::images(&self.root, &self.root.join(rel), cx);
@@ -36,20 +83,23 @@ impl SymbolView {
         let shown = self.previews(rel.as_deref(), cx);
         let active = rel == self.active;
         let heading = if active { "On cards" } else { "Preview" };
-        let file = rel.clone().unwrap_or_else(|| "Default rarity gems".into());
+        let file = rel.clone().unwrap_or_else(|| "Default diamond".into());
         let head = ui::row().child(title(heading)).child(ui::note(file, cx));
         let mut panel = ui::panel(cx).gap_3().child(head);
         if shown.len() != symbol_preview::RARITIES.len() {
-            return panel.child(
-                div().text_color(c.error).child("This symbol is missing or can't be drawn. Choose another design."),
-            );
+            return panel
+                .child(
+                    div().text_color(c.error).child("This symbol is missing or can't be drawn. Choose another design."),
+                )
+                .child(self.size_controls(cx));
         }
+        let factor = self.size() as f32 / 100.;
         let mut tiles = ui::row().gap_3();
         for ((_, name), image) in symbol_preview::RARITIES.iter().zip(shown) {
             let (w, h) = (image.size(0).width.0 as f32, image.size(0).height.0 as f32);
-            let scale = (110. / w).min(88. / h);
+            let scale = (98. / w).min(86. / h) * factor;
             let large = img(image.clone()).w(pt(w * scale)).h(pt(h * scale));
-            let small = img(image).w(pt(w / 8.)).h(pt(h / 8.));
+            let small = img(image).w(pt(w * factor / 8.)).h(pt(h * factor / 8.));
             let field = div()
                 .w_full()
                 .h(pt(104.))
@@ -67,32 +117,48 @@ impl SymbolView {
                 .child(div().text_size(theme::TEXT_UI_SM_SIZE).child(*name));
             tiles = tiles.child(ui::stack().flex_1().min_w(pt(118.)).gap_1().child(field).child(label));
         }
-        panel = panel.child(tiles);
+        panel = panel.child(tiles).child(self.size_controls(cx));
         let mut actions = ui::row();
         if let Some(rel) = rel {
             let open = rel.clone();
             if !active {
-                actions = actions.child(
-                    ui::small_button("symbol-use", "Use on cards", cx)
-                        .debug_selector(|| "symbol-use".into())
-                        .border_color(c.border_focused)
-                        .bg(c.ghost_element_selected)
-                        .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::Use(rel.clone())))),
-                );
+                let size = self.preview_size;
+                actions =
+                    actions.child(
+                        ui::small_button("symbol-use", "Use on cards", cx)
+                            .debug_selector(|| "symbol-use".into())
+                            .border_color(c.border_focused)
+                            .bg(c.ghost_element_selected)
+                            .on_click(cx.listener(move |_, _, _, cx| {
+                                cx.emit(Event::Edit(Change::Use { rel: rel.clone(), size }))
+                            })),
+                    );
             }
             actions = actions.child(
                 ui::small_button("symbol-open", "Open SVG", cx)
                     .on_click(cx.listener(move |_, _, _, cx| cx.emit(Event::Open(open.clone())))),
             );
         }
-        panel.child(
+        panel = panel.child(
             actions.child(ui::note("The card’s rarity sets the color. Individual card overrides stay in place.", cx)),
-        )
+        );
+        if let Some((message, error)) = &self.message {
+            panel = panel.child(
+                div()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(if *error { c.error } else { c.text_accent })
+                    .child(message.clone()),
+            );
+        }
+        panel
     }
 
     fn commands(&self, cx: &mut Context<Self>) -> Div {
         if card::magic_set::managed::is_original(&self.root) {
-            return ui::panel(cx).child(ui::note(card::magic_set::managed::LOCKED, cx));
+            return ui::panel(cx).child(ui::note(
+                "Size and reset apply only on this computer. Duplicate the set to create or import designs.",
+                cx,
+            ));
         }
         let c = theme::colors(cx);
         let mut panel = ui::panel(cx).gap_3().child(title("Commands"));
@@ -146,14 +212,6 @@ impl SymbolView {
                     .child(import)
                     .child(ui::note("SVG, MSE symbol or set, or a dark image on white or transparent.", cx)),
             );
-        if let Some((message, error)) = &self.message {
-            panel = panel.child(
-                div()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(if *error { c.error } else { c.text_accent })
-                    .child(message.clone()),
-            );
-        }
         panel
     }
 
@@ -177,6 +235,7 @@ impl SymbolView {
             choices = choices.child(ui::small_button("symbol-default", "✓ Default gems", cx).on_click(cx.listener(
                 |this, _, _, cx| {
                     this.selected = None;
+                    this.preview_size = None;
                     this.message = None;
                     cx.notify();
                 },
@@ -193,6 +252,7 @@ impl SymbolView {
                 .when(selected, |el| el.border_color(c.border_focused).text_color(c.text_accent))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.selected = (!active).then(|| rel.clone());
+                    this.preview_size = None;
                     this.message = None;
                     cx.notify();
                 }));

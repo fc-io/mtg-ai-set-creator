@@ -2,7 +2,10 @@
 //! `set.toml`'s `symbol = "symbol.svg"` file moves to
 //! `template/set-symbol/symbol.svg` when it opens ([`card::set_symbol`]).
 
-use card::set_symbol::{self, Migrated, TEMPLATE_SYMBOL};
+use card::set_symbol::{
+    self, Migrated, TEMPLATE_SYMBOL,
+    appearance::{self, Change},
+};
 use gpui_kit::*;
 
 use super::{TabItem, Workspace};
@@ -27,14 +30,21 @@ impl Workspace {
                         .then(|| crate::attribution::art_mark(this.art_backend.as_ref(), &this.requester(cx)));
                     this.commit_history_as(Some(format!("Add set symbol {rel}")), mark, cx);
                 }
-                Event::Use(rel) => {
+                Event::Edit(edit) => {
                     this.write_all(cx);
-                    let result = set_symbol::versions::apply(&root, rel);
-                    if result.is_ok() {
+                    let result = appearance::change(&root, edit);
+                    if let Ok(Some(path)) = &result {
                         this.files_changed([root.join(card::project::SET_FILE)].into(), window, cx);
-                        this.commit_history(Some(format!("Use set symbol {rel}")), cx);
+                        if !path.ends_with(appearance::LOCAL) {
+                            let message = match edit {
+                                Change::Use { rel, .. } => format!("Use set symbol {rel}"),
+                                Change::Resize(size) => format!("Resize set symbol to {size}%"),
+                                Change::Reset => "Reset set symbol".to_owned(),
+                            };
+                            this.commit_history(Some(message), cx);
+                        }
                     }
-                    view.update(cx, |v, cx| v.applied(result, cx));
+                    view.update(cx, |v, cx| v.applied(edit, result.map(|_| ()), cx));
                 }
             }
         }));
@@ -96,6 +106,34 @@ mod tests {
         let at = cx.debug_bounds(id).unwrap_or_else(|| panic!("Missing {id}"));
         cx.simulate_click(at.center(), Modifiers::default());
         draw(cx);
+    }
+
+    #[gpui_kit::test]
+    fn sizing_a_preview_does_not_change_cards_until_applied_and_reset_keeps_it(cx: &mut TestAppContext) {
+        use card::set_symbol::appearance::percent;
+        let (view, cx, _dir) = workspace(&["Moon"], cx);
+        let root = view.read_with(cx, |v, cx| v.root(cx));
+        view.update_in(cx, |w, window, cx| w.open_path(root.join(crate::symbol_view::TAB_FILE), window, cx));
+        draw(cx);
+        let read = || card::project::load_set(&root).unwrap();
+        click("symbol-local", cx);
+        click("symbol-size-85", cx);
+        click("symbol-smaller", cx);
+        assert_eq!(percent(&read()), 100);
+        assert!(set_symbol::resolved(&root, &read()).is_none());
+        click("symbol-use", cx);
+        let design = set_symbol::resolved(&root, &read()).unwrap();
+        assert_eq!(percent(&read()), 80);
+        click("symbol-larger", cx);
+        assert_eq!(percent(&read()), 85);
+        click("symbol-size-100", cx);
+        assert_eq!(percent(&read()), 100);
+        assert_eq!(set_symbol::resolved(&root, &read()), Some(design.clone()));
+        click("symbol-size-75", cx);
+        click("symbol-reset", cx);
+        assert_eq!(percent(&read()), 100);
+        assert!(set_symbol::resolved(&root, &read()).is_none());
+        assert!(root.join(design).is_file());
     }
 
     #[gpui_kit::test]

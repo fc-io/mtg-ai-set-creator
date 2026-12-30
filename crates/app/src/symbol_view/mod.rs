@@ -11,7 +11,9 @@ use std::sync::Arc;
 
 use anyhow::{Context as _, Result, ensure};
 use card::set_symbol::{
-    self, design,
+    self,
+    appearance::{self, Change},
+    design,
     versions::{self, Source},
 };
 use gpui_kit::component::input::InputState;
@@ -24,7 +26,7 @@ pub const TAB_FILE: &str = ".mtg/set-symbol";
 pub enum Event {
     Generate(String),
     Created(String, Source),
-    Use(String),
+    Edit(Change),
     Open(String),
 }
 
@@ -35,6 +37,8 @@ pub struct SymbolView {
     files: Vec<String>,
     active: Option<String>,
     selected: Option<String>,
+    /// An unapplied design's size never leaks to the active design.
+    preview_size: Option<i64>,
     idea: Entity<InputState>,
     code: Entity<InputState>,
     message: Option<(String, bool)>,
@@ -63,6 +67,7 @@ impl SymbolView {
             idea,
             code,
             selected: None,
+            preview_size: None,
             pending: None,
             message: None,
             gems: None,
@@ -79,15 +84,41 @@ impl SymbolView {
         self.files = versions::list(&self.root);
         if self.selected.as_ref().is_some_and(|path| !self.files.contains(path)) {
             self.selected = None;
+            self.preview_size = None;
         }
         cx.notify();
     }
 
-    pub fn applied(&mut self, result: Result<()>, cx: &mut Context<Self>) {
+    fn size(&self) -> i64 {
+        self.preview_size.unwrap_or_else(|| appearance::percent(&self.set))
+    }
+
+    fn resize(&mut self, size: i64, cx: &mut Context<Self>) {
+        let size = size.clamp(appearance::MIN, appearance::MAX);
+        if size == self.size() {
+            return;
+        }
+        if self.selected.is_some() {
+            self.preview_size = Some(size);
+            self.message = None;
+            cx.notify();
+        } else {
+            cx.emit(Event::Edit(Change::Resize(size)));
+        }
+    }
+
+    pub fn applied(&mut self, edit: &Change, result: Result<()>, cx: &mut Context<Self>) {
         match result {
             Ok(()) => {
                 self.selected = None;
-                self.message = Some(("In use on cards without their own symbol.".into(), false));
+                self.preview_size = None;
+                self.message = match edit {
+                    Change::Reset => {
+                        Some(("Original symbol and size restored. Saved designs are unchanged.".into(), false))
+                    }
+                    Change::Use { .. } => Some(("In use on cards without their own symbol.".into(), false)),
+                    Change::Resize(_) => None,
+                };
                 self.reload(cx);
             }
             Err(err) => self.fail(err, cx),
@@ -105,6 +136,7 @@ impl SymbolView {
         match saved {
             Ok(rel) => {
                 self.selected = Some(rel.clone());
+                self.preview_size = None;
                 self.message = Some(("Saved a new design. Choose Use on cards to apply it.".into(), false));
                 self.reload(cx);
                 cx.emit(Event::Created(rel, source));

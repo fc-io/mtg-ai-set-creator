@@ -10,6 +10,7 @@ use std::path::Path;
 
 use toml_edit::DocumentMut;
 
+pub mod appearance;
 pub mod design;
 pub mod versions;
 

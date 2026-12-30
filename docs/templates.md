@@ -687,6 +687,20 @@ The folder's **+** opens it too. Preview a design enlarged and at card size in
 common, uncommon, rare, mythic and special. One shape gets all five
 colors from the template.
 
+**Size on cards** adjusts the active symbol immediately. Use **−** and
+**+** in 5% steps from 50% to 115%, or choose **75%**, **85%** or **100%**.
+The size is relative to each layout's symbol box, including its maximum
+width. The symbol stays right-aligned and vertically centered. When you
+select another design, **Preview size** changes only its preview until
+you choose **Use on cards**.
+
+**100%** restores the size without changing the design. **Reset set symbol**
+restores both the original design and its size: the downloaded or imported
+symbol in `template/set-symbol/symbol.svg`, or the default rarity diamond
+for a new set. Saved designs and individual card overrides stay untouched.
+For a read-only Magic set, these display choices are local to this computer
+and never change the downloaded files.
+
 Under **Commands**:
 
 - Describe the mark, then **Generate symbol** asks the

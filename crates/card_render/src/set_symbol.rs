@@ -89,8 +89,17 @@ pub fn draw(
     set: &SetMeta,
     root: &Path,
 ) -> f32 {
+    // Scale a set-wide symbol within the layout. Card-specific drawings
+    // and the per-card template parts handled by type_line keep their fit.
+    let own = card.set_symbol.as_deref().is_some_and(|s| {
+        let s = s.trim();
+        s.to_ascii_lowercase().ends_with(".svg") && card::paths::is_inside(s)
+    });
+    let factor = if own { 1. } else { card::set_symbol::appearance::percent(set) as f32 / 100. };
+    let scaled = SetSymbol { height: spec.height * factor, max_width: spec.max_width * factor, ..spec.clone() };
+    let spec = &scaled;
     if let Some((tree, fill)) = symbol_path(card, set).and_then(|path| load_svg(&root.join(path))) {
-        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity());
+        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity(), factor);
     }
     let symbol = &template.manifest.set_symbol.symbol;
     if let Some(tree) = template.has(symbol).then(|| template.svg(symbol)).flatten() {
@@ -98,7 +107,7 @@ pub fn draw(
             let path = root.join(crate::template::DIR).join(symbol);
             fill_only(&template.file_bytes(symbol)?, path.parent())
         });
-        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity());
+        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity(), factor);
     }
     let gem = template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name());
     match template.svg(&gem) {
@@ -122,7 +131,7 @@ pub fn preview(root: &Path, svg: &Path, rarity: Rarity, scale: f32) -> Option<im
     let (w, h) = (size.width() * k + 2. * pad, size.height() * k + 2. * pad);
     let spec = SetSymbol { right: w - pad, center_y: h / 2., ..card };
     let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, scale);
-    draw_svg(&mut canvas, &template, &spec, &tree, fill.as_ref(), rarity);
+    draw_svg(&mut canvas, &template, &spec, &tree, fill.as_ref(), rarity, 1.);
     Some(crate::art::to_image(&canvas.pix))
 }
 
@@ -168,6 +177,7 @@ fn draw_svg(
     tree: &usvg::Tree,
     fill: Option<&usvg::Tree>,
     rarity: Rarity,
+    factor: f32,
 ) -> f32 {
     let s = canvas.s;
     let (b, k) = fit(spec, tree);
@@ -191,7 +201,7 @@ fn draw_svg(
     // The outline: the silhouette nudged round, in the outline's color
     // (and the silhouette itself, under the fill: its outline parts).
     let mut spread = Pixmap::new(cw, ch).expect("the symbol has a size");
-    let r = (1.8 * s).round() as i32;
+    let r = (1.8 * s * factor).round().max(1.) as i32;
     for (dx, dy) in [(0, 0), (-r, 0), (r, 0), (0, -r), (0, r), (-r, -r), (r, r), (-r, r), (r, -r)] {
         crate::over::draw(&mut spread, &shape, dx, dy, 1.);
     }
@@ -212,6 +222,37 @@ fn draw_svg(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scaling_changes_the_space_used_by_a_set_but_not_card_overrides() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::write(root.join("wide.svg"),r#"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="100"><rect width="300" height="100"/></svg>"#).unwrap();
+        let template = Template::builtin();
+        let spec = &template.regular.set_symbol;
+        let draw_at = |size: i64, file: bool, own: bool| {
+            let mut set = SetMeta::default();
+            set.extra.insert("symbol_size".into(), size.into());
+            if file {
+                set.extra.insert("symbol".into(), "wide.svg".into());
+            }
+            let mut card = Card::named("Moon");
+            if own {
+                card.set_symbol = Some("wide.svg".into());
+            }
+            let mut canvas = Canvas::new(744, 1039, 1.);
+            let left = draw(&mut canvas, &template, spec, &card, &set, root);
+            (spec.right - left, canvas.pix)
+        };
+        for file in [true, false] {
+            let (full, _) = draw_at(100, file, false);
+            let (small, _) = draw_at(75, file, false);
+            assert!((small - full * 0.75).abs() < 0.01);
+        }
+        let (width, full) = draw_at(100, true, true);
+        assert_eq!(width, spec.max_width);
+        assert_eq!(draw_at(50, true, true).1.data(), full.data());
+    }
 
     #[test]
     fn the_set_names_its_symbol() {

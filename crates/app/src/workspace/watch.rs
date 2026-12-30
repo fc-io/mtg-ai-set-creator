@@ -48,7 +48,21 @@ pub(super) fn start(
         if !is_relevant(&event) {
             return;
         }
-        let paths: Vec<PathBuf> = event.paths.into_iter().filter(|p| !is_ignored(p)).collect();
+        // The private display preference is read with set.toml. Notify
+        // other windows without exposing other files in .mtg.
+        let paths: Vec<PathBuf> = event
+            .paths
+            .into_iter()
+            .map(|p| {
+                if p.ends_with(card::set_symbol::appearance::LOCAL)
+                    && let Some(root) = p.parent().and_then(Path::parent)
+                {
+                    return root.join(files::SET_FILE);
+                }
+                p
+            })
+            .filter(|p| !is_ignored(p))
+            .collect();
         if !paths.is_empty() {
             tx.unbounded_send((Instant::now(), paths)).ok();
         }

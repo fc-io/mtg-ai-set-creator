@@ -369,7 +369,10 @@ The set symbol is part of the set's template,
 with `symbol = "symbol.svg"` in `set.toml`; it moves into the template
 (and the line out of `set.toml`) when the app opens the set, in one
 history commit. `symbol = "…"` naming a file in a subfolder is still read
-as an override.
+as an override. `symbol_size = 85` sets the size in percent (50–115,
+default 100). [Set symbol overview](templates.md#set-symbol) removes
+both overrides when you reset the symbol. Read-only Magic sets store
+display preferences in `.mtg/set-symbol-display.toml`, not in `set.toml`.
 
 ## Agent Instructions
 

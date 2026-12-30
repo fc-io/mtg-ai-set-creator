@@ -2,7 +2,7 @@
 //! only the set's symbol field. Never overwrite the original or another version.
 
 use super::{DIR, TEMPLATE_SYMBOL};
-use crate::{links, paths, platform, project, set_edit};
+use crate::{links, paths};
 use anyhow::{Result, ensure};
 use std::path::Path;
 
@@ -71,21 +71,22 @@ pub fn save(root: &Path, source: Source, svg: &str) -> Result<String> {
 /// The workspace flushes the set tab before this edit. The original
 /// template symbol stays in place, with no override needed to use it.
 pub fn apply(root: &Path, rel: &str) -> Result<()> {
+    super::appearance::change(root, &super::appearance::Change::Use { rel: rel.to_owned(), size: None })?;
+    Ok(())
+}
+
+pub(super) fn validate(root: &Path, rel: &str) -> Result<()> {
     let path = root.join(rel);
     ensure!(paths::is_inside(rel) && is_symbol(root, &path), "Choose a symbol from this set");
     links::check_take(&path)?;
     ensure!(path.symlink_metadata()?.is_file(), "Choose a regular SVG file");
-    let file = root.join(project::SET_FILE);
-    let text = platform::read_text(&file)?;
-    let value = if rel == TEMPLATE_SYMBOL { "" } else { rel };
-    let next = set_edit::with_field(&text, set_edit::SetField::Symbol, value)?;
-    project::atomic_write(&file, &next)?;
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{platform, project};
     #[test]
     fn switching_leaves_other_versions_and_set_data_alone() {
         let dir = tempfile::tempdir().unwrap();
