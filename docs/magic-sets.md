@@ -10,8 +10,8 @@ look at, filter and learn from in the set editor.
 palette, in both windows) lists Magic's sets on paper, newest first:
 search by name, code or year, tick the ones you want, **Add**. A set is
 always added whole: every card once (of several printings of a card in the
-set, the ordinary one). With [offline cards](#offline-cards) you can
-get the art separately.
+set, the ordinary one). The first import automatically downloads
+[shared card data](#shared-card-data); images are separate.
 
 - It is a [read-only original](#originals-and-editable-copies) in
   `Documents/MTG Sets`. Browse, filter, print, export and build decks
@@ -47,19 +47,20 @@ cards and its ability words in italics the same way.
 
 Several sets come one at a time, the one that comes shown in the status bar.
 
-## Offline cards
+## Shared card data
 
-Open **File ▸ Add Magic Set…** or the Constructed collection picker. Choose
-**Offline cards ▸ Set up…**. Review the current sizes and dates, select
-a display language for new sets and choose **Download**. You can still add
-one set online without this download. For several sets at once or more
-than 12 missing names, use the catalog instead of many online searches.
-With **Add Format**, **Download later** saves the collection without
-starting any download.
+Pick a Magic set and choose **Add Set**. The first import downloads
+Scryfall's card data once, then adds your set automatically. Sets added
+while the download is running wait for it. Even after restarting the
+app, new sets use the same local data rather than searching online for
+each set. **Download All** and adding a format use the same queue.
+**Download later** still saves a collection without starting the import.
+Looking up more than 12 missing names also uses the shared download.
+Just opening the picker doesn't download the card database.
 
 - **All Cards** covers every printing and language in Scryfall's
   [bulk data](https://scryfall.com/docs/api/bulk-data). **Rulings** is
-  included. Uncheck **Include both tag files** to skip Art Tags and Oracle
+  included. In **Import options**, uncheck **Art and Oracle tags** to skip Art Tags and Oracle
   Tags. The app streams the compressed files into a local SQLite index
   in its application data folder, not in a set or shared repository.
   At the end of 2026 the full download was about 245 MB, the index about
@@ -69,14 +70,16 @@ starting any download.
   Use **Get Its Art** on a set to fetch its missing pictures later.
   Images stay in that set, shared by every collection using it.
   The small set icon is separate and optional; it can be filled in later.
-- **Manage…** shows the installed date and checks Scryfall's file dates.
-  The app checks at most once a day when you open the picker unless you
-  select **Check for updates**. It never downloads another snapshot just
-  because the dates changed. Confirm to fetch the changed files. You can
-  close the dialog and come back, or cancel. A failed or canceled update
-  leaves the previous catalog usable. Updating the catalog does not
+- The picker shows the date of the card data and checks for updates at
+  most once a day unless you choose **Refresh**. Use **Update** to fetch
+  changed files. If a requested set is missing from an older database,
+  the app tries newer data automatically. You may close the dialog
+  during an import. **Stop download** pauses the batch; **Retry**
+  retries the shared download. A failed or canceled update leaves the
+  previous data usable. Updating the card data does not
   rewrite any set, accepted card revision, collection or deck.
-- New imports keep English Oracle fields and add available printed text
+- Choose the language for new sets in **Import options**. New imports
+  keep English Oracle fields and add available printed text
   to the card and each face as [translations](languages.md). A missing
   translation falls back to English. Printed wording may predate errata;
   gameplay checks use the English fields, not display text. A set's

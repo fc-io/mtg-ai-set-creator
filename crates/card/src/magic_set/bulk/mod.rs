@@ -117,6 +117,15 @@ impl Catalog {
         Ok(serde_json::from_str(&json)?)
     }
 
+    /// Set codes with actual card rows, including partial preview sets.
+    pub fn codes(&self) -> Result<std::collections::HashSet<String>> {
+        Ok(self
+            .0
+            .prepare("SELECT DISTINCT code FROM cards")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?)
+    }
+
     pub fn sets(&self) -> Result<Vec<SetInfo>> {
         let text: String = self.0.query_row("SELECT sets FROM meta", [], |row| row.get(0))?;
         Ok(serde_json::from_str(&text)?)

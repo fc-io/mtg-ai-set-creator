@@ -25,6 +25,17 @@ pub trait Source: Send + Sync {
         None
     }
 
+    /// A single gzip feed, copied to a temporary file. Only the live
+    /// source reaches the network; tests provide their own feeds.
+    fn bulk_file(
+        &self,
+        _feed: &card::magic_set::bulk::Feed,
+        _file: &Path,
+        _report: &dyn Fn(String) -> Result<()>,
+    ) -> Result<()> {
+        bail!("Card data isn't available from this source")
+    }
+
     fn catalog(&self) -> Result<Option<card::magic_set::bulk::Catalog>> {
         let Some(dir) = self.catalog_dir() else { return Ok(None) };
         card::magic_set::bulk::Catalog::open(&dir)
@@ -154,6 +165,11 @@ pub fn list_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
     if let Some(db) = source.catalog()? {
         return db.sets();
     }
+    online_sets(source)
+}
+
+/// Reuse the same cached set list the picker just read on first import.
+pub(super) fn online_sets(source: &dyn Source) -> Result<Vec<SetInfo>> {
     sets_in(&source.text(&sets_url())?)
 }
 
@@ -185,7 +201,7 @@ fn number(card: &ScryCard) -> (u32, String) {
 }
 
 /// How many names one search asks for: a URL has its length.
-const NAMES_A_SEARCH: usize = 12;
+pub(super) const NAMES_A_SEARCH: usize = 12;
 
 /// The printings on paper of the cards called `names`.
 pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryCard>> {
@@ -197,7 +213,7 @@ pub fn find_printings(source: &dyn Source, names: &[String]) -> Result<Vec<ScryC
     }
     ensure!(
         source.catalog_dir().is_none() || names.len() <= NAMES_A_SEARCH,
-        "Set up offline cards to look up this many names. The search will resume when the catalog is ready."
+        "Waiting for shared card data to look up these names."
     );
     let mut out = Vec::new();
     // A name is asked for as its front face's: `Fire // Ice` as `Fire`.

@@ -9,6 +9,7 @@ use anyhow::{Context as _, Result, ensure};
 use card::magic_set::bulk::{self, Details, Feed, Manifest};
 use gpui_kit::{AppContext, Context};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex,
@@ -55,6 +56,7 @@ impl Progress {
 pub(super) struct Library {
     dir: Option<PathBuf>,
     pub details: Option<Details>,
+    codes: HashSet<String>,
     pub available: Option<Manifest>,
     pub tags: bool,
     pub preferences: Preferences,
@@ -67,13 +69,24 @@ pub(super) struct Library {
 impl Library {
     pub fn open(source: &dyn Source) -> Self {
         let dir = source.catalog_dir();
-        let data = source.catalog().and_then(|db| db.map(|db| db.details()).transpose());
+        let data = source.catalog().and_then(|db| db.map(|db| anyhow::Ok((db.details()?, db.codes()?))).transpose());
         let message = data.as_ref().err().map(|_| "Can't read the local catalog. Download it again.".into());
-        let details = data.unwrap_or(None);
+        let (details, codes) = data.unwrap_or(None).map(|(d, c)| (Some(d), c)).unwrap_or_default();
         let tags = details.as_ref().is_none_or(|d| d.manifest.tags());
         let preferences = dir.as_deref().map(load).unwrap_or_default();
         let available = details.as_ref().map(|d| d.manifest.clone());
-        Self { dir, details, tags, preferences, message, available, checked: None, checking: false, active: None }
+        Self {
+            dir,
+            details,
+            codes,
+            tags,
+            preferences,
+            message,
+            available,
+            checked: None,
+            checking: false,
+            active: None,
+        }
     }
 
     pub fn supported(&self) -> bool {
@@ -82,8 +95,16 @@ impl Library {
     pub fn busy(&self) -> bool {
         self.active.is_some()
     }
-    pub fn needs_setup(&self, sets: usize) -> bool {
-        self.supported() && self.details.is_none() && sets > 1
+    /// One first install, not one lookup per set. For a set newer than
+    /// the index, try an updated feed once, never a loop of retries.
+    pub fn needs_data(&self, code: &str) -> bool {
+        self.supported()
+            && (self.details.is_none()
+                || self.dir.as_deref().is_some_and(|dir| !bulk::Catalog::installed(dir))
+                || (!self.codes.contains(&code.to_ascii_lowercase())
+                    && (self.checking
+                        || self.checked.is_none_or(|t| t.elapsed() >= Duration::from_secs(86400))
+                        || self.bytes().is_some_and(|n| n > 0))))
     }
     pub fn progress(&self) -> Option<String> {
         self.active.as_ref().map(|p| format!("Scryfall · {}", p.label.lock().unwrap()))
@@ -141,6 +162,7 @@ impl Jobs {
                     }
                     Err(e) => lib.message = Some(format!("Can't check for updates: {e}")),
                 }
+                this.next(cx);
                 cx.notify();
             })
             .ok();
@@ -151,34 +173,52 @@ impl Jobs {
 
     pub(super) fn install_catalog(&mut self, cx: &mut Context<Self>) {
         let lib = &mut self.catalog;
-        let (Some(dir), Some(list)) = (lib.dir.clone(), lib.selected()) else { return };
-        if lib.busy() || lib.checking || lib.details.as_ref().is_some_and(|d| d.manifest == list) {
+        let Some(dir) = lib.dir.clone() else { return };
+        if lib.busy() || lib.checking {
             return;
         }
-        let reuse_sets = lib.bytes() == Some(0);
+        let previous = lib.details.as_ref().filter(|_| bulk::Catalog::installed(&dir)).map(|d| d.manifest.clone());
+        let tags = lib.tags;
+        let known =
+            lib.available.clone().filter(|_| lib.checked.is_some_and(|t| t.elapsed() < Duration::from_secs(86400)));
         let progress = Arc::new(Progress::default());
+        let _ = progress.report("Preparing shared card data…".into());
         lib.message = None;
         lib.active = Some(progress.clone());
         let source = self.source();
         let task = cx.background_spawn(async move {
+            let list = match known {
+                Some(files) => files,
+                None => Manifest::parse(&source.text(FEEDS)?)?,
+            };
+            let selected = list.with_tags(tags && list.tags());
+            let reuse = selected.bytes_needed(previous.as_ref()) == 0;
             progress.report("Reading sets…".into())?;
-            let sets = if reuse_sets { download::list_sets(&*source)? } else { download::fresh_sets(&*source)? };
-            let need = list.0.iter().map(|f| f.compressed_size).sum::<u64>() * 7;
+            let sets = if reuse {
+                download::list_sets(&*source)?
+            } else if previous.is_none() {
+                download::online_sets(&*source)?
+            } else {
+                download::fresh_sets(&*source)?
+            };
+            let need = selected.0.iter().map(|f| f.compressed_size).sum::<u64>() * 7;
             ensure!(
                 super::free_space(&dir).is_none_or(|free| free >= need),
-                "Allow at least {:.1} GB free for the catalog and its temporary files.",
+                "Allow at least {:.1} GB free for card data and temporary files.",
                 need as f64 / 1e9
             );
-            bulk::install(
+            let details = bulk::install(
                 &dir,
-                &list,
+                &selected,
                 &sets,
                 &super::today(),
-                |feed, file| fetch(feed, file, &progress),
+                |feed, file| source.bulk_file(feed, file, &|s| progress.report(s)),
                 |phase, n| {
                     progress.report(if n == 0 { format!("{phase}…") } else { format!("{phase} · {n} records") })
                 },
-            )
+            )?;
+            let db = bulk::Catalog::open(&dir)?.context("Card data is missing")?;
+            anyhow::Ok((list, details, db.codes()?))
         });
         cx.spawn(async move |this, cx| {
             let result = task.await;
@@ -186,11 +226,20 @@ impl Jobs {
                 let lib = &mut this.catalog;
                 lib.active = None;
                 match result {
-                    Ok(details) => {
+                    Ok((list, details, codes)) => {
+                        lib.checked = Some(Instant::now());
+                        lib.available = Some(list);
+                        lib.tags = details.manifest.tags();
                         lib.details = Some(details);
-                        lib.message = Some("Ready for offline use.".into());
+                        lib.codes = codes;
+                        lib.message = None;
+                        this.next(cx);
                     }
-                    Err(e) => lib.message = Some(format!("{e:#}")),
+                    Err(e) => {
+                        let why = format!("{e:#}");
+                        lib.message = Some(why.clone());
+                        this.data_failed(&why, cx);
+                    }
                 }
                 cx.notify();
             })
@@ -204,15 +253,10 @@ impl Jobs {
 
 /// Validated, size-bounded HTTPS URLs only. curl writes straight to the
 /// staged file. Kill and reap the child when the person cancels.
-fn fetch(feed: &Feed, file: &Path, progress: &Progress) -> Result<()> {
+pub(super) fn fetch(feed: &Feed, file: &Path, report: &dyn Fn(String) -> Result<()>) -> Result<()> {
     use std::process::Stdio;
     let status = |bytes: u64| {
-        progress.report(format!(
-            "{} · {:.1} / {:.1} MB",
-            feed.title(),
-            bytes as f64 / 1e6,
-            feed.compressed_size as f64 / 1e6
-        ))
+        report(format!("{} · {:.1} / {:.1} MB", feed.title(), bytes as f64 / 1e6, feed.compressed_size as f64 / 1e6))
     };
     status(0)?;
     let mut child = card::platform::command("curl")

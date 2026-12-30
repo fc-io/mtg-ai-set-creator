@@ -120,8 +120,7 @@ struct Cards {
 }
 
 pub struct MagicSets {
-    catalog_open: bool,
-    pending: Vec<(String, String, String)>,
+    import_options: bool,
     /// The format sets join, for the title.
     into: Option<String>,
     own: Vec<Own>,
@@ -215,8 +214,7 @@ impl MagicSets {
         })
         .detach();
         MagicSets {
-            catalog_open: false,
-            pending: Vec::new(),
+            import_options: false,
             into,
             own,
             query,
@@ -345,7 +343,6 @@ impl MagicSets {
     fn refresh(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if installed_catalog(cx) {
             jobs(cx).update(cx, |jobs, cx| jobs.check_catalog(true, cx));
-            self.open_catalog(Vec::new(), window, cx);
             return;
         }
         let source = jobs(cx).read(cx).source();
@@ -375,6 +372,16 @@ impl MagicSets {
     fn load(&mut self, wanted: Vec<Wanted>, window: &mut Window, cx: &mut Context<Self>) {
         self.error = None;
         self.asked = wanted.clone();
+        if wanted.len() > download::NAMES_A_SEARCH
+            && super::jobs::library(cx).is_some_and(|lib| lib.supported() && lib.details.is_none())
+        {
+            // A whole deck lookup follows the same path as an import. The
+            // observer resumes this search when the shared index is ready.
+            self.busy = None;
+            jobs(cx).update(cx, |jobs, cx| jobs.install_catalog(cx));
+            cx.notify();
+            return;
+        }
         self.busy = Some(if wanted.is_empty() { "Reading Magic's sets…" } else { "Looking up cards…" });
         let source = jobs(cx).read(cx).source();
         let known = self.sets.clone();
@@ -548,17 +555,6 @@ impl MagicSets {
 
     /// Why Add can't be pressed.
     fn waits_for(&self, cx: &App) -> Option<String> {
-        if !self.download_later
-            && let Some(library) = super::jobs::library(cx)
-        {
-            let count = self.picked.iter().filter(|code| here(&self.own, code).is_none()).count();
-            if count > 0 && library.busy() {
-                return Some("Wait for the catalog download to finish.".into());
-            }
-            if library.needs_setup(count) {
-                return Some("Set up offline cards for multiple sets, or download later.".into());
-            }
-        }
         match &self.choose {
             Some(choose) if choose.chosen.is_empty() && self.picked.is_empty() => {
                 return Some("Pick one or more sets.".to_owned());
@@ -634,15 +630,12 @@ impl MagicSets {
         self.learned().into_iter().map(|(_, said)| said).collect()
     }
 
-    pub(super) fn key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if self.catalog_open {
-            if event.keystroke.key == "escape" {
-                self.back_from_catalog(window, cx);
-            }
-            cx.stop_propagation();
-            return;
-        }
+    pub(super) fn key_down(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
+            "escape" if self.import_options => {
+                self.import_options = false;
+                cx.notify();
+            }
             "escape" => cx.emit(MagicSetEvent::Dismiss),
             "enter" if self.choose.is_some() && event.keystroke.modifiers.secondary() => self.finish(cx),
             "enter" if event.keystroke.modifiers.secondary() => self.add(cx),

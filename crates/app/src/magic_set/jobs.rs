@@ -33,6 +33,8 @@ pub enum State {
     /// Cancelled: Resume goes on.
     Stopped,
     Failed(String),
+    /// The shared download stopped or failed before this set started.
+    AwaitingData(String),
     /// Everything is there but this much art, which wasn't to be had.
     Done(usize),
 }
@@ -56,7 +58,7 @@ impl Job {
             State::Waiting => "waiting".to_owned(),
             State::Running => self.progress.say(),
             State::Stopped => "stopped".to_owned(),
-            State::Failed(why) => why.clone(),
+            State::Failed(why) | State::AwaitingData(why) => why.clone(),
             State::Done(0) if self.update => "up to date".to_owned(),
             State::Done(0) => "added".to_owned(),
             State::Done(n) => format!("added; {} couldn't be downloaded", crate::ui::count(*n, "image", "images")),
@@ -91,8 +93,9 @@ pub(super) fn library(cx: &App) -> Option<&super::catalog::Library> {
     Some(&cx.try_global::<TheJobs>()?.0.read(cx).catalog)
 }
 
-pub(crate) fn needs_catalog(sets: usize, cx: &App) -> bool {
-    library(cx).is_some_and(|lib| lib.needs_setup(sets))
+pub(super) fn waiting_for_data(cx: &App) -> bool {
+    cx.try_global::<TheJobs>()
+        .is_some_and(|j| j.0.read(cx).list.iter().any(|job| matches!(job.state, State::AwaitingData(_))))
 }
 
 /// The app's downloads.
@@ -114,7 +117,9 @@ pub fn status(cx: &App) -> Option<String> {
 /// What the button that downloads the set `scryfall` says: Resume for one
 /// that was begun.
 pub fn download_word(scryfall: &str, cx: &App) -> &'static str {
-    let begun = |job: &Job| job.info.code == scryfall && matches!(job.state, State::Stopped | State::Failed(_));
+    let begun = |job: &Job| {
+        job.info.code == scryfall && matches!(job.state, State::Stopped | State::Failed(_) | State::AwaitingData(_))
+    };
     match cx.try_global::<TheJobs>().is_some_and(|jobs| jobs.0.read(cx).list.iter().any(begun)) {
         true => "Resume",
         false => "Download",
@@ -170,7 +175,13 @@ impl Jobs {
         if let Some(status) = self.catalog.progress() {
             return Some(status);
         }
-        let job = self.list.iter().find(|job| job.state == State::Running)?;
+        let Some(job) = self.list.iter().find(|job| job.state == State::Running) else {
+            return self
+                .list
+                .iter()
+                .any(|job| matches!(job.state, State::AwaitingData(_)))
+                .then(|| "Set imports paused · Retry in Add Magic Set".to_owned());
+        };
         let waiting = self.list.iter().filter(|job| job.state == State::Waiting).count();
         let more = if waiting > 0 { format!(", {waiting} more waiting") } else { String::new() };
         Some(format!("{}{more}", job.say()))
@@ -205,6 +216,11 @@ impl Jobs {
                 job.state = State::Stopped;
             }
         }
+        if self.catalog.details.is_none()
+            && !self.list.iter().any(|j| j.state == State::Waiting && (j.root.is_none() || j.update))
+        {
+            self.catalog.cancel();
+        }
         cx.notify();
     }
 
@@ -234,13 +250,43 @@ impl Jobs {
         cx.notify();
     }
 
-    /// Starts the first that waits, unless one runs.
-    fn next(&mut self, cx: &mut Context<Self>) {
+    /// Pause a whole batch together rather than retrying the same failed download once per set.
+    pub(super) fn data_failed(&mut self, why: &str, cx: &mut Context<Self>) {
+        for job in &mut self.list {
+            if job.state == State::Waiting && (job.root.is_none() || job.update) {
+                job.state = State::AwaitingData(why.to_owned());
+            }
+        }
+        self.next(cx);
+    }
+
+    pub(super) fn resume_data(&mut self, cx: &mut Context<Self>) {
+        for job in &mut self.list {
+            if matches!(job.state, State::AwaitingData(_)) {
+                job.state = State::Waiting;
+            }
+        }
+        self.next(cx);
+        cx.notify();
+    }
+
+    pub(super) fn next(&mut self, cx: &mut Context<Self>) {
         if self.list.iter().any(|job| job.state == State::Running) {
             return;
         }
         let Some(at) = self.list.iter().position(|job| job.state == State::Waiting) else { return };
         let job = &self.list[at];
+        // One preparation for the whole queue, including sets requested
+        // while it runs. An art-only resume doesn't need card data.
+        if (job.root.is_none() || job.update) && self.catalog.supported() {
+            if self.catalog.busy() {
+                return;
+            }
+            if self.catalog.needs_data(&job.info.code) {
+                self.install_catalog(cx);
+                return;
+            }
+        }
         let (info, code, update) = (job.info.clone(), job.code.clone(), job.update);
         let (root, progress) = (job.root.clone(), job.progress.clone());
         let (source, dir) = (self.source.clone(), self.dir.clone());
@@ -332,6 +378,9 @@ fn cards_of(
     dir: &Path,
     progress: &Progress,
 ) -> anyhow::Result<(SetInfo, download::Added, bool)> {
+    if (root.is_none() || update) && source.catalog_dir().is_some() {
+        anyhow::ensure!(source.catalog()?.is_some(), "Shared card data was removed. Retry the download.");
+    }
     match root {
         Some(root) if update => Ok((info.clone(), download::update(source, &root, info, progress)?, true)),
         Some(root) => Ok((info.clone(), download::Added { root, notes: Vec::new() }, false)),

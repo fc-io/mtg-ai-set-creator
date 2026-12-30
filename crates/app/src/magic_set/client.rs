@@ -104,6 +104,15 @@ fn is_list(text: &str) -> bool {
 pub struct Live;
 
 impl Source for Live {
+    fn bulk_file(
+        &self,
+        feed: &card::magic_set::bulk::Feed,
+        file: &Path,
+        report: &dyn Fn(String) -> Result<()>,
+    ) -> Result<()> {
+        super::catalog::fetch(feed, file, report)
+    }
+
     fn catalog_dir(&self) -> Option<PathBuf> {
         if cfg!(any(test, feature = "screenshot")) {
             return Some(crate::project::sets_dir().join(".scryfall"));

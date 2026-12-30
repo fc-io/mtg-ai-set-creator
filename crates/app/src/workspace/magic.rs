@@ -217,15 +217,6 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         self.listen_for_magic_sets(window, cx);
-        if crate::magic_set::jobs::needs_catalog(sets.len(), cx) {
-            if self.magic.dialog.is_none() {
-                self.add_magic_set(window, cx);
-            }
-            if let Some(dialog) = self.magic.dialog.clone() {
-                dialog.update(cx, |dialog, cx| dialog.open_catalog(sets, window, cx));
-            }
-            return;
-        }
         jobs(cx).update(cx, |jobs, cx| {
             for (scryfall, code, name) in sets {
                 let info = card::magic_set::scryfall::SetInfo { code: scryfall, name, ..Default::default() };

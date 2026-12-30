@@ -1122,9 +1122,8 @@ adds 10 more, and it follows every new commit
 ## GitHub
 
 - **Add Magic Set…** (File menu) adds a read-only Magic set from Scryfall.
-  [Offline cards](magic-sets.md#offline-cards) imports whole formats from
-  a local multilingual catalog, with rulings, optional tags and separate
-  artwork downloads.
+  The first import automatically downloads [shared card data](magic-sets.md#shared-card-data).
+  Later sets and whole formats reuse it, with separate artwork downloads.
 - **Share on GitHub…** puts a set in a private repository (with its whole
   history), **Invite People…** adds collaborators by GitHub name, and
   **Open from GitHub…** lists the sets shared with you and downloads one.

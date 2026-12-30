@@ -5,6 +5,7 @@ use flate2::{Compression, write::GzEncoder};
 use serde_json::json;
 use std::io::Write;
 use std::sync::atomic::AtomicUsize;
+mod queue;
 
 struct Offline {
     root: PathBuf,
@@ -51,7 +52,7 @@ fn offline_import_and_deck_lookup_use_the_catalog_and_art_waits_for_a_request() 
     };
     let manifest = Manifest(vec![file("all_cards", cards.len()), file("rulings", rulings.len())]);
     let set = SetInfo { code: "tst".into(), name: "Test".into(), card_count: 1, ..Default::default() };
-    assert!(Library::open(&source).needs_setup(2));
+    assert!(Library::open(&source).needs_data("tst"));
     assert!(download::find_printings(&source, &vec!["Rain".into(); 13]).is_err());
     bulk::install(
         &source.root,
@@ -63,7 +64,7 @@ fn offline_import_and_deck_lookup_use_the_catalog_and_art_waits_for_a_request() 
     )
     .unwrap();
     let mut lib = Library::open(&source);
-    assert!(!lib.needs_setup(100));
+    assert!(!lib.needs_data("tst"));
     lib.save(Preferences { language: "fr".into(), art: false });
     assert_eq!(download::list_sets(&source).unwrap(), std::slice::from_ref(&set));
     assert_eq!(download::find_printings(&source, &["Pluie".into()]).unwrap()[0].set, "tst");
