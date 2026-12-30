@@ -306,7 +306,7 @@ impl DeckView {
                 let high = (if under { below } else { above } - text) / down;
                 let most = (f32::from(view.width) - 2. * MARGIN - 16. * z - 2.) / across;
                 let each = wanted.min(high).min(most).max(LEAST_CARD * z).floor();
-                let image = crate::card_image::view_side_turned(
+                let image = crate::card_image::play::view_side_turned(
                     &card,
                     &look.meta,
                     &look.root,

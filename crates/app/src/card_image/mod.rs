@@ -30,6 +30,7 @@ use card_render::RenderOptions;
 use gpui_kit::*;
 use image::RgbaImage;
 
+pub mod play;
 pub mod queue;
 mod stand_in;
 pub mod store;
@@ -121,9 +122,7 @@ struct State {
 struct KeyMemo {
     card: Card,
     root: PathBuf,
-    scale: u32,
-    art: Option<String>,
-    face: usize,
+    opts: RenderOptions,
     set: u64,
     files_epoch: u64,
     at: Instant,
@@ -248,7 +247,7 @@ pub fn view_side(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, None, face, 0, slot, window, cx)
+    view_side_turned(card, set, root, width, face, 0, slot, window, cx)
 }
 
 /// [`view_side`] turned `turns` quarter turns clockwise, as the preview's
@@ -266,7 +265,8 @@ pub fn view_side_turned(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, None, face, turns, slot, window, cx)
+    let opts = RenderOptions { face, ..Default::default() };
+    view_opts(card, set, root, width, opts, turns, slot, window, cx)
 }
 
 /// [`view`] with `art` (relative to `root`) in place of the card's own:
@@ -282,7 +282,7 @@ pub fn view_with_art(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, art, 0, 0, slot, window, cx)
+    view_side_with_art(card, set, root, width, art, 0, slot, window, cx)
 }
 
 /// [`view_side`] with `art` in place of that side's own: a copy's art
@@ -299,7 +299,8 @@ pub fn view_side_with_art(
     window: &mut Window,
     cx: &mut App,
 ) -> AnyElement {
-    view_opts(card, set, root, width, art, face, 0, slot, window, cx)
+    let opts = RenderOptions { art_override: art, face, ..Default::default() };
+    view_opts(card, set, root, width, opts, 0, slot, window, cx)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -308,8 +309,7 @@ fn view_opts(
     set: &SetMeta,
     root: &Path,
     width: Pixels,
-    art: Option<String>,
-    face: usize,
+    mut opts: RenderOptions,
     turns: u8,
     slot: impl Into<SharedString>,
     window: &mut Window,
@@ -319,7 +319,7 @@ fn view_opts(
     let height = px(ph as f32 / window.scale_factor());
     let radius = corner_radius(width);
     let (width, height) = crate::card_tab::rotation::turned_size(width, height, turns);
-    let opts = RenderOptions { art_override: art, face, ..options_for(pw) };
+    opts.scale = options_for(pw).scale;
     let slot = slot.into();
     let Some(images) = cx.try_global::<CardImages>() else {
         return skeleton(width, height, cx).into_any_element();
@@ -446,7 +446,7 @@ impl State {
             && memo.set == set_id
             && memo.files_epoch == self.files_epoch
             && now - memo.at < KEY_FRESH
-            && (memo.scale, memo.face, &memo.art) == (opts.scale, opts.face, &opts.art_override)
+            && memo.opts == *opts
             && memo.root == root
             && memo.card == *card
         {
@@ -459,9 +459,7 @@ impl State {
         let memo = KeyMemo {
             card: card.clone(),
             root: root.to_path_buf(),
-            scale: opts.scale,
-            art: opts.art_override.clone(),
-            face: opts.face,
+            opts: opts.clone(),
             set: set_id,
             files_epoch: self.files_epoch,
             at: now,

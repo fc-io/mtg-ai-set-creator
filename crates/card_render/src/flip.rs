@@ -27,7 +27,7 @@ pub(crate) fn flip(
 ) -> Pixmap {
     let layout = template.layout_named("flip");
     let first = with_art(card.face(0).unwrap_or_else(|| card.clone()), root, art_override);
-    let side = |ix| Side { ix, kind: Some(CardLayout::Flip), other: None };
+    let side = |ix| Side { ix, kind: Some(CardLayout::Flip), ..Default::default() };
     let top = draw_on(layout, &first, set, root, template, s, &side(0));
     let mut canvas = Canvas { pix: top, s };
     if let Some(second) = card.face(1) {
@@ -72,7 +72,7 @@ pub(crate) fn meld_back(card: &Card, set: &SetMeta, root: &Path, template: &Temp
         (placeholder, MeldHalf::Bottom)
     });
     let melded = with_art(melded, root, None);
-    let side = Side { ix: 1, kind: Some(CardLayout::Meld), other: None };
+    let side = Side { ix: 1, kind: Some(CardLayout::Meld), ..Default::default() };
     let whole = draw(&melded, set, root, template, s, &side);
     let portrait = template.layout_named("regular");
     let (w, h) = (portrait.height as f32, portrait.width as f32);

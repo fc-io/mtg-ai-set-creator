@@ -142,7 +142,7 @@ impl DraftView {
         let each = if stacked { above } else { beside };
         let mut images = div().flex().gap(px(6.)).items_start().when(stacked, |el| el.flex_col().items_center());
         for side in 0..sides {
-            images = images.child(crate::card_image::view_side(
+            images = images.child(crate::card_image::play::view_side(
                 c,
                 self.card_set(d),
                 self.card_root(d),
@@ -208,7 +208,7 @@ impl DraftView {
         for (index, &id) in ids.iter().enumerate() {
             let card = self.shown(d, id);
             let selected = self.focus == Some(id) || highlight == Some(id);
-            let image = crate::card_image::view(
+            let image = crate::card_image::play::view(
                 card,
                 self.card_set(d),
                 self.card_root(d),

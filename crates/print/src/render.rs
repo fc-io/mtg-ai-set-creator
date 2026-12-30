@@ -93,7 +93,7 @@ pub fn render_card_with(
 ) -> anyhow::Result<image::RgbaImage> {
     let quality = plan.settings.quality;
     let scale = if quality == Quality::High { 2 } else { 1 };
-    let opts = card_render::RenderOptions { scale, art_override: art.map(str::to_string), face };
+    let opts = card_render::RenderOptions { scale, art_override: art.map(str::to_string), face, ..Default::default() };
     let card = &plan.cards[card].card;
     let kept = renders.and_then(|renders| renders(card, &plan.set, &plan.root, &opts));
     let image = match kept.filter(|image| image.dimensions() == opts.size()) {

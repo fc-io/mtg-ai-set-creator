@@ -226,7 +226,7 @@ impl DraftView {
                 Draw::Pick(id) => (Cow::Borrowed(self.shown(d, id)), Some(id)),
                 Draw::Basic(index) => (self.basic_card(d, index), None),
             };
-            let image = crate::card_image::view(
+            let image = crate::card_image::play::view(
                 &card,
                 self.card_set(d),
                 self.card_root(d),
@@ -473,7 +473,7 @@ impl Sections for DraftView {
             Slot::Card(id) => id,
             Slot::Basic(i) => usize::MAX - i - if main { 0 } else { 5 },
         };
-        crate::card_image::view(
+        crate::card_image::play::view(
             &self.slot_card(d, *slot),
             self.card_set(d),
             self.card_root(d),

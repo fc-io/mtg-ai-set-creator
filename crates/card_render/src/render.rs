@@ -78,16 +78,21 @@ pub(crate) fn draw_on(
             continue;
         }
         if layer.art {
+            let source = card
+                .art
+                .as_ref()
+                .map(|path| art::Source::File(root.join(path)))
+                .or_else(|| side.basic.map(art::Source::Basic));
             let window = if card.border() == Border::Borderless { layout.art.borderless } else { layout.art.window };
             let clip = ctx.art_clip(t.canvas);
             if let Some(frame) = template.manifest.layers.iter().find(|l| l.name == "frame").filter(|_| full_art) {
                 // The art softened over the whole card, so its colors
                 // show through the frame, and as it is in the window.
                 let card_box = Box2 { x: 0., y: 0., w: layout.width as f32, h: layout.height as f32 };
-                t.art(card, root, card_box, clip.as_ref(), true);
+                t.art(card, source.as_ref(), card_box, clip.as_ref(), true);
                 ctx.draw_layer(t.canvas, frame);
             }
-            t.art(card, root, window, clip.as_ref(), false);
+            t.art(card, source.as_ref(), window, clip.as_ref(), false);
         } else {
             ctx.draw_layer(t.canvas, layer);
         }
@@ -262,20 +267,27 @@ impl Draw<'_> {
     /// The art cover-fitted into `window`, or a placeholder with its
     /// prompt; only where `clip` lets it show. `soft`: blurred, with no
     /// prompt (under a see-through frame).
-    fn art(&mut self, card: &Card, root: &Path, window: Box2, clip: Option<&resvg::tiny_skia::Mask>, soft: bool) {
-        let Some(clip) = clip else { return self.art_in(card, root, window, soft) };
+    fn art(
+        &mut self,
+        card: &Card,
+        source: Option<&art::Source>,
+        window: Box2,
+        clip: Option<&resvg::tiny_skia::Mask>,
+        soft: bool,
+    ) {
+        let Some(clip) = clip else { return self.art_in(card, source, window, soft) };
         let (w, h) = (self.canvas.pix.width(), self.canvas.pix.height());
         let mut own = Canvas { pix: Pixmap::new(w, h).expect("a size"), s: self.canvas.s };
         let mut t = Draw { canvas: &mut own, fonts: &mut *self.fonts, ..*self };
-        t.art_in(card, root, window, soft);
+        t.art_in(card, source, window, soft);
         self.canvas.blit(&own.pix, 0, 0, Some(clip));
     }
 
-    fn art_in(&mut self, card: &Card, root: &Path, window: Box2, soft: bool) {
+    fn art_in(&mut self, card: &Card, source: Option<&art::Source>, window: Box2, soft: bool) {
         let s = self.canvas.s;
         let (px, py) = ((window.x * s).round() as i32, (window.y * s).round() as i32);
         let (pw, ph) = ((window.w * s).round() as u32, (window.h * s).round() as u32);
-        if let Some(fitted) = card.art.as_deref().and_then(|art| art::fitted(&root.join(art), pw, ph, soft)) {
+        if let Some(fitted) = source.and_then(|art| art::fitted(art, pw, ph, soft)) {
             self.canvas.blit(&fitted, px, py, None);
             return;
         }

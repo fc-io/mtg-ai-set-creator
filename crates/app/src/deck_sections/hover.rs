@@ -95,8 +95,8 @@ pub(crate) fn popup<V: Render>(
     for (side, &lying) in lying.iter().enumerate() {
         let (width, slot) = (px(place.each), format!("{slot}-{side}"));
         let turns = u8::from(lying);
-        images =
-            images.child(crate::card_image::view_side_turned(card, meta, root, width, side, turns, slot, window, cx));
+        images = images
+            .child(crate::card_image::play::view_side_turned(card, meta, root, width, side, turns, slot, window, cx));
     }
     let view = view.clone();
     let follow = canvas(

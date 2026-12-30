@@ -248,7 +248,7 @@ impl GameView {
         let Some(o) = state.objects.get(id) else { return div().into_any_element() };
         let card = self.shown_card(game, state, id);
         let image = match card {
-            Some(card) if self.sees(o, mode) && !o.face_down => crate::card_image::view_side(
+            Some(card) if self.sees(o, mode) && !o.face_down => crate::card_image::play::view_side(
                 card,
                 self.card_set_of(&o.card),
                 self.card_root_of(&o.card),

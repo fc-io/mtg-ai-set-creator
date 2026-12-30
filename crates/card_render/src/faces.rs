@@ -26,6 +26,8 @@ pub struct Side {
     pub ix: usize,
     pub kind: Option<CardLayout>,
     pub other: Option<Card>,
+    /// Which built-in landscape to draw if this is a basic in Play Mode.
+    pub basic: Option<usize>,
 }
 
 impl Side {
@@ -103,9 +105,10 @@ pub(crate) fn draw_card(
     root: &Path,
     template: &Template,
     s: f32,
-    face: usize,
-    art_override: Option<&str>,
+    opts: &crate::RenderOptions,
 ) -> Pixmap {
+    let face = opts.face;
+    let art_override = opts.art_override.as_deref();
     let kind = card.card_layout();
     let ix = drawn_face(card, face);
     match kind {
@@ -118,7 +121,8 @@ pub(crate) fn draw_card(
     }
     let drawn = with_art(card.face(ix).unwrap_or_else(|| card.clone()), root, art_override);
     let other = card.face(if ix == 0 { 1 } else { 0 }).filter(|_| card.face_count() > 1);
-    let side = Side { ix, kind: Some(kind), other };
+    let basic = (card.face_count() == 1).then(|| crate::basic_lands::fallback(&drawn, set, opts)).flatten();
+    let side = Side { ix, kind: Some(kind), other, basic };
     let pix = draw(&drawn, set, root, template, s, &side);
     if pix.width() <= pix.height() {
         return pix;

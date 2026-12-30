@@ -60,7 +60,7 @@ pub(crate) fn split(
         let (sw, sh) = if turned { (slot.h, slot.w) } else { (slot.w, slot.h) };
         let bounds = layout.frame_bounds();
         let layout = shortened(layout, bounds.h - bounds.w * sh / sw);
-        let side = Side { ix, kind: Some(CardLayout::Split), other: None };
+        let side = Side { ix, kind: Some(CardLayout::Split), ..Default::default() };
         let pix = draw_on(&layout, &face, set, root, template, s, &side);
         let mut frame = crop(&pix, layout.frame_bounds(), s);
         if turned {

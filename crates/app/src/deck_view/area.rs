@@ -63,7 +63,7 @@ impl Render for PoolDrag {
                 .bg(theme::colors(cx).element_background)
                 .children(self.keys.first().cloned());
         };
-        let image = crate::card_image::view(card, meta, root, px(width), "pool-drag", window, cx);
+        let image = crate::card_image::play::view(card, meta, root, px(width), "pool-drag", window, cx);
         placed(div().opacity(0.85).shadow_lg().child(image))
     }
 }
@@ -397,7 +397,7 @@ impl Sections for DeckView {
     ) -> AnyElement {
         let key = Self::slot_key(slot);
         match self.slot_card(slot) {
-            Some((card, look)) => crate::card_image::view(
+            Some((card, look)) => crate::card_image::play::view(
                 &card,
                 &look.meta,
                 &look.root,

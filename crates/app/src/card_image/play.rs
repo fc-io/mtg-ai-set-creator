@@ -1,0 +1,67 @@
+//! The same card images for the deck builders and games, with Play Mode's
+//! fallback for basic lands. Opt in here, not by window: a card's editor
+//! can be open in Play Mode too.
+
+use std::path::Path;
+
+use card::{Card, SetMeta};
+use card_render::RenderOptions;
+use gpui_kit::{AnyElement, App, Pixels, SharedString, Window};
+
+use super::view_opts;
+
+pub fn view(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    view_side(card, set, root, width, 0, slot, window, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn view_side(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    face: usize,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    view_side_turned(card, set, root, width, face, 0, slot, window, cx)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn view_side_turned(
+    card: &Card,
+    set: &SetMeta,
+    root: &Path,
+    width: Pixels,
+    face: usize,
+    turns: u8,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let opts = RenderOptions { play: true, face, ..Default::default() };
+    view_opts(card, set, root, width, opts, turns, slot, window, cx)
+}
+
+#[test]
+fn a_land_in_the_same_slot_switches_between_play_and_editor_images() {
+    let root = tempfile::tempdir().unwrap();
+    let card = card::game::setup::basic(4).1;
+    let set = SetMeta::default();
+    let editor = RenderOptions::default();
+    let play = RenderOptions { play: true, ..Default::default() };
+    let slot = SharedString::from("preview:forest");
+    let mut state = super::State::default();
+    let plain = state.key_for(&slot, &card, &set, root.path(), &editor);
+    assert_ne!(state.key_for(&slot, &card, &set, root.path(), &play), plain);
+    assert_eq!(state.key_for(&slot, &card, &set, root.path(), &editor), plain);
+}

@@ -349,8 +349,15 @@ impl FormatCards {
             let Some(card) = self.pool.get(&key).cloned() else { continue };
             let code = key.split_once(':').map_or("", |(code, _)| code);
             let (root, meta) = self.looks.get(code).cloned().unwrap_or_default();
-            let image =
-                crate::card_image::view(&card, &meta, &root, card_width, format!("format-cards:{key}"), window, cx);
+            let image = crate::card_image::play::view(
+                &card,
+                &meta,
+                &root,
+                card_width,
+                format!("format-cards:{key}"),
+                window,
+                cx,
+            );
             let is_selected = self.selection.has(&key);
             let drag = PoolDrag {
                 keys: if is_selected { selected.clone() } else { Rc::new([key.clone()]) },

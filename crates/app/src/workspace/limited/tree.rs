@@ -93,7 +93,7 @@ fn event_tip(
     let set = card::project::load_set(&root).unwrap_or_default();
     let tip = Tooltip::element(move |window, cx| {
         let width = px(120. * crate::zoom::get(cx));
-        let image = crate::card_image::view(&card, &set, &root, width, "event-tip", window, cx);
+        let image = crate::card_image::play::view(&card, &set, &root, width, "event-tip", window, cx);
         div()
             .debug_selector(|| "event-tip".into())
             .flex()

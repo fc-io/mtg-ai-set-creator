@@ -19,6 +19,7 @@
 
 mod art;
 pub mod bake;
+mod basic_lands;
 mod blend;
 mod cache;
 mod canvas;
@@ -62,7 +63,7 @@ pub use template::{Template, invalidate as invalidate_template};
 /// artist and the copyright never over each other.
 pub const RENDERER_VERSION: u32 = 20;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RenderOptions {
     /// 1 for 744 × 1039, 2 for 1488 × 2078.
     pub scale: u32,
@@ -72,11 +73,14 @@ pub struct RenderOptions {
     /// The side drawn: 0 the front, 1 a double-faced card's back
     /// ([`Card::sides`]). Other cards are always drawn whole.
     pub face: usize,
+    /// Play Mode can fill an ordinary basic land's empty art window with
+    /// a built-in illustration. Editors, exports and prints never do.
+    pub play: bool,
 }
 
 impl Default for RenderOptions {
     fn default() -> Self {
-        RenderOptions { scale: 1, art_override: None, face: 0 }
+        RenderOptions { scale: 1, art_override: None, face: 0, play: false }
     }
 }
 
@@ -131,7 +135,7 @@ pub(crate) fn resolved_card_in<'a>(
 /// (`faces.rs`; each face's art matches its own name). A card with a `card_image` that loads is that image,
 /// cover-fitted to the canonical size with the corners clipped; otherwise
 /// the frame is drawn. Missing art shows a placeholder with the card's
-/// `art_prompt`.
+/// `art_prompt`, except for Play Mode's basic lands ([`RenderOptions::play`]).
 pub fn render(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> anyhow::Result<RgbaImage> {
     render_with(card, set, root, &Template::for_set(root), opts)
 }
@@ -162,7 +166,7 @@ pub fn render_with(
     // keywords' reminder text after them.
     let card = &*card::lang::shown::with_shown_rules(card, set);
     let card = &*card::keywords::with_reminders(card, &set.keywords);
-    let pixmap = faces::draw_card(card, set, root, template, s, opts.face, opts.art_override.as_deref());
+    let pixmap = faces::draw_card(card, set, root, template, s, opts);
     Ok(art::to_image(&pixmap))
 }
 

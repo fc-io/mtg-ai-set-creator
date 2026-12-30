@@ -158,7 +158,7 @@ impl GameView {
         let turned = o.tapped && on_field;
         let face_up = self.sees(o, mode) && !o.face_down;
         let image = match card {
-            Some(card) if face_up => crate::card_image::view_side_turned(
+            Some(card) if face_up => crate::card_image::play::view_side_turned(
                 card,
                 self.card_set_of(&o.card),
                 self.card_root_of(&o.card),
@@ -206,7 +206,6 @@ impl GameView {
             .border_2()
             .border_color(ring)
             .child(image)
-            .children(face_up.then(|| self.basic_mark(game, state, id, width, turned)).flatten())
             .child(marks)
             .child(counters);
         if mode != Mode::Live {
@@ -252,40 +251,6 @@ impl GameView {
             super::menus::editable(s) && c.name == card.name && card::stats::is_land(c) && c.faces.is_empty()
         });
         Some(own.map_or(card, |(_, c)| c))
-    }
-
-    /// An added basic land without a card of the set's own to show: its
-    /// mana symbol, large, over the empty art box, so it reads as that
-    /// land at table size.
-    fn basic_mark(&self, game: &Game, state: &State, id: Id, width: f32, turned: bool) -> Option<Div> {
-        let o = state.objects.get(id)?;
-        let card = self.shown_card(game, state, id)?;
-        // The set's own basic is drawn instead when it has one: dealt, or
-        // what the added one is.
-        let index = card::decks::basic_index(card)?;
-        if *card != card::game::setup::basic(index).1 {
-            return None;
-        }
-        if !o.card.starts_with("~basic/") || state.card(game, id).is_none_or(|c| !std::ptr::eq(c, card)) {
-            return None;
-        }
-        let symbol = match card.name.as_str() {
-            "Plains" => "{W}",
-            "Island" => "{U}",
-            "Swamp" => "{B}",
-            "Mountain" => "{R}",
-            "Forest" => "{G}",
-            _ => "{C}",
-        };
-        let image = crate::agent::mana_text::symbol_img(symbol)?;
-        let height = width * ratio();
-        let size = width * 0.46;
-        let mark = div().flex().items_center().justify_center().child(img(image).size(px(size)));
-        Some(if turned {
-            mark.absolute().inset_0()
-        } else {
-            mark.absolute().top(px(height * 0.115)).left(px(width * 0.08)).w(px(width * 0.84)).h(px(height * 0.44))
-        })
     }
 
     /// The inspector keeps the last card the pointer was over.

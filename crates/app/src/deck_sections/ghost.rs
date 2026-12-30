@@ -112,7 +112,8 @@ impl Render for Ghost {
         let shown = match self.cards.as_slice() {
             [] if self.count < 2 => div(),
             [card, ..] if self.count < 2 => {
-                let image = crate::card_image::view(&card.0, &card.1, &card.2, px(width), "deck-drag", window, cx);
+                let image =
+                    crate::card_image::play::view(&card.0, &card.1, &card.2, px(width), "deck-drag", window, cx);
                 div().opacity(0.85).shadow_lg().child(image)
             }
             cards => stack(cards, self.count, px(width), window, cx),
@@ -133,9 +134,15 @@ pub(crate) fn stack(cards: &[Look], count: usize, width: Pixels, window: &mut Wi
     for i in (0..=behind).rev() {
         let place = div().absolute().left(step * i as f32).top(step * i as f32).shadow_md().rounded(px(5.));
         all = all.child(match cards.get(i) {
-            Some((card, meta, root)) => {
-                place.child(crate::card_image::view(card, meta, root, width, format!("deck-drag-{i}"), window, cx))
-            }
+            Some((card, meta, root)) => place.child(crate::card_image::play::view(
+                card,
+                meta,
+                root,
+                width,
+                format!("deck-drag-{i}"),
+                window,
+                cx,
+            )),
             // One that can't be drawn.
             None => place
                 .w(width)

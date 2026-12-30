@@ -23,19 +23,33 @@ pub fn cover(image: &RgbaImage, w: u32, h: u32) -> RgbaImage {
     image::imageops::crop_imm(&scaled, (sw - w) / 2, (sh - h) / 2, w, h).to_image()
 }
 
-/// The art at `path` cover-fitted to `w` × `h` as a pixmap (`soft`:
+/// The resolved art in a template's art window. Embedded art never has
+/// a path, so it cannot collide with a file of the set's.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) enum Source {
+    File(PathBuf),
+    Basic(usize),
+}
+
+/// The art cover-fitted to `w` × `h` as a pixmap (`soft`:
 /// drawn small and stretched back, a blur), or `None` if it doesn't load.
 /// The last few are kept by file (its size and modification time too, so
 /// an image overwritten is read again), size and softness: a card being
 /// edited is drawn again on every keystroke with the same art, and a
 /// devoid card draws its art twice.
-pub(crate) fn fitted(path: &Path, w: u32, h: u32, soft: bool) -> Option<Arc<Pixmap>> {
-    type Key = (PathBuf, u64, Option<SystemTime>, u32, u32, bool);
+pub(crate) fn fitted(source: &Source, w: u32, h: u32, soft: bool) -> Option<Arc<Pixmap>> {
+    type Key = (Source, u64, Option<SystemTime>, u32, u32, bool);
     static KEPT: Mutex<Vec<(Key, Arc<Pixmap>)>> = Mutex::new(Vec::new());
     /// About two cards' art at scale 2 each side of a double-faced card.
     const BUDGET: usize = 64 << 20;
-    let meta = std::fs::metadata(path).ok()?;
-    let key = (path.to_path_buf(), meta.len(), meta.modified().ok(), w, h, soft);
+    let (len, modified) = match source {
+        Source::File(path) => {
+            let meta = std::fs::metadata(path).ok()?;
+            (meta.len(), meta.modified().ok())
+        }
+        Source::Basic(_) => (0, None),
+    };
+    let key = (source.clone(), len, modified, w, h, soft);
     let lock = || KEPT.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     {
         let mut kept = lock();
@@ -46,7 +60,10 @@ pub(crate) fn fitted(path: &Path, w: u32, h: u32, soft: bool) -> Option<Arc<Pixm
             return Some(pix);
         }
     }
-    let image = load(path).ok()?;
+    let image = match source {
+        Source::File(path) => load(path).ok()?,
+        Source::Basic(index) => image::load_from_memory(crate::basic_lands::ART[*index]).ok()?.into_rgba8(),
+    };
     let fitted = if soft {
         let small = cover(&image, (w / 12).max(1), (h / 12).max(1));
         image::imageops::resize(&small, w, h, FilterType::Triangle)

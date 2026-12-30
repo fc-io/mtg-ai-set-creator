@@ -337,8 +337,15 @@ impl DeckView {
         let mut cards = row().gap(px(gap)).items_start().flex_nowrap();
         for (i, slot) in self.hand.iter().enumerate() {
             let Some((card, look)) = self.slot_card(slot) else { continue };
-            let image =
-                crate::card_image::view(&card, &look.meta, &look.root, px(width), format!("deck-hand-{i}"), window, cx);
+            let image = crate::card_image::play::view(
+                &card,
+                &look.meta,
+                &look.root,
+                px(width),
+                format!("deck-hand-{i}"),
+                window,
+                cx,
+            );
             let under = deck_sections::under::loose(self, slot.clone(), i);
             cards = cards.child(div().id(("hand-card", i)).relative().child(image).child(under).test_support());
         }
@@ -373,7 +380,7 @@ impl DeckView {
         let mut images = div().flex().gap(px(6.)).items_start().when(stacked, |el| el.flex_col().items_center());
         for side in 0..sides {
             let slot_name = format!("deck-preview-{side}");
-            images = images.child(crate::card_image::view_side(
+            images = images.child(crate::card_image::play::view_side(
                 &card,
                 &look.meta,
                 &look.root,

@@ -436,6 +436,11 @@ dealt, else the one with the lowest collector number), in the deck and in its
 games, else an ordinary one. A draft dealt before the app kept them has the
 set's only where a pack held one.
 
+In both Limited and [Constructed](#which-basic-land), Plains, Island, Swamp,
+Mountain and Forest use built-in landscape art when they have no art of
+their own. It shows in decks, previews, sample hands and games without
+changing the set or the deck.
+
 Or try **Suggest Lands**, beside them. Every added basic
 is a card of its own, in [piles of eight](#piles-of-eight) of its kind; drag one to
 another column or to the other section like any card. The one under the

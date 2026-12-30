@@ -516,7 +516,7 @@ impl DraftView {
         let filter = shown_filter(self.filter);
         let slot = self.image_slot(format!("order:{}:{}", r.stem, r.revision));
         let width = self.order.card_width;
-        let image = crate::card_image::view(self.row_card(r), &self.set, &self.root, width, slot, window, cx);
+        let image = crate::card_image::play::view(self.row_card(r), &self.set, &self.root, width, slot, window, cx);
         let figures = rank_figures(r, filter);
         let rank = format!("{}{}", place + 1, if r.provisional { " *" } else { "" });
         let el = div()

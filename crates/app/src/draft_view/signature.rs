@@ -70,7 +70,7 @@ impl DraftView {
                 .into_any_element();
         };
         let name: SharedString = self.name(d, id).into();
-        let image = crate::card_image::view(
+        let image = crate::card_image::play::view(
             self.shown(d, id),
             self.card_set(d),
             self.card_root(d),

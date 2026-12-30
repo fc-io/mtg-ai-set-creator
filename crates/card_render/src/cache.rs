@@ -40,6 +40,10 @@ pub fn cache_key_at(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOption
     field(Template::for_set(root).fingerprint.as_bytes());
     field(card.to_toml().as_bytes());
     field(set_fingerprint(set).as_bytes());
+    // Only the Play renders using this illustration need a new cache entry.
+    if let Some(land) = crate::basic_lands::fallback(card, set, opts) {
+        field(crate::basic_lands::HASHES[land].as_bytes());
+    }
     // A meld card's back drawn from the card holding the melded card.
     let melded = crate::faces::meld_back(card, root, opts.face);
     if let Some(melded) = &melded {
