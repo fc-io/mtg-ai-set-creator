@@ -67,27 +67,42 @@ theirs where its first answer did.
 
 ## AI card filters
 
-In the set editor or Constructed, ask **Show all burn spells** or
-**Show me all creatures**. For any description, use **/filter** followed
-by your criteria, such as `/filter payoffs for drawing a second card`.
-A follow-up like **Only red ones under three mana** refines the open
-filter locally, without another model call. The Cards overview shows the matches in the current set or the
-active collection's sets. Existing filters and search text narrow them
-further. Remove the chip with **×** to keep those other criteria.
+In the set editor or Constructed, try **Show me all green cards with
+hexproof**. The app handles simple colors, card types, common keywords
+and mana values locally. Green includes multicolor cards. A card with
+hexproof can have it conditionally; a spell that gives another card
+hexproof doesn't count.
+
+For any description, use **/filter** followed by your criteria, such as
+`/filter payoffs for drawing a second card`. The Cards overview shows
+matches in the current set or the active collection's sets. Existing
+filters and search text normally narrow them further. Ask **Show me
+another filter with all burn spells** to start fresh instead. The old
+criteria are cleared only when the new results are ready. **Only red
+ones under three mana** refines the open search locally. Remove the chip
+with **×** to keep the other criteria.
 
 **Filters** lists matching cards and reasons. **Save** keeps a search
 on this computer for use in either mode, even after restarting.
 **Unsave** removes the shortcut. Each set's results are cached separately
-by filter and set contents. Reusing the same filter checks only changed
-or newly added sets with the model. **Refresh** forces a new search;
-when a change is flagged, it refreshes only the invalidated sets.
+by filter and set contents. **Refresh** forces a new search; when a change
+is flagged, it refreshes only the invalidated sets.
 
-The selected chat model checks cards in batches without tools or chat
-history. It receives the filter, card faces, costs, rules and reminders,
-not decks or design notes. Its answers can only select cards, never edit
-them. The built-in helper recognizes creatures, burn spells and common
-card roles locally. It treats burn as instants or sorceries that can
-deal direct damage to an opponent, including Adventure spells.
+For a search that needs AI, the app checks the cache and rules out
+cards locally where possible. If it would send **five or more messages**
+to AI, it shows the number of cards and messages before sending any.
+Choose **Cancel**, **Allow Once**, or **Always Allow** for card searches.
+To ask again, turn on **Settings ▸ Agent ▸ Ask before large card searches**.
+The agent shows progress. **Stop** cancels the search and keeps the previous
+filter; it can't take back messages already sent.
+
+The selected chat model checks up to 32 cards per message, up to three
+messages at a time, without tools or chat history. It receives the filter,
+card faces, costs, rules and reminders, not decks or design notes. Its
+answers can only select cards, never edit them. The built-in helper also
+recognizes burn spells and common card roles locally. It treats burn as
+instants or sorceries that can deal direct damage to an opponent, including
+Adventure spells.
 
 Creature overview applies a custom filter only for a complete, nonempty
 result of creatures alone. Other results stay available in Cards and

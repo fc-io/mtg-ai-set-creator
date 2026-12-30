@@ -3,15 +3,48 @@
 //! lives in a shared set, a play collection, or a chat session.
 use crate::agent::{
     AgentContext,
-    card_filter::{Request, classify},
+    card_filter::{self, Request, local::Plan},
     linked,
-    models::Choice,
+    models::{Choice, Engine},
 };
 use anyhow::{Context as _, Result, ensure};
 use card::{Card, card_ids::CardId};
+use futures::channel::{mpsc, oneshot};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+
+const ASK_AT: usize = 5;
+
+pub(crate) enum Event {
+    Confirm { cards: usize, messages: usize, reply: oneshot::Sender<bool> },
+    Progress { completed: usize, total: usize },
+}
+
+/// No provider work may start before this gate. A dropped dialog, a
+/// closed chat or a disappearing window is not permission.
+async fn approved(cards: usize, events: &mpsc::UnboundedSender<Event>) -> Option<usize> {
+    let total = cards.div_ceil(card_filter::BATCH_SIZE);
+    if total >= ASK_AT {
+        let (reply, allow) = oneshot::channel();
+        events.unbounded_send(Event::Confirm { cards, messages: total, reply }).ok()?;
+        if !allow.await.ok()? {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+/// A snapshot and its original card positions. The estimate and the
+/// eventual requests use exactly the same candidates, even across sets.
+struct Prepared {
+    source: Source,
+    data: Input,
+    decisions: Vec<Option<String>>,
+    pending: Vec<usize>,
+    write: Option<PathBuf>,
+    reused: bool,
+}
 
 #[derive(Clone, Debug)]
 pub(crate) struct Source {
@@ -91,6 +124,7 @@ pub(crate) struct Portion {
 
 #[derive(Clone, Debug)]
 pub(crate) struct Matches {
+    pub replace: bool,
     pub query: String,
     pub portions: Vec<Portion>,
     pub stale: Vec<String>,
@@ -165,38 +199,76 @@ impl Store {
         Ok(())
     }
 
-    fn path(&self, source: &Source, query: &str, offline: bool) -> Option<PathBuf> {
+    fn path(&self, source: &Source, version: &str, query: &str, offline: bool) -> Option<PathBuf> {
         let folder = blake3::hash(source.root.as_os_str().as_encoded_bytes()).to_hex();
-        let definition = key(&format!("v1:{offline}:{query}"));
+        let definition = key(&format!("{version}:{offline}:{query}"));
         Some(self.0.as_ref()?.join("results").join(definition).join(format!("{folder}.json")))
     }
 
-    async fn part(&self, source: Source, request: &Request, choice: &Choice) -> Result<(Portion, bool)> {
+    fn prepare(&self, source: Source, request: &Request, choice: &Choice, plan: &Plan) -> Result<Prepared> {
         let data = source.read()?;
-        let (base, filters) = crate::agent::card_filter::refinements(&request.query);
-        let path = self.path(&source, base, choice.engine == crate::agent::models::Engine::Stub);
-        let cached = path
-            .as_ref()
-            .filter(|_| !request.refresh)
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
-            .filter(|s| s.stamp == data.stamp && s.decisions.len() == data.cards.len());
-        let reused = cached.is_some();
-        let stored = match cached {
-            Some(stored) => stored,
-            None => {
-                let decisions = classify(choice, base, &data.cards).await?;
-                let stored = Stored { stamp: data.stamp.clone(), decisions };
-                ensure!(source.read()?.stamp == data.stamp, "The set changed during the search. Run the filter again.");
-                if let Some(path) = path {
-                    std::fs::create_dir_all(path.parent().unwrap())?;
-                    card::project::atomic_write_bytes(&path, &serde_json::to_vec(&stored)?)?;
-                }
-                stored
-            }
+        let (base, filters) = card_filter::refinements(&request.query);
+        let stub = choice.engine == Engine::Stub;
+        // Never reuse an older AI interpretation of a now-exact local
+        // query. Other saved semantic results remain usable across modes.
+        let version = if plan.local() { "local-v2" } else { "v1" };
+        let mut write = self.path(&source, version, base, stub && !plan.local());
+        let cached = |path: &Option<PathBuf>| {
+            path.as_ref()
+                .filter(|_| !request.refresh)
+                .and_then(|p| std::fs::read(p).ok())
+                .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
+                .filter(|s| s.stamp == data.stamp && s.decisions.len() == data.cards.len())
         };
+        let mut stored = cached(&write);
+        // Prefer a complete cached base. On a miss, narrowing a semantic
+        // search must not poison the cache of its broader question.
+        let narrow = !plan.local()
+            && !stub
+            && (!filters.is_empty() || (source.code.is_some() && data.cards.iter().any(card::game::setup::is_token)));
+        if stored.is_none() && narrow {
+            write =
+                self.path(&source, if source.code.is_some() { "play-v2" } else { "subset-v2" }, &request.query, false);
+            stored = cached(&write);
+        }
+        if let Some(stored) = stored {
+            return Ok(Prepared {
+                source,
+                data,
+                decisions: stored.decisions,
+                pending: vec![],
+                write: None,
+                reused: true,
+            });
+        }
+        let mut decisions = vec![None; data.cards.len()];
+        let mut pending = Vec::new();
+        for (i, card) in data.cards.iter().enumerate() {
+            if !plan.matches(card) {
+                continue;
+            }
+            if plan.local() {
+                decisions[i] = Some(format!("Matches {base}.").chars().take(180).collect());
+            } else if stub {
+                decisions[i] = card_filter::offline(base, card)?;
+            } else if !(source.code.is_some() && card::game::setup::is_token(card))
+                && filters.iter().all(|f| f.matches(card, card::filter::Facts::default()))
+            {
+                pending.push(i);
+            }
+        }
+        Ok(Prepared { source, data, decisions, pending, write, reused: false })
+    }
+
+    fn finish(part: Prepared, filters: &[card::filter::CardFilter]) -> Result<Portion> {
+        let Prepared { source, data, decisions, write, .. } = part;
+        if let Some(path) = write {
+            let stored = Stored { stamp: data.stamp.clone(), decisions: decisions.clone() };
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            card::project::atomic_write_bytes(&path, &serde_json::to_vec(&stored)?)?;
+        }
         let mut hits = BTreeMap::new();
-        for ((id, card), why) in data.ids.into_iter().zip(data.cards).zip(stored.decisions) {
+        for ((id, card), why) in data.ids.into_iter().zip(data.cards).zip(decisions) {
             let Some(why) = why else { continue };
             if !filters.iter().all(|f| f.matches(&card, card::filter::Facts::default())) {
                 continue;
@@ -209,10 +281,16 @@ impl Store {
             let creature = card::stats::is_creature(&card);
             hits.insert(path, Hit { name: card.name, why, creature });
         }
-        Ok((Portion { source, stamp: data.stamp, hits }, reused))
+        Ok(Portion { source, stamp: data.stamp, hits })
     }
 
-    pub async fn search(&self, context: &AgentContext, request: Request, choice: &Choice) -> Result<(Matches, String)> {
+    pub async fn search(
+        &self,
+        context: &AgentContext,
+        request: Request,
+        choice: &Choice,
+        events: mpsc::UnboundedSender<Event>,
+    ) -> Result<Option<(Matches, String)>> {
         ensure!(
             request.query.len() <= 1024 && !request.query.contains(['\n', '\r']),
             "Use a one-line filter of up to 1,024 bytes."
@@ -232,16 +310,42 @@ impl Store {
             None => vec![Source::new(&context.root, None)],
         };
         ensure!(!sources.is_empty(), "No sets to search.");
-        let mut portions = Vec::new();
-        let mut reused = 0;
-        for source in sources {
-            let (part, cached) = self.part(source, &request, choice).await?;
-            reused += usize::from(cached);
-            portions.push(part);
+        let (base, filters) = card_filter::refinements(&request.query);
+        let plan = Plan::parse(base);
+        let mut parts = sources
+            .into_iter()
+            .map(|source| self.prepare(source, &request, choice, &plan))
+            .collect::<Result<Vec<_>>>()?;
+        let cards: Vec<_> = parts.iter().flat_map(|part| part.pending.iter().map(|&i| &part.data.cards[i])).collect();
+        let Some(total) = approved(cards.len(), &events).await else { return Ok(None) };
+        if total > 0 {
+            let progress = |completed| events.unbounded_send(Event::Progress { completed, total }).is_ok();
+            if !progress(0) {
+                return Ok(None);
+            }
+            let done = std::sync::atomic::AtomicUsize::new(0);
+            let answers = card_filter::classify(choice, base, &cards, || {
+                progress(done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
+            })
+            .await?;
+            let mut answers = answers.into_iter();
+            for part in &mut parts {
+                for &index in &part.pending {
+                    part.decisions[index] = answers.next().context("Incomplete card search.")?;
+                }
+            }
         }
+        // Validate every snapshot before writing any result or changing the view.
+        for part in &parts {
+            ensure!(
+                part.source.read()?.stamp == part.data.stamp,
+                "The cards changed during the search. Run the filter again."
+            );
+        }
+        let reused = parts.iter().filter(|p| p.reused).count();
+        let portions = parts.into_iter().map(|part| Self::finish(part, &filters)).collect::<Result<Vec<_>>>()?;
         let paths = portions.iter().flat_map(|part| part.hits.clone()).collect();
-        let found = Matches { query: request.query, portions, paths, stale: vec![] };
-        ensure!(found.invalid().is_empty(), "The cards changed during the search. Run the filter again.");
+        let found = Matches { replace: request.replace, query: request.query, portions, paths, stale: vec![] };
         let mut report = format!("{} · {} matches before other filters.", found.query, found.paths.len());
         if reused == 1 && found.portions.len() == 1 {
             report.push_str(" Used the cached result.");
@@ -254,16 +358,81 @@ impl Store {
             );
         }
         report.push_str(" Open Filters for match details or to save this filter.");
-        Ok((found, report))
+        Ok(Some((found, report)))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::agent::{models::Engine, play::PlayContext};
+    use crate::agent::play::PlayContext;
     use card::play::{Candidate, Library};
     use std::fs;
+
+    #[test]
+    fn five_messages_need_permission_and_closing_the_prompt_declines() {
+        use futures::{StreamExt, executor::block_on};
+        block_on(async {
+            let (send, mut recv) = mpsc::unbounded();
+            assert_eq!(approved(0, &send).await, Some(0));
+            assert_eq!(approved(128, &send).await, Some(4));
+            for choice in [Some(true), Some(false), None] {
+                let prompt = async {
+                    let Some(Event::Confirm { cards, messages, reply }) = recv.next().await else { panic!() };
+                    assert_eq!((cards, messages), (129, 5));
+                    if let Some(ok) = choice {
+                        reply.send(ok).unwrap();
+                    }
+                };
+                let (granted, _) = futures::join!(approved(129, &send), prompt);
+                assert_eq!(granted, choice.filter(|yes| *yes).map(|_| 5));
+            }
+            drop(recv);
+            assert_eq!(approved(508, &send).await, None);
+        });
+    }
+
+    #[test]
+    fn exact_search_does_not_send_and_decline_does_not_cache_candidates() {
+        use futures::{StreamExt, executor::block_on};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("card")).unwrap();
+        fs::write(root.join("set.toml"), "name='Test'\ncode='TST'").unwrap();
+        for i in 0..160 {
+            let mana = if i < 129 { "{G}" } else { "{U}" };
+            let text = if i == 0 { "Hexproof" } else { "Target creature gains hexproof." };
+            fs::write(
+                root.join(format!("card/c{i}.toml")),
+                format!("name='Watcher {i}'\ntype_line='Creature — Elf'\nmana_cost='{mana}'\nrules_text='{text}'"),
+            )
+            .unwrap();
+        }
+        let context = AgentContext { root: root.into(), ..Default::default() };
+        let choice = Choice::new(Engine::Codex, "");
+        let store = Store(Some(root.join("filters")));
+        let request = |q: &str| Request::parse(q, None).unwrap();
+        block_on(async {
+            let (send, mut recv) = mpsc::unbounded();
+            let (local, _) = store
+                .search(&context, request("show me all green cards with hexproof"), &choice, send.clone())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(local.paths.len(), 1);
+            let semantic = request("show me green cards that synergize with sacrificing creatures");
+            let path = store.path(&Source::new(root, None), "v1", &semantic.query, false).unwrap();
+            let decline = async {
+                let Some(Event::Confirm { cards, messages, reply }) = recv.next().await else { panic!() };
+                assert_eq!((cards, messages), (129, 5));
+                reply.send(false).unwrap();
+            };
+            let (result, _) = futures::join!(store.search(&context, semantic, &choice, send), decline);
+            assert!(result.unwrap().is_none());
+            assert!(!path.exists());
+            assert!(recv.next().await.is_none());
+        });
+    }
 
     #[test]
     fn saved_filter_reuses_unchanged_sets_across_modes_and_restarts() {
@@ -287,8 +456,14 @@ mod tests {
         };
         let run = |context: &AgentContext, query: &str, refresh: bool| {
             let fresh = Store(store.0.clone());
-            futures::executor::block_on(fresh.search(context, Request { query: query.into(), refresh }, &choice))
-                .unwrap()
+            futures::executor::block_on(fresh.search(
+                context,
+                Request { query: query.into(), refresh, replace: false },
+                &choice,
+                mpsc::unbounded().0,
+            ))
+            .unwrap()
+            .unwrap()
         };
         store.save("creatures", true).unwrap();
         assert_eq!(Store(store.0.clone()).saved(), ["creatures"]);
@@ -334,8 +509,8 @@ mod tests {
         let choice = Choice::new(Engine::Stub, "");
         let run = |root: &Path| {
             let context = AgentContext { root: root.to_path_buf(), ..Default::default() };
-            let request = Request { query: "creatures".into(), refresh: false };
-            futures::executor::block_on(store.search(&context, request, &choice)).unwrap()
+            let request = Request { query: "creatures".into(), refresh: false, replace: false };
+            futures::executor::block_on(store.search(&context, request, &choice, mpsc::unbounded().0)).unwrap().unwrap()
         };
         assert!(!run(&link).1.contains("cached"));
         let (found, report) = run(&real);

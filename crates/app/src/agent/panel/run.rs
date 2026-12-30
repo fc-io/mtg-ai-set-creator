@@ -35,6 +35,8 @@ pub(super) struct Run {
     pub(super) streamed: String,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
+    /// Groups of cards checked by the AI for a filter.
+    pub(super) filter_progress: Option<String>,
     /// The agent's tool calls so far ("Looking up 3 cards"), while it
     /// hasn't written any text ([`crate::agent::tools`]).
     pub(super) tools: Option<String>,
@@ -59,6 +61,7 @@ impl Run {
             _stream_task: None,
             streamed: String::new(),
             searching: false,
+            filter_progress: None,
             tools: None,
             round: None,
             repair: None,
@@ -153,8 +156,9 @@ impl AgentPanel {
             Some(_) => (self.art_gate.runs(), self.art_gate.waiting()),
             None => (0, 0),
         };
-        let status = match &run.round {
-            Some(round) if round == label => round_status(label, run.started.elapsed(), going, waiting),
+        let status = match (&run.filter_progress, &run.round) {
+            (Some(progress), _) => round_status(progress, run.started.elapsed(), going, waiting),
+            (_, Some(round)) if round == label => round_status(label, run.started.elapsed(), going, waiting),
             _ => pending_status(label, run.started.elapsed(), going, waiting),
         };
         match self.chat.queue.len() {
@@ -248,6 +252,7 @@ impl AgentPanel {
         .then(|| self.workspace.update(cx, |workspace, cx| workspace.begin_filter(&request.message, cx)).ok().flatten())
         .flatten();
         let (search, ticket) = filter.unzip();
+        let ticket = ticket.flatten();
         let filter_choice = choice.clone().or_else(|| self.default_choice.clone());
         let examples = backend.wants_examples();
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
@@ -313,6 +318,13 @@ impl AgentPanel {
         });
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
+        // A search streams confirmations and progress instead of answer text.
+        let (search, filter_task) = search
+            .map(|request| {
+                let (events, task) = super::filter::listen(&id, &context, ticket.as_ref(), window, cx);
+                ((request, events), task)
+            })
+            .unzip();
         let name = backend.name().to_string();
         // AI prompt: agent-request (the backend adds the system prompt).
         // The cards' earlier versions are read from the history first (git).
@@ -321,12 +333,16 @@ impl AgentPanel {
             if let Some(delay) = delay {
                 delay.await;
             }
-            if let Some(search) = search {
+            if let Some((search, events)) = search {
                 let choice = filter_choice.unwrap_or_else(|| {
                     if examples { crate::agent::models::default_choice() } else { Choice::new(Engine::Stub, "") }
                 });
-                let (found, text) = crate::filters::cache::Store::local().search(&context, search, &choice).await?;
-                return Ok((AgentReply { text, ..Default::default() }, Some(found)));
+                return Ok(
+                    match crate::filters::cache::Store::local().search(&context, search, &choice, events).await? {
+                        Some((found, text)) => (AgentReply::text(text), Some(found)),
+                        None => (AgentReply::text("Search canceled."), None),
+                    },
+                );
             }
             // Constructed's says it all itself, with its format's cards.
             if let Some(play) = context.play.as_mut() {
@@ -379,9 +395,7 @@ impl AgentPanel {
                 let reply = reply.await.map(|(mut reply, found)| {
                     if let Some(found) = found
                         && !workspace
-                            .update_in(cx, |workspace, window, cx| {
-                                workspace.show_filter(ticket.flatten(), found, window, cx)
-                            })
+                            .update_in(cx, |workspace, window, cx| workspace.show_filter(ticket, found, window, cx))
                             .unwrap_or(false)
                     {
                         reply.text =
@@ -392,36 +406,38 @@ impl AgentPanel {
                 this.update_in(cx, |this, window, cx| this.receive(&id, reply, landing, window, cx)).ok();
             }
         });
-        let stream_task = cx.spawn({
-            let id = id.clone();
-            async move |this, cx| {
-                while let Some(chunk) = chunks.next().await {
-                    let alive = this.update(cx, |this, cx| {
-                        if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
-                            if let Some(status) = crate::agent::tools::status_of(&chunk) {
-                                run.tools = Some(status.to_string());
-                            } else {
-                                // The review's text isn't shown, only its status.
-                                if chunk == crate::agent::self_review::REVIEWING {
-                                    run.reviewing = true;
-                                    run.streamed.clear();
-                                } else if !run.reviewing {
-                                    run.streamed.push_str(&chunk);
+        let stream_task = filter_task.unwrap_or_else(|| {
+            cx.spawn({
+                let id = id.clone();
+                async move |this, cx| {
+                    while let Some(chunk) = chunks.next().await {
+                        let alive = this.update(cx, |this, cx| {
+                            if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
+                                if let Some(status) = crate::agent::tools::status_of(&chunk) {
+                                    run.tools = Some(status.to_string());
+                                } else {
+                                    // The review's text isn't shown, only its status.
+                                    if chunk == crate::agent::self_review::REVIEWING {
+                                        run.reviewing = true;
+                                        run.streamed.clear();
+                                    } else if !run.reviewing {
+                                        run.streamed.push_str(&chunk);
+                                    }
+                                    let streamed = run.streamed.chars().count();
+                                    this.track_stream(&id, streamed);
                                 }
-                                let streamed = run.streamed.chars().count();
-                                this.track_stream(&id, streamed);
                             }
+                            if this.chat.is(&id) {
+                                this.scroll_to_bottom();
+                                cx.notify();
+                            }
+                        });
+                        if alive.is_err() {
+                            break;
                         }
-                        if this.chat.is(&id) {
-                            this.scroll_to_bottom();
-                            cx.notify();
-                        }
-                    });
-                    if alive.is_err() {
-                        break;
                     }
                 }
-            }
+            })
         });
         chat.run = Some(Run {
             _stream_task: Some(stream_task),

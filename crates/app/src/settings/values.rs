@@ -98,6 +98,7 @@ pub enum Key {
     ReasoningEffort,
     CheckChanges,
     ReviewAnswers,
+    AskLargeFilters,
     AgentTools,
     AgentExamples,
     ArtBackend,
@@ -177,7 +178,7 @@ pub(super) fn image_model_after(name: &str) -> Option<&'static str> {
 }
 
 impl Key {
-    pub const ALL: [Key; 34] = [
+    pub const ALL: [Key; 35] = [
         Key::Zoom,
         Key::CardNames,
         Key::AgentBackend,
@@ -186,6 +187,7 @@ impl Key {
         Key::ReasoningEffort,
         Key::CheckChanges,
         Key::ReviewAnswers,
+        Key::AskLargeFilters,
         Key::AgentTools,
         Key::AgentExamples,
         Key::ArtBackend,
@@ -218,8 +220,8 @@ impl Key {
         use Key::*;
         match self {
             Zoom | CardNames => Section::Appearance,
-            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers | AgentTools
-            | AgentExamples => Section::Agent,
+            AgentBackend | CodexModel | ClaudeModel | ReasoningEffort | CheckChanges | ReviewAnswers
+            | AskLargeFilters | AgentTools | AgentExamples => Section::Agent,
             ArtBackend | ArtParallel | OpenAiImageModel | ArtQuality | FalModel | CodexArtModel | MfluxModel
             | MfluxSteps => Section::Art,
             RenderLog | LayoutOverlay => Section::Rendering,
@@ -243,6 +245,7 @@ impl Key {
             ReasoningEffort => "reasoning_effort",
             CheckChanges => "check_changes",
             ReviewAnswers => "review_answers",
+            AskLargeFilters => "ask_large_filters",
             AgentTools => "tools",
             AgentExamples => "real_card_examples",
             ArtParallel => "parallel",
@@ -288,6 +291,7 @@ impl Key {
             ReasoningEffort => "MTG_REASONING_EFFORT",
             CheckChanges => "MTG_CHECK_CHANGES",
             ReviewAnswers => "MTG_REVIEW_ANSWERS",
+            AskLargeFilters => "MTG_ASK_LARGE_FILTERS",
             AgentTools => "MTG_AGENT_TOOLS",
             AgentExamples => "MTG_AGENT_EXAMPLES",
             ArtBackend => "MTG_ART",
@@ -334,7 +338,7 @@ impl Key {
             MfluxModel => "schnell",
             MfluxSteps => "4",
             RenderLog | LayoutOverlay | ReviewAnswers => "false",
-            ReopenLast | CheckChanges | AgentTools | AgentExamples => "true",
+            ReopenLast | CheckChanges | AskLargeFilters | AgentTools | AgentExamples => "true",
             RecentMax => "20",
             // The OAuth App's client ID: `MTG_GITHUB_CLIENT_ID` at build time
             // (a fork's own app), else the project's.
@@ -365,7 +369,7 @@ impl Key {
             RecentMax => Kind::Number { min: 1, max: 100 },
             SyncDelay => Kind::Number { min: 1, max: 60 },
             RenderLog | LayoutOverlay | ReopenLast | AutoSync | AutoUpdate | CheckUpdates | OfferInstaller
-            | CheckChanges | ReviewAnswers | AgentTools | AgentExamples => Kind::Bool,
+            | CheckChanges | ReviewAnswers | AskLargeFilters | AgentTools | AgentExamples => Kind::Bool,
             CodexBin | ClaudeBin | MfluxBin => Kind::Path,
             CodexModel => Kind::Model(crate::agent::models::Engine::Codex),
             ClaudeModel => Kind::Model(crate::agent::models::Engine::Claude),
@@ -387,6 +391,7 @@ impl Key {
             ReasoningEffort => "Reasoning effort",
             CheckChanges => "Check and fix the agent's changes",
             ReviewAnswers => "Review answers before writing them",
+            AskLargeFilters => "Ask before large card searches",
             AgentTools => "Let the agent look things up",
             AgentExamples => "Show the agent real cards as examples",
             ArtBackend => "Backend",
@@ -445,6 +450,10 @@ impl Key {
             ReviewAnswers => {
                 "Before an answer's changes are written, ask the agent once to check it against the request, the \
                  set and its checks, and correct it. Each answer takes longer and uses more tokens."
+            }
+            AskLargeFilters => {
+                "Ask before sending five or more messages to AI for one card search. Choosing “Always Allow” \
+                 turns this off."
             }
             AgentTools => {
                 "Give the agent read-only tools: it can read cards and lore, search the set and real cards on \

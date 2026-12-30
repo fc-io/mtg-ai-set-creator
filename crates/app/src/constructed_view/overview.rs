@@ -64,7 +64,7 @@ pub struct FormatCards {
     looks: HashMap<String, (PathBuf, card::SetMeta)>,
     loaded: bool,
     pub(crate) filters: Entity<FilterState>,
-    search: Option<Entity<InputState>>,
+    pub(crate) search: Option<Entity<InputState>>,
     /// The cards the filter lets through, by key, in order.
     pub(crate) shown: Vec<String>,
     list: ListState,

@@ -873,3 +873,57 @@ fn ai_filter_is_shared_only_with_compatible_overviews(cx: &mut TestAppContext) {
     assert_eq!(shown(cx), (0, 3));
     assert!(ws.read_with(cx, |w, cx| w.filters.read(cx).ai.as_ref().unwrap().stale.is_empty()));
 }
+
+#[gpui_kit::test]
+fn replacing_a_set_filter_waits_for_success_and_respects_newer_edits(cx: &mut TestAppContext) {
+    use crate::agent::models::{Choice, Engine};
+    use crate::filters::cache::Store;
+
+    let dir = set_folder("name='Test'\ncode='TST'", &[("alpha", ALPHA), ("beta", BETA)]);
+    let (ws, cx) = open_on(dir.path(), cx);
+    let filters = ws.read_with(cx, |w, _| w.card_filters());
+    let start = |cx: &mut VisualTestContext| {
+        ws.update(cx, |w, cx| w.begin_filter("Show me another filter with all burn spells", cx).unwrap())
+    };
+    let search = |text: &str, cx: &mut VisualTestContext| {
+        ws.update_in(cx, |w, window, cx| {
+            w.filter.update(cx, |input, cx| input.set_value(text, window, cx));
+            w.search_changed(cx);
+        });
+        cx.run_until_parked();
+    };
+    filters.update(cx, |s, cx| s.change(|f| f.colors = "G".into(), cx));
+    search("flag: alpha", cx);
+    let (request, first) = start(cx);
+    let context = ws.read_with(cx, |w, cx| w.agent_context_without_cards(cx));
+    let (found, _) = futures::executor::block_on(Store(None).search(
+        &context,
+        request,
+        &Choice::new(Engine::Stub, ""),
+        futures::channel::mpsc::unbounded().0,
+    ))
+    .unwrap()
+    .unwrap();
+    let apply = |ticket, cx: &mut VisualTestContext| {
+        ws.update_in(cx, |w, window, cx| w.show_filter(ticket, found.clone(), window, cx))
+    };
+    assert_eq!(filters.read_with(cx, |s, _| s.filter().colors.clone()), "G");
+    search("flag: Alpha", cx); // A newer edit, even though the parsed words are unchanged.
+    assert!(!apply(first, cx));
+    let (_, second) = start(cx);
+    filters.update(cx, |s, cx| s.change(|f| f.types.push("creature".into()), cx));
+    assert!(!apply(second, cx));
+    filters.read_with(cx, |s, _| {
+        assert!(s.ai.is_none());
+        assert_eq!(s.with_search().text, "alpha");
+        assert!(s.with_search().flagged);
+        assert_eq!(s.filter().types, ["creature"]);
+    });
+
+    let (_, current) = start(cx);
+    assert!(apply(current, cx));
+    cx.run_until_parked();
+    assert!(filters.read_with(cx, |s, _| s.with_search().is_empty()));
+    assert!(ws.read_with(cx, |w, cx| w.filter.read(cx).value().is_empty()));
+    assert_eq!(ws.update(cx, |w, cx| w.shown_cards(cx).read(cx).counts()), (1, 2));
+}

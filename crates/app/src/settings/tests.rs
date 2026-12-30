@@ -145,6 +145,17 @@ fn dont_ask_again_is_kept() {
 }
 
 #[test]
+fn large_card_searches_ask_by_default_and_after_reset() {
+    let key = Key::AskLargeFilters;
+    let asks = |text: &str| parse_bool(&resolve_in(key, &Settings::parse(text), no_env).value);
+    assert!(asks(""));
+    let text = Settings::edit("", key, Some("false")).unwrap();
+    assert!(text.contains("[agent]") && text.contains("ask_large_filters = false"), "{text}");
+    assert!(!asks(&text));
+    assert!(asks(&Settings::edit(&text, key, None).unwrap()));
+}
+
+#[test]
 fn switches_read_like_the_old_variables() {
     assert!(parse_bool("1") && parse_bool("true") && parse_bool("yes"));
     assert!(!parse_bool("0") && !parse_bool("false") && !parse_bool(""));

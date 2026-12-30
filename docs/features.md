@@ -815,7 +815,8 @@ adds 10 more, and it follows every new commit
 ## Filters
 
 - **AI filters**: ask the agent to “Show all burn spells” in a set or a
-  Constructed collection. Review the reasons in Filters, save the search,
+  Constructed collection. Simple searches run locally; large AI searches
+  ask first. Review the reasons in Filters, save the search,
   or clear its chip without losing other criteria. See [AI card
   filters](agent.md#ai-card-filters).
 

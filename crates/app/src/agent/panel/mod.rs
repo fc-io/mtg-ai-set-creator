@@ -22,6 +22,7 @@ mod chats;
 mod context;
 #[cfg(test)]
 mod context_tests;
+mod filter;
 mod header;
 #[cfg(test)]
 mod header_tests;

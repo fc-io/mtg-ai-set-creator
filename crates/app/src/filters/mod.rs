@@ -31,6 +31,8 @@ pub struct FilterState {
     pub(crate) ai: Option<std::sync::Arc<cache::Matches>>,
     pub(crate) agent: Option<WeakEntity<crate::agent::panel::AgentPanel>>,
     pub(crate) generation: u64,
+    /// Only a replacement could discard edits made while a search runs.
+    replacing: bool,
     saved: Vec<String>,
     notice: Option<String>,
     checking: Option<Task<()>>,
@@ -68,6 +70,7 @@ impl FilterState {
             ai: None,
             agent: None,
             generation: 0,
+            replacing: false,
             saved: cache::Store::local().saved(),
             notice: None,
             checking: None,
@@ -92,6 +95,7 @@ impl FilterState {
             ai: None,
             agent: None,
             generation: 0,
+            replacing: false,
             saved: Vec::new(),
             notice: None,
             checking: None,
@@ -165,6 +169,7 @@ impl FilterState {
         change(&mut self.filter);
         self.filter.text.clear();
         if self.filter != before {
+            self.cancel_replacement();
             match &self.kept {
                 Some(kept) => kept.save(&self.filter),
                 None if self.of_drafts => {}
@@ -181,6 +186,8 @@ impl FilterState {
 
     /// The search box's words, and whether it has `flag:`.
     pub fn set_search(&mut self, words: String, flagged: bool, cx: &mut Context<Self>) {
+        // Even a change of prefix or capitalization can have the same parsed words.
+        self.cancel_replacement();
         if self.search != words || self.search_flagged != flagged {
             self.search = words;
             self.search_flagged = flagged;

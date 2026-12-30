@@ -13,7 +13,7 @@ use crate::theme;
 
 actions!(workspace, [OpenFilters, ClearFilters, FocusSearch]);
 
-/// The originating view and its latest request; switching or clearing invalidates it.
+/// The originating view and its latest request. A replacement also expires on a native edit.
 pub(crate) type FilterTicket = (Entity<FilterState>, u64);
 
 impl Workspace {
@@ -37,10 +37,7 @@ impl Workspace {
         let previous = target.as_ref().and_then(|state| state.read(cx).ai.as_ref()).map(|ai| ai.query.as_str());
         let request = crate::agent::card_filter::Request::parse(message, previous)?;
         let ticket = target.map(|state| {
-            let generation = state.update(cx, |s, _| {
-                s.generation += 1;
-                s.generation
-            });
+            let generation = state.update(cx, |s, _| s.begin_ai(request.replace));
             (state, generation)
         });
         Some((request, ticket))
@@ -54,7 +51,10 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> bool {
         let Some((state, generation)) = ticket else { return false };
-        if state.read(cx).generation != generation || self.ai_target(cx).as_ref() != Some(&state) {
+        if !matches.stale.is_empty()
+            || state.read(cx).generation != generation
+            || self.ai_target(cx).as_ref() != Some(&state)
+        {
             return false;
         }
         if let Some(folder) = self.active_collection(cx) {
@@ -71,14 +71,44 @@ impl Workspace {
                 return false;
             }
             self.open_format_cards(&folder, window, cx);
+            if !matches!(self.active_item(), Some(TabItem::FormatCards(view)) if view.read(cx).filters == state) {
+                return false;
+            }
         } else {
             if !self.is_set_editor() || matches.portions.first().is_none_or(|p| !p.source.is(&self.root(cx))) {
                 return false;
             }
             self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx);
+            if !matches!(self.active_item(), Some(TabItem::Cards(_))) {
+                return false;
+            }
         }
+        let replace = matches.replace;
         state.update(cx, |s, cx| s.activate(matches, cx));
+        if replace {
+            self.reset_filter_search(&state, window, cx);
+        }
         true
+    }
+
+    /// A set searches in the sidebar. Constructed searches in each overview of
+    /// this collection; the library sidebar and other collections are independent.
+    fn reset_filter_search(&self, state: &Entity<FilterState>, window: &mut Window, cx: &mut Context<Self>) {
+        let inputs = if self.is_set_editor() {
+            vec![self.filter.clone()]
+        } else {
+            self.all_items()
+                .filter_map(|item| match item {
+                    TabItem::FormatCards(view) if view.read(cx).filters == *state => view.read(cx).search.clone(),
+                    _ => None,
+                })
+                .collect()
+        };
+        for input in inputs {
+            if !input.read(cx).value().is_empty() {
+                input.update(cx, |input, cx| input.set_value("", window, cx));
+            }
+        }
     }
 
     pub(crate) fn card_filters(&self) -> Entity<FilterState> {

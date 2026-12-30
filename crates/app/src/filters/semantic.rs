@@ -51,7 +51,25 @@ impl FilterState {
         }
     }
 
+    pub(crate) fn begin_ai(&mut self, replace: bool) -> u64 {
+        self.generation += 1;
+        self.replacing = replace;
+        self.generation
+    }
+
+    pub(super) fn cancel_replacement(&mut self) {
+        if self.replacing {
+            self.generation += 1;
+            self.replacing = false;
+        }
+    }
+
     pub(crate) fn activate(&mut self, found: Matches, cx: &mut Context<Self>) {
+        self.replacing = false;
+        if found.replace {
+            self.change(card::filter::CardFilter::clear, cx);
+            self.set_search(String::new(), false, cx);
+        }
         self.checking = None;
         self.ai = Some(Arc::new(found));
         self.notice = None;
@@ -61,6 +79,7 @@ impl FilterState {
 
     pub(crate) fn clear_ai(&mut self, cx: &mut Context<Self>) {
         self.generation += 1;
+        self.replacing = false;
         self.checking = None;
         self.notice = None;
         if self.ai.take().is_some() {

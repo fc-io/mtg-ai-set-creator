@@ -224,3 +224,42 @@ fn ai_filter_searches_the_active_collection_and_composes_with_sets(cx: &mut Test
     assert_eq!(shown(&view, "Both", cx), (vec!["BET:owl".into()], (1, 3)));
     assert!(drawn("ai-filter-chip", cx));
 }
+
+#[gpui_kit::test]
+fn another_filter_replaces_green_but_a_refinement_keeps_it(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    fs::write(
+        dir.path().join("Alpha/card/bolt.toml"),
+        "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Bolt deals 3 damage to any target.'",
+    )
+    .unwrap();
+    library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    open_cards(&view, "Both", cx);
+    let (filters, input) =
+        overview(&view, "Both", cx).read_with(cx, |o, _| (o.filters.clone(), o.search.clone().unwrap()));
+    let ask = |message: &str, cx: &mut VisualTestContext| {
+        view.update_in(cx, |w, window, cx| w.agent.update(cx, |agent, cx| agent.ask(message, window, cx)));
+        settle(cx);
+    };
+    click(cx, "format-cards-filter-pip-G".into());
+    input.update_in(cx, |input, window, cx| input.focus(window, cx));
+    draw(cx);
+    cx.simulate_input("Bear");
+    settle(cx);
+    ask("Show all creatures", cx);
+    ask("Only green", cx);
+    assert_eq!(shown(&view, "Both", cx), (vec!["ALP:bear".into()], (1, 3)));
+    filters.read_with(cx, |s, _| {
+        assert_eq!(s.ai.as_ref().unwrap().query, "creatures; only green");
+        assert_eq!(s.filter().colors, "G");
+        assert_eq!(s.with_search().text, "Bear");
+    });
+    super::tests::search(&view, "decks", cx);
+    ask("Show me another filter with all burn spells", cx);
+    assert_eq!(shown(&view, "Both", cx), (vec!["ALP:bolt".into()], (1, 3)));
+    assert!(filters.read_with(cx, |s, _| s.with_search().is_empty()));
+    assert!(input.read_with(cx, |input, _| input.value().is_empty()));
+    assert!(crate::workspace::load_card_filter(&library.collection_dir("Both")).is_empty());
+    assert_eq!(view.read_with(cx, |w, cx| w.filter.read(cx).value().to_string()), "decks");
+}
