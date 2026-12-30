@@ -71,6 +71,32 @@ const BETA: &str = "name = \"Beta\"\ntype_line = \"Instant\"\nrarity = \"rare\"\
                     rules_text = \"Beta deals 3 damage to any target.\"\nflag = \"Too strong?\"\n";
 
 #[gpui_kit::test]
+fn symbol_overview_is_a_child_of_the_svg_folder_in_the_tree_and_search(cx: &mut TestAppContext) {
+    let dir = set_folder("name='Set'\ncode='SET'\n", &[]);
+    let symbols = dir.path().join(card::set_symbol::DIR);
+    std::fs::create_dir_all(&symbols).unwrap();
+    std::fs::write(symbols.join("rare.svg"), "<svg/>").unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let root = workspace.read_with(cx, |v, cx| v.root(cx));
+    let page = root.join(crate::symbol_view::TAB_FILE);
+    let folder = root.join(card::set_symbol::DIR);
+    assert!(workspace.read_with(cx, |v, _| v.entries.iter().all(|e| e.path != page)));
+    workspace.update_in(cx, |v, window, cx| v.open_path(page.clone(), window, cx));
+    cx.update(|window, cx| window.render_frame(cx));
+    cx.run_until_parked();
+    workspace.read_with(cx, |v, _| {
+        let at = v.entries.iter().position(|e| e.path == folder).unwrap();
+        assert_eq!(v.entries[at + 1].path, page);
+        assert_eq!(v.entries[at + 1].depth, 2);
+        assert_eq!(v.entries[at + 2].path, folder.join("rare.svg"));
+    });
+    let query = super::tree_filter::Query::parse("symbol overview").unwrap();
+    let index = super::tree_filter::Index::build(&root);
+    let rows = index.rows(&query, &Default::default()).0;
+    assert_eq!(rows.iter().map(|e| e.path.clone()).collect::<Vec<_>>(), [root.join("template"), folder, page]);
+}
+
+#[gpui_kit::test]
 fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut TestAppContext) {
     let dir = set_folder("name = \"Test\"\ncode = \"TST\"\n", &[("alpha", ALPHA), ("beta", BETA)]);
     let (workspace, cx) = open_on(dir.path(), cx);
@@ -87,7 +113,7 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     assert_eq!(rows[at + 5], root.join(".mtg/drafts-view"));
     assert_eq!(rows[at + 6], root.join(".mtg/news"));
     assert_eq!(rows[at + 7], root.join(".set-overview"));
-    assert_eq!(rows[at + 8], root.join(".mtg/set-symbol"));
+    assert!(!rows.contains(&root.join(".mtg/set-symbol")));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items(Virtual::Cards).iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
@@ -136,8 +162,7 @@ fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAp
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == set_toml).expect("set.toml's row");
     // The overviews follow by name.
-    assert_eq!(rows[at + Virtual::ALL.len() - 1], overview);
-    assert_eq!(rows[at + Virtual::ALL.len()], root.join(crate::symbol_view::TAB_FILE));
+    assert_eq!(rows[at + Virtual::ALL.len()], overview);
     assert_eq!(Virtual::of(&root, &overview).map(Virtual::label), Some("Set overview"));
     // The tree's search finds both by "set", and the overviews by theirs.
     let search = |query: &str| {

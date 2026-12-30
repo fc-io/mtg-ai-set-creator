@@ -197,10 +197,13 @@ impl Workspace {
             Some(set) => folder.starts_with(set),
             None => folder != root && folder.starts_with(&root),
         };
-        // A set's virtual rows are in no folder; a format's cards are.
-        if !self.is_set_editor() || super::set_views::Virtual::of(&root, &path).is_none() {
+        // Keep the session path, but reveal the symbol page with its SVGs.
+        let symbols = path == root.join(crate::symbol_view::TAB_FILE);
+        if symbols || !self.is_set_editor() || super::set_views::Virtual::of(&root, &path).is_none() {
             let mut opened = false;
-            for folder in path.ancestors().skip(1).take_while(|folder| within(folder)) {
+            let parent =
+                if symbols { root.join(card::set_symbol::DIR) } else { path.parent().unwrap_or(&root).to_path_buf() };
+            for folder in parent.ancestors().take_while(|folder| within(folder)) {
                 if folder.ends_with(card::history::APP_DIR) {
                     continue;
                 }

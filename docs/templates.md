@@ -675,9 +675,9 @@ quarters of the text box's height.
 
 ### Set symbol
 
-Open **Set symbol overview** in the set tree (even before a symbol
-exists), from the `set.toml` Preview, or with **+** on
-`template/set-symbol/`. Preview a design enlarged and at card size in
+Open **Set symbol overview** inside `template/set-symbol/`, alongside
+the SVGs, or from the `set.toml` Preview even before that folder exists.
+The folder's **+** opens it too. Preview a design enlarged and at card size in
 common, uncommon, rare, mythic and special. One shape gets all five
 colors from the template.
 

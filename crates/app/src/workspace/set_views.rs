@@ -48,8 +48,8 @@ pub(super) enum Virtual {
 }
 
 impl Virtual {
-    /// A set's, in the tree's order: by label, ignoring case.
-    pub const ALL: [Virtual; 8] = [
+    /// The top-level pages under set.toml, in tree order.
+    pub const ALL: [Virtual; 7] = [
         Virtual::Cards,
         Virtual::Creatures,
         Virtual::Issues,
@@ -57,7 +57,6 @@ impl Virtual {
         Virtual::Drafts,
         Virtual::News,
         Virtual::Overview,
-        Virtual::SetSymbol,
     ];
 
     pub fn rel(self) -> &'static str {
@@ -109,6 +108,7 @@ impl Virtual {
     pub fn of(root: &Path, path: &Path) -> Option<Virtual> {
         Virtual::ALL
             .into_iter()
+            .chain([Virtual::SetSymbol])
             .find(|v| root.join(v.rel()) == path)
             .or_else(|| collection_view(root, path).map(|(_, v)| v))
     }
@@ -124,9 +124,13 @@ pub(super) fn collection_view(root: &Path, path: &Path) -> Option<(String, Virtu
     views.filter(|v| parts.as_path() == Path::new(v.rel())).map(|v| (folder.to_owned(), v)).next()
 }
 
-/// The tree's rows with the virtual entries right under `set.toml` (at the
-/// end, if there is no `set.toml` among them).
-pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>) -> Vec<Entry> {
+/// The symbol page lives with its SVGs; other pages follow set.toml.
+pub(super) fn with_virtual_rows(root: &Path, mut entries: Vec<Entry>, symbols_open: bool) -> Vec<Entry> {
+    let symbols = root.join(card::set_symbol::DIR);
+    if symbols_open && let Some(at) = entries.iter().position(|e| e.is_dir && e.path == symbols) {
+        let depth = entries[at].depth + 1;
+        entries.insert(at + 1, Entry { path: root.join(Virtual::SetSymbol.rel()), depth, is_dir: false });
+    }
     let set_file = root.join(card::project::SET_FILE);
     let at = entries.iter().position(|entry| entry.path == set_file).map_or(entries.len(), |ix| ix + 1);
     for (offset, v) in Virtual::ALL.into_iter().enumerate() {
@@ -401,7 +405,7 @@ mod tests {
         let files = || vec![row("card", true), row("goals.toml", false), row("set.toml", false), row("z.md", false)];
         let names = |rows: Vec<Entry>| rows.iter().map(|e| card::paths::rel(root, &e.path)).collect::<Vec<_>>();
         assert_eq!(Virtual::of(root, &root.join(".mtg/cards2")), None);
-        let rows = with_virtual_rows(root, files());
+        let rows = with_virtual_rows(root, files(), false);
         let names = names(rows.clone());
         assert_eq!(
             names,
@@ -416,7 +420,6 @@ mod tests {
                 ".mtg/drafts-view",
                 ".mtg/news",
                 ".set-overview",
-                ".mtg/set-symbol",
                 "z.md"
             ]
         );
@@ -426,7 +429,7 @@ mod tests {
         assert_eq!(Virtual::of(root, &root.join(".mtg/issues")), Some(Virtual::Issues));
         assert_eq!(Virtual::of(root, &root.join("set.toml")), None);
         // No set.toml listed: at the end.
-        let rows = with_virtual_rows(root, vec![row("card", true)]);
+        let rows = with_virtual_rows(root, vec![row("card", true)], false);
         assert_eq!(Virtual::of(root, &root.join(".mtg/news")), Some(Virtual::News));
         assert_eq!(rows.len(), Virtual::ALL.len() + 1);
         assert!(rows[1..].iter().all(|e| Virtual::of(root, &e.path).is_some() && !e.is_dir));

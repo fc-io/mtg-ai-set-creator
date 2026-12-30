@@ -871,7 +871,11 @@ impl Workspace {
             self.entries = constructed::library_entries(library, &|path| expanded.contains(path));
             return;
         }
-        self.entries = set_views::with_virtual_rows(&root, project::entries(&root, &|path| expanded.contains(path)));
+        self.entries = set_views::with_virtual_rows(
+            &root,
+            project::entries(&root, &|path| expanded.contains(path)),
+            expanded.contains(&root.join(card::set_symbol::DIR)),
+        );
         self.card_count = files::card_files(&root).len();
     }
 

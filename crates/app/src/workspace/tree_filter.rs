@@ -209,7 +209,7 @@ impl Index {
     /// Reads the project at `root`: its files, its cards and which card
     /// each image in `card art/` belongs to.
     pub fn build(root: &Path) -> Index {
-        Index::read(root, super::set_views::with_virtual_rows(root, project::entries(root, &|_| true)))
+        Index::read(root, super::set_views::with_virtual_rows(root, project::entries(root, &|_| true), true))
     }
 
     /// The set at `root`'s, or the Play library's: its collections and decks,
@@ -505,7 +505,11 @@ impl Index {
             .filter(|item| query.matches(&item.text, &item.key))
             .map(|item| item.path.as_path())
             .collect();
-        let folders: HashSet<&Path> = matched.iter().flat_map(|path| path.ancestors().skip(1)).collect();
+        let mut folders: HashSet<&Path> = matched.iter().flat_map(|path| path.ancestors().skip(1)).collect();
+        let symbols = self.root.join(card::set_symbol::DIR);
+        if matched.contains(self.root.join(crate::symbol_view::TAB_FILE).as_path()) {
+            folders.extend(symbols.ancestors());
+        }
         let rows = self
             .entries
             .iter()
