@@ -20,6 +20,18 @@ fn install(dir: &Path) -> PathBuf {
     path
 }
 #[test]
+fn an_open_original_stays_protected_under_another_spelling() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = install(tmp.path());
+    let alias = root.join("card").join("..");
+    std::fs::write(root.join("set.toml"), "name='Renamed'").unwrap();
+    assert!(registered(&alias));
+    assert!(is_original(&alias));
+    assert!(magic_set::check_shareable(&alias).is_err());
+    assert!(project::atomic_write(&alias.join("card/bolt.toml"), "changed").is_err());
+}
+
+#[test]
 fn protects_sources_and_duplicates_are_independent() {
     let tmp = tempfile::tempdir().unwrap();
     let root = install(tmp.path());

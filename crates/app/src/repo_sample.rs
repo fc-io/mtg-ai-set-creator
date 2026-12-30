@@ -38,7 +38,10 @@ pub fn redirect(root: &Path) -> anyhow::Result<(PathBuf, Option<String>)> {
 pub fn copy_for(sample: &Path) -> anyhow::Result<PathBuf> {
     static MAKING: Mutex<()> = Mutex::new(());
     let _one = MAKING.lock().unwrap_or_else(PoisonError::into_inner);
-    copy_in(&crate::project::sets_dir(), sample)
+    // The workspace opens the resolved folder. Use that same spelling
+    // for the notice and recent sets, even under a Windows 8.3 alias.
+    let copy = copy_in(&crate::project::sets_dir(), sample)?;
+    Ok(card::platform::canonical_or_same(&copy))
 }
 
 /// [`copy_for`] with `sets` as the sets folder.

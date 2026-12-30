@@ -40,6 +40,12 @@ pub(crate) fn private_file(root: &Path) -> PathBuf {
 /// registration or a source opened as an original can lock a folder
 /// independently of its metadata.
 pub fn registered(root: &Path) -> bool {
+    // remember() stores the resolved folder. A caller may still have the
+    // short Windows spelling, or have reached it through a linked parent.
+    registered_at(&platform::canonical_or_same(root))
+}
+
+fn registered_at(root: &Path) -> bool {
     let known = OPEN.read().unwrap_or_else(|e| e.into_inner());
     known.contains(root) || REGISTRY.get().is_some() && private_file(root).is_file()
 }
@@ -135,7 +141,8 @@ pub(crate) fn check_write(path: &Path) -> io::Result<()> {
     let path = std::path::absolute(path)?;
     let check = |path: &Path| -> io::Result<()> {
         for root in path.ancestors().skip(1) {
-            if !root.join(project::SET_FILE).is_file() && !registered(root) {
+            // This walk already runs on both the given and resolved path.
+            if !root.join(project::SET_FILE).is_file() && !registered_at(root) {
                 continue;
             }
             let rel = path.strip_prefix(root).unwrap();

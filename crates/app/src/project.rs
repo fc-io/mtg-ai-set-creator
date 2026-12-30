@@ -152,7 +152,7 @@ pub fn sets_dir() -> PathBuf {
 /// agent (`agent::other_sets::discover`) offer it; a test that wants one
 /// passes its folder to what they call (`candidates_from`, `list`).
 pub fn sample_copy() -> Option<PathBuf> {
-    sync::sample::local_copy(&sets_dir())
+    sync::sample::local_copy(&sets_dir()).map(|copy| card::platform::canonical_or_same(&copy))
 }
 
 /// `MTG Sets` in `documents` (else the current folder); for a run kept
