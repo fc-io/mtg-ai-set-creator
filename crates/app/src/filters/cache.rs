@@ -225,6 +225,57 @@ impl Store {
         Some(self.0.as_ref()?.join("results").join(definition).join(format!("{folder}.json")))
     }
 
+    fn sources(context: &AgentContext) -> Result<Vec<Source>> {
+        let sources = match &context.play {
+            Some(play) => {
+                let collection = play
+                    .collection
+                    .as_deref()
+                    .and_then(|folder| play.collection_in(folder))
+                    .context("Open a deck or collection to choose which sets to search.")?;
+                let codes = &collection.format.sets;
+                let roots = play.sets.roots_of(codes);
+                ensure!(roots.len() == codes.len(), "Some sets are unavailable. Relink them before searching.");
+                roots.into_iter().map(|(code, root)| Source::new(&root, Some(code))).collect()
+            }
+            None => vec![Source::new(&context.root, None)],
+        };
+        ensure!(!sources.is_empty(), "No sets to search.");
+        Ok(sources)
+    }
+
+    /// A history pick, never an instruction to classify cards. Check the
+    /// *full* saved query as well as the per-card decisions for its base.
+    /// A fresh broader search alone does not make a refinement a saved one.
+    pub(crate) fn replay(
+        &self,
+        context: &AgentContext,
+        request: &Request,
+        choice: &Choice,
+    ) -> Option<(Matches, String)> {
+        if request.refresh || !request.replace {
+            return None;
+        }
+        let query = Query::parse(&request.query);
+        let mut portions = Vec::new();
+        for source in Self::sources(context).ok()? {
+            let part = self.prepare(source, request, choice, &query).ok()?;
+            if !part.reused || !part.pending.is_empty() {
+                return None;
+            }
+            let portion = part.finish().ok()?;
+            if !self.current_record(&portion, &request.query) {
+                return None;
+            }
+            portions.push(portion);
+        }
+        // Recheck the snapshots together, just as a completed search does.
+        if portions.iter().any(|p| !p.source.read().is_ok_and(|input| input.stamp == p.stamp)) {
+            return None;
+        }
+        Some(self.report(request.clone(), portions.len(), portions))
+    }
+
     pub async fn search(
         &self,
         context: &AgentContext,
@@ -271,21 +322,7 @@ impl Store {
             request.query.len() <= 1024 && !request.query.contains(['\n', '\r']),
             "Use a one-line filter of up to 1,024 bytes."
         );
-        let sources = match &context.play {
-            Some(play) => {
-                let collection = play
-                    .collection
-                    .as_deref()
-                    .and_then(|folder| play.collection_in(folder))
-                    .context("Open a deck or collection to choose which sets to search.")?;
-                let codes = &collection.format.sets;
-                let roots = play.sets.roots_of(codes);
-                ensure!(roots.len() == codes.len(), "Some sets are unavailable. Relink them before searching.");
-                roots.into_iter().map(|(code, root)| Source::new(&root, Some(code))).collect()
-            }
-            None => vec![Source::new(&context.root, None)],
-        };
-        ensure!(!sources.is_empty(), "No sets to search.");
+        let sources = Self::sources(context)?;
         let query = Query::parse(&request.query);
         let mut parts = sources
             .into_iter()
@@ -317,6 +354,10 @@ impl Store {
         }
         let reused = parts.iter().filter(|p| p.reused).count();
         let portions = parts.into_iter().map(reuse::Prepared::finish).collect::<Result<Vec<_>>>()?;
+        Ok(Some(self.report(request, reused, portions)))
+    }
+
+    fn report(&self, request: Request, reused: usize, portions: Vec<Portion>) -> (Matches, String) {
         let paths = portions.iter().flat_map(|part| part.hits.clone()).collect();
         let found = Matches { replace: request.replace, query: request.query, portions, paths, stale: vec![] };
         let mut report = format!(
@@ -338,7 +379,7 @@ impl Store {
         if let Err(error) = self.record(&found) {
             report.push_str(&format!(" Couldn’t save filter history: {error}"));
         }
-        Ok(Some((found, report)))
+        (found, report)
     }
 }
 

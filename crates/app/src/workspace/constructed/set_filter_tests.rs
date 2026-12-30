@@ -523,3 +523,46 @@ fn reviewed_navigation_never_runs_a_suggestion_before_the_agent_or_instead_of_it
     assert_eq!(shown(&view, &collection.folder, cx).1, (3, 3));
     assert_eq!(backend.0.lock().unwrap().len(), 9);
 }
+
+#[gpui_kit::test]
+fn fresh_saved_replay_skips_chat_but_a_new_request_and_stale_replay_are_reviewed(cx: &mut TestAppContext) {
+    use super::agent_read_tests::say;
+    let (dir, library) = library();
+    let bolt = dir.path().join("Alpha/card/bolt.toml");
+    fs::write(
+        &bolt,
+        "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Bolt deals 3 damage to any target.'",
+    )
+    .unwrap();
+    let group = library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    // Tests have no global recent file. Give this collection its own real
+    // store so the first search has somewhere to save its answers.
+    let cache = tempfile::tempdir().unwrap();
+    view.update(cx, |w, cx| {
+        w.collection_filters(&group.folder, cx).unwrap().update(cx, |state, _| {
+            state.store = crate::filters::cache::Store(Some(cache.path().into()));
+        })
+    });
+    say(&view, "/filter red burn spells", cx);
+    assert_eq!(shown(&view, &group.folder, cx).0, ["ALP:bolt"]);
+    say(&view, "clear filters", cx);
+    let backend = std::sync::Arc::new(ReviewingAgent::default());
+    view.update_in(cx, |w, window, cx| {
+        w.open_decks_overview(&group.folder, window, cx);
+        w.agent.update(cx, |agent, cx| agent.set_backend(backend.clone(), None, cx));
+    });
+    settle(cx);
+    say(&view, "/recent-filter red burn spells", cx);
+    assert!(backend.0.lock().unwrap().is_empty(), "a fresh saved result must not ask the chat agent");
+    assert!(view.read_with(
+        cx,
+        |w, cx| matches!(w.active_item(),Some(TabItem::FormatCards(v)) if v.read(cx).folder()==group.folder)
+    ));
+    assert_eq!(shown(&view, &group.folder, cx).0, ["ALP:bolt"]);
+    say(&view, "show red burn spells", cx);
+    assert_eq!(backend.0.lock().unwrap().len(), 1);
+    fs::write(&bolt, "name='Bolt'\nmana_cost='{R}'\ntype_line='Instant'\nrules_text='Draw a card.'").unwrap();
+    say(&view, "/recent-filter red burn spells", cx);
+    assert_eq!(backend.0.lock().unwrap().len(), 2, "a stale result isn't a shortcut");
+}

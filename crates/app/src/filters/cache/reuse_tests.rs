@@ -307,3 +307,34 @@ fn imports_complete_legacy_answers_but_not_unchecked_multicolor_negatives() {
     assert_eq!(broad.paths.values().next().unwrap().why, "Previous");
     assert_eq!(search(&store, &set, "/filter ramp; only red", &["Both"]).paths.len(), 2);
 }
+
+#[test]
+fn cached_replay_needs_the_saved_question_current_inputs_and_all_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = project(dir.path(), "ONE");
+    let store = || Store(Some(dir.path().join("filters")));
+    let choice = Choice::new(Engine::Codex, "");
+    card(&set, "red", "Red", "Sorcery", "{R}");
+    card(&set, "miss", "Miss", "Instant", "{R}");
+    let replay = |q: &str| store().replay(&set, &request(&format!("/recent-filter {q}")), &choice);
+    search(&store(), &set, "show all burn spells", &["Miss", "Red"]);
+    assert!(replay("red burn spells").is_none(), "a broader search isn't a saved entry");
+    let saved = search(&store(), &set, "show red burn spells", &[]);
+    let (found, report) = replay("red burn spells").unwrap();
+    assert!(found.replace && report.contains("cached result"));
+    assert_eq!(found.paths.len(), 1);
+    assert_eq!(found.paths.values().next().unwrap().why, saved.paths.values().next().unwrap().why);
+    assert!(store().replay(&set, &request("/refresh-filter red burn spells"), &choice).is_none());
+    assert!(store().replay(&set, &request("/recent-filter red burn spells"), &Choice::new(Engine::Stub, "")).is_none());
+    search(&store(), &set, "/filter blue burn spells", &[]);
+    assert!(replay("blue burn spells").unwrap().0.paths.is_empty());
+    let file = store().path(&Source::new(&set.root, None), "v3", "burn spells", false).unwrap();
+    let original = fs::read(&file).unwrap();
+    let mut record: serde_json::Value = serde_json::from_slice(&original).unwrap();
+    record["decisions"].as_object_mut().unwrap().retain(|_, v| !v.is_null());
+    fs::write(&file, serde_json::to_vec(&record).unwrap()).unwrap();
+    assert!(replay("red burn spells").is_none(), "missing negative is not an answer");
+    fs::write(&file, original).unwrap();
+    card(&set, "blue", "Blue", "Instant", "{U}");
+    assert!(replay("red burn spells").is_none(), "changed snapshot even with the same red cards");
+}

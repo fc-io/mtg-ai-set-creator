@@ -74,8 +74,8 @@ in Mana cost overview**. Switching views keeps the results. **Clear
 filters** starts over. Ask for **Issues** or **Set overview** in the
 editor, or **Collection overview** in Constructed.
 
-With AI on, the selected chat agent reviews every request, even a recognized
-shortcut or a repeat with cached results. Ask in your own language. The
+With AI on, the selected chat agent reviews ordinary requests, even a
+recognized shortcut or a repeated question with cached results. Ask in your own language. The
 app suggests a shortcut when it knows one. The agent can confirm it,
 correct the criteria or destination, request a view with no suggestion,
 or just answer a question. A view action cannot edit cards or decks. If
@@ -105,8 +105,11 @@ with **×** to keep the other criteria.
 **Recent filters** lists successful searches automatically, including
 searches with no matches. In the set editor or a Constructed collection,
 use the compact card filter bar or open **Filters**. Pick a search to
-start fresh. The current filter stays in place if
-you cancel or the search fails. **Filters** also shows why each card
+start fresh. Picking a current entry or typing its command, for example
+`/recent-filter red burn spells`, opens the saved results without sending
+any AI messages. This requires complete, current answers for every set.
+Otherwise the usual review and search rules apply. The current filter stays
+in place if you cancel or the search fails. **Filters** also shows why each card
 matched. Recent searches appear newest first and stay on this computer
 across restarts, not in the set or deck.
 

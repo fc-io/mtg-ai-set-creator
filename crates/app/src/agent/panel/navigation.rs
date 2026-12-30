@@ -1,5 +1,6 @@
 //! The selected agent reviews the suggestion during the ordinary chat turn.
-//! Only the built-in helper may execute a shortcut without that round trip.
+//! Only the built-in helper and a fresh, explicitly selected history entry
+//! can run without that round trip.
 use crate::agent::{AgentContext, AgentReply, card_filter::shortcut::View, models::Choice, navigation::Navigation};
 use crate::filters::cache::{Event, Matches, Store};
 use futures::channel::mpsc::UnboundedSender;
@@ -13,12 +14,24 @@ pub(super) struct Outcome {
 /// Keep a lightweight snapshot from *before* loading cards or other chat
 /// context. The same collection and event listener cover both routes.
 pub(super) struct Target {
+    pub store: Store,
     pub context: AgentContext,
     pub choice: Choice,
     pub events: UnboundedSender<Event>,
 }
 
 impl Target {
+    /// A miss falls through to the normal chat, never straight to card
+    /// classification. The normal landing checks still guard a hit.
+    pub fn replay(&self, message: &str) -> Option<(AgentReply, Option<Outcome>)> {
+        if !message.trim().starts_with("/recent-filter ") {
+            return None;
+        }
+        let request = crate::agent::card_filter::Request::parse(message, None)?;
+        let (found, text) = self.store.replay(&self.context, &request, &self.choice)?;
+        Some((AgentReply::text(text), Some(Outcome { view: View::Cards, found: Some(found), clear: false })))
+    }
+
     pub async fn execute(
         self,
         mut reply: AgentReply,
@@ -39,8 +52,7 @@ impl Target {
             return Ok((reply, None));
         }
         let found = if let Some(search) = search {
-            let Some((found, text)) = Store::local().search(&self.context, search, &self.choice, self.events).await?
-            else {
+            let Some((found, text)) = self.store.search(&self.context, search, &self.choice, self.events).await? else {
                 reply.text = "Search canceled.".into();
                 return Ok((reply, None));
             };

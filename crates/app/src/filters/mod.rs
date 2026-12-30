@@ -41,7 +41,7 @@ pub struct FilterState {
     pub(crate) creature_subset: bool,
     /// Only a replacement could discard edits made while a search runs.
     replacing: bool,
-    store: cache::Store,
+    pub(crate) store: cache::Store,
     /// A collection's full format, even if it has no Set picker or open Cards tab.
     collection: Option<history::Scope>,
     notice: Option<String>,

@@ -347,7 +347,11 @@ impl AgentPanel {
                 let choice = filter_choice.unwrap_or_else(|| {
                     if examples { crate::agent::models::default_choice() } else { Choice::new(Engine::Stub, "") }
                 });
-                (super::navigation::Target { context: context.clone(), choice, events }, task)
+                let store = ticket
+                    .as_ref()
+                    .map(|(state, _)| state.read(cx).store.clone())
+                    .unwrap_or_else(crate::filters::cache::Store::local);
+                (super::navigation::Target { context: context.clone(), choice, events, store }, task)
             })
             .unzip();
         let criteria = ticket.as_ref().map(|(state, _)| state.read(cx).with_search());
@@ -358,6 +362,11 @@ impl AgentPanel {
         let reply = cx.background_spawn(async move {
             if let Some(delay) = delay {
                 delay.await;
+            }
+            if request.references.is_empty()
+                && let Some(replay) = target.as_ref().and_then(|t| t.replay(&message))
+            {
+                return Ok(replay);
             }
             anyhow::ensure!(
                 !unavailable,

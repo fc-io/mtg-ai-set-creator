@@ -50,6 +50,18 @@ fn directory(root: &Path, source: &Source) -> PathBuf {
 }
 
 impl Store {
+    /// Look up this exact saved entry without loading the whole dropdown.
+    /// Match the set, editor/collection scope, full predicate, stamp and
+    /// count, including a complete search that found zero cards.
+    pub(super) fn current_record(&self, part: &super::Portion, query: &str) -> bool {
+        let Some(root) = &self.0 else { return false };
+        let identity = canonical(query);
+        let file = directory(root, &part.source).join(format!("{}.json", key(&identity)));
+        std::fs::read(file).ok().and_then(|b| serde_json::from_slice::<Record>(&b).ok()).is_some_and(|item| {
+            canonical(&item.query) == identity && part.stamp == item.stamp && item.count == part.hits.len()
+        })
+    }
+
     pub(super) fn record(&self, found: &Matches) -> Result<()> {
         let Some(root) = &self.0 else { return Ok(()) };
         let used = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_micros() as u64;
