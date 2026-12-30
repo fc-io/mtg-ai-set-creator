@@ -890,6 +890,7 @@ dependencies = [
  "tempfile",
  "toml 1.1.8+spec-1.1.0",
  "ttf-parser",
+ "usvg 0.50.0",
 ]
 
 [[package]]
@@ -7984,6 +7985,7 @@ version = "0.50.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bdb896f04730b97805bbc3191fc57e4bf03face0f14577dd42e783c4d8c98802"
 dependencies = [
+ "base64 0.23.1",
  "data-url",
  "imagesize 0.15.0",
  "kurbo 0.13.1",
@@ -7995,6 +7997,7 @@ dependencies = [
  "strict-num",
  "svgtypes 0.16.2",
  "tiny-skia-path 0.12.0",
+ "xmlwriter",
 ]
 
 [[package]]

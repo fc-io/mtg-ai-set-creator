@@ -43,8 +43,8 @@ Each card becomes a TOML file in `card/`. Along with the cards come:
   `template/set-symbol/symbol.svg`, drawn in the rarity colors on every
   card (open it in the tree to see all five rarities). Into a set with a
   symbol, it's saved as `template/set-symbol/symbol (imported).svg`
-  beside the set's own (which stays); to switch, rename it to
-  `symbol.svg`.
+  beside the set's own (which stays). To switch, select it in
+  [Set symbol overview](templates.md#set-symbol) and choose **Use on cards**.
 - **Custom keywords**: one file each in `keywords/` (into this set, the
   ones it lacks), on Set ▸ Keywords… with example cards. Cards show their
   reminder text after them, as MSE does; MSE's reminder scripts (numbers

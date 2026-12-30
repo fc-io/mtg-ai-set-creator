@@ -29,7 +29,7 @@ pub trait Source: Send + Sync {
     fn fresh(&self, url: &str) -> Result<String> {
         self.text(url)
     }
-    /// The image at `url`, one of [`IMAGES`]'.
+    /// An art image from [`IMAGES`] or a set icon from Scryfall's SVG host.
     fn image(&self, url: &str) -> Result<Vec<u8>>;
 }
 
@@ -303,6 +303,8 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
     let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
     save_left(making.path(), &art, false)?;
     save_seen(making.path(), &numbers_of(&mapped))?;
+    // The cards still arrive when the icon server is unavailable.
+    super::symbol::install_missing(source, info, making.path());
     // Its own name at last. Never over a folder made meanwhile.
     ensure!(!root.exists(), "{} is there already", root.display()); // slash-ok: a real path, shown as is
     std::fs::rename(making.path(), &root).context("couldn't put the set in place")?;
@@ -353,6 +355,7 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
     let file = root.join(card::project::SET_FILE);
     let text = magic_set::with_fetched(&card::platform::read_text(&file)?, info)?;
     card::project::atomic_write(&file, &text)?;
+    super::symbol::install_missing(source, info, root);
     Ok(Added { root: root.to_path_buf(), notes })
 }
 

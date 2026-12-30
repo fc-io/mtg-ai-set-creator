@@ -15,6 +15,8 @@ cosmic-text = { version = "0.19", default-features = false, features = ["std", "
 # Every format a card's art may be in.
 image = { workspace = true, features = ["png", "jpeg", "webp", "gif"] }
 resvg = { version = "0.50", default-features = false }
+# Write downloaded icons back as SVG containing only the parsed drawing.
+usvg = { version = "0.50", default-features = false, features = ["writer"] }
 serde.workspace = true
 toml.workspace = true
 ttf-parser = "0.25"

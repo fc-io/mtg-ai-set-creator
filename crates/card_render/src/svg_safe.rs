@@ -10,10 +10,31 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use resvg::tiny_skia::{Pixmap, Transform};
-use resvg::usvg;
 
 /// The longest side of an SVG drawn here, in pixels.
 const MAX_SIDE: f32 = 2048.;
+
+/// Keep only drawable vector content from a downloaded icon. The SVG we
+/// save is written by usvg, not an arbitrary response from the network.
+pub fn clean_icon(bytes: &[u8]) -> anyhow::Result<String> {
+    anyhow::ensure!(
+        bytes.len() <= 512 * 1024 && !bytes.starts_with(&[0x1f, 0x8b]),
+        "Expected a small, uncompressed SVG"
+    );
+    let options = usvg::Options {
+        image_href_resolver: usvg::ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _| None),
+            resolve_string: Box::new(|_, _| None),
+        },
+        ..Default::default()
+    };
+    let tree = usvg::Tree::from_data(bytes, &options)?;
+    let mut tile = Pixmap::new(96, 96).unwrap();
+    let scale = 96. / tree.size().width().max(tree.size().height());
+    resvg::render(&tree, Transform::from_scale(scale, scale), &mut tile.as_mut());
+    anyhow::ensure!(tile.pixels().iter().any(|pixel| pixel.alpha() > 0), "The SVG has no visible shapes");
+    Ok(tree.to_string(&usvg::WriteOptions::default()))
+}
 
 /// Whether the SVG `bytes` names an image by a path rather than holding
 /// it (a data URL); `None` when it isn't an SVG usvg reads. Nothing is

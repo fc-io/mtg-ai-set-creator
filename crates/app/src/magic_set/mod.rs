@@ -13,6 +13,7 @@ pub mod dialog;
 pub mod download;
 mod halves;
 pub mod jobs;
+pub(crate) mod symbol;
 
 #[cfg(test)]
 pub(crate) mod tests;

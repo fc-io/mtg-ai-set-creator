@@ -218,6 +218,14 @@ impl Workspace {
                 TabItem::Overview(view) if template => view.update(cx, |_, cx| cx.notify()),
                 TabItem::Cards(view) if template => view.update(cx, |_, cx| cx.notify()),
                 TabItem::Print(view) => view.update(cx, |view, cx| view.files_changed(&paths, cx)),
+                TabItem::SetSymbol(view) => view.update(cx, |view, cx| {
+                    if set_changed
+                        || template
+                        || paths.iter().any(|p| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("svg")))
+                    {
+                        view.reload(cx);
+                    }
+                }),
                 TabItem::Image(_)
                 | TabItem::Overview(_)
                 | TabItem::Cards(_)

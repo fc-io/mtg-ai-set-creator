@@ -428,10 +428,12 @@ impl Workspace {
     /// Art of Magic sets under a name its card doesn't find, renamed, in the
     /// background.
     pub(super) fn mend_magic_art(&mut self, roots: Vec<std::path::PathBuf>, cx: &mut Context<Self>) {
+        let source = jobs(cx).read(cx).source();
         cx.background_spawn(async move {
-            for root in roots {
-                crate::magic_set::download::mend_art_names(&root);
+            for root in &roots {
+                crate::magic_set::download::mend_art_names(root);
             }
+            crate::magic_set::symbol::backfill(&*source, &roots);
         })
         .detach();
     }

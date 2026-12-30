@@ -87,6 +87,7 @@ fn cards_and_issues_are_tree_rows_with_no_file_whose_tabs_come_back(cx: &mut Tes
     assert_eq!(rows[at + 5], root.join(".mtg/drafts-view"));
     assert_eq!(rows[at + 6], root.join(".mtg/news"));
     assert_eq!(rows[at + 7], root.join(".set-overview"));
+    assert_eq!(rows[at + 8], root.join(".mtg/set-symbol"));
     // Their menus only open them.
     let labels: Vec<&str> = super::virtual_rows::menu_items(Virtual::Cards).iter().map(|(label, _)| *label).collect();
     assert_eq!(labels, ["Open", "Open in New Tab"]);
@@ -134,8 +135,9 @@ fn set_toml_and_set_overview_are_two_rows_with_tabs_of_their_own(cx: &mut TestAp
     let (set_toml, overview) = (root.join("set.toml"), root.join(".set-overview"));
     let rows: Vec<PathBuf> = workspace.read_with(cx, |this, _| this.entries.iter().map(|e| e.path.clone()).collect());
     let at = rows.iter().position(|path| *path == set_toml).expect("set.toml's row");
-    // Last of the overviews, which follow by name.
-    assert_eq!(rows[at + Virtual::ALL.len()], overview);
+    // The overviews follow by name.
+    assert_eq!(rows[at + Virtual::ALL.len() - 1], overview);
+    assert_eq!(rows[at + Virtual::ALL.len()], root.join(crate::symbol_view::TAB_FILE));
     assert_eq!(Virtual::of(&root, &overview).map(Virtual::label), Some("Set overview"));
     // The tree's search finds both by "set", and the overviews by theirs.
     let search = |query: &str| {

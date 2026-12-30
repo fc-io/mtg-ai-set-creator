@@ -105,7 +105,9 @@ impl ImportReport {
         Some(if *used {
             format!("The set symbol is MSE's, as {file}.")
         } else {
-            format!("MSE's set symbol is saved as {file}; to use it, rename it to symbol.svg in place of the set's.")
+            format!(
+                "MSE's set symbol is saved as {file}; to use it, select it in Set symbol overview and choose Use on cards."
+            )
         })
     }
 

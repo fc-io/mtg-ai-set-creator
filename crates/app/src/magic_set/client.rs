@@ -130,6 +130,12 @@ impl Source for Live {
 
     /// The images' own server has no rate limit; they come one at a time.
     fn image(&self, url: &str) -> Result<Vec<u8>> {
+        if super::symbol::icon_url(url) {
+            return match curl(url, 15, "image/svg+xml")? {
+                (200, body) => Ok(body),
+                (status, _) => bail!("Scryfall has no set symbol there ({status})"),
+            };
+        }
         if !url.starts_with(IMAGES) {
             bail!("{url} isn't Scryfall's");
         }

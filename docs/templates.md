@@ -675,6 +675,30 @@ quarters of the text box's height.
 
 ### Set symbol
 
+Open **Set symbol overview** in the set tree (even before a symbol
+exists), from the `set.toml` Preview, or with **+** on
+`template/set-symbol/`. Preview a design enlarged and at card size in
+common, uncommon, rare, mythic and special. One shape gets all five
+colors from the template.
+
+Under **Commands**:
+
+- Describe the mark, then **Generate symbol** asks the
+  [art backend](art.md) for one black silhouette on white. The app
+  traces it into an SVG with transparent cutouts. **New geometric design**
+  makes a variation locally, without an AI account.
+- **Get Magic symbol** uses the set code to fetch its icon from Scryfall.
+  [Downloaded Magic sets](magic-sets.md#adding-one) get theirs automatically.
+- **Import symbol…** accepts an SVG, a Magic Set Editor symbol or set
+  ([MSE](mse.md#the-set-symbol)), or a dark design on white or transparent
+  in PNG, JPEG or WebP. Importing a set here reads only its symbol.
+
+New designs go to separate SVG files in `template/set-symbol/`.
+Select one under **Saved designs**, then **Use on cards**. This changes
+the set's `symbol` override without replacing the other files. Selecting
+the original `symbol.svg` removes the override. Cards with their own
+symbol keep it.
+
 ```toml
 [set_symbol]
 symbol = "set-symbol/symbol.svg"

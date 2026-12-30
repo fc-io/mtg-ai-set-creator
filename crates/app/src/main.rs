@@ -108,6 +108,7 @@ mod shown_cards;
 #[cfg(test)]
 mod spelling_tests;
 mod symbol_preview;
+mod symbol_view;
 mod textarea_keys;
 mod theme;
 mod ui;

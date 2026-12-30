@@ -66,18 +66,17 @@ const OUTLINE_CLASS: &str = "outline";
 /// An SVG symbol: all of it, and, when it has parts of
 /// [`OUTLINE_CLASS`], the rest without them (the part filled).
 fn load_svg(path: &Path) -> Option<(usvg::Tree, Option<usvg::Tree>)> {
-    let data = std::fs::read(path).ok()?;
-    // Its images only from its own folder ([`crate::template::svg_options`]).
-    let opts = || crate::template::svg_options(path.parent());
-    let all = usvg::Tree::from_data(&data, &opts()).ok()?;
-    let has_outline = String::from_utf8_lossy(&data).contains(&format!("class=\"{OUTLINE_CLASS}\""));
-    let fill = has_outline
-        .then(|| {
-            let style_sheet = Some(format!(".{OUTLINE_CLASS} {{ display: none }}"));
-            usvg::Tree::from_data(&data, &usvg::Options { style_sheet, ..opts() }).ok()
-        })
-        .flatten();
-    Some((all, fill))
+    let data = card::platform::read_regular(path).ok()?;
+    let all = usvg::Tree::from_data(&data, &crate::template::svg_options(path.parent())).ok()?;
+    Some((all, fill_only(&data, path.parent())))
+}
+
+fn fill_only(data: &[u8], folder: Option<&Path>) -> Option<usvg::Tree> {
+    if !String::from_utf8_lossy(data).contains(&format!("class=\"{OUTLINE_CLASS}\"")) {
+        return None;
+    }
+    let style_sheet = Some(format!(".{OUTLINE_CLASS} {{ display: none }}"));
+    usvg::Tree::from_data(data, &usvg::Options { style_sheet, ..crate::template::svg_options(folder) }).ok()
 }
 
 /// Draws the symbol right-aligned at `spec.right`, centered on
@@ -95,7 +94,11 @@ pub fn draw(
     }
     let symbol = &template.manifest.set_symbol.symbol;
     if let Some(tree) = template.has(symbol).then(|| template.svg(symbol)).flatten() {
-        return draw_svg(canvas, template, spec, &tree, None, card.rarity());
+        let fill = template.symbol_fill.get_or_init(|| {
+            let path = root.join(crate::template::DIR).join(symbol);
+            fill_only(&template.file_bytes(symbol)?, path.parent())
+        });
+        return draw_svg(canvas, template, spec, &tree, fill.as_ref(), card.rarity());
     }
     let gem = template.manifest.set_symbol.gem.replace("{rarity}", card.rarity().name());
     match template.svg(&gem) {
@@ -120,6 +123,19 @@ pub fn preview(root: &Path, svg: &Path, rarity: Rarity, scale: f32) -> Option<im
     let spec = SetSymbol { right: w - pad, center_y: h / 2., ..card };
     let mut canvas = Canvas::new(w.ceil() as u32, h.ceil() as u32, scale);
     draw_svg(&mut canvas, &template, &spec, &tree, fill.as_ref(), rarity);
+    Some(crate::art::to_image(&canvas.pix))
+}
+
+/// The template's fallback gem, as drawn on a card without an SVG.
+pub fn gem_preview(root: &Path, rarity: Rarity, scale: f32) -> Option<image::RgbaImage> {
+    let template = Template::for_set(root);
+    let gem = template.manifest.set_symbol.gem.replace("{rarity}", rarity.name());
+    let tree = template.svg(&gem)?;
+    let card = template.layout_named("m15").set_symbol.clone();
+    let (b, _) = fit(&card, &tree);
+    let spec = SetSymbol { right: b.w + 6., center_y: b.h / 2. + 6., ..card };
+    let mut canvas = Canvas::new((b.w + 12.).ceil() as u32, (b.h + 12.).ceil() as u32, scale);
+    draw_tree(&mut canvas, &spec, &tree);
     Some(crate::art::to_image(&canvas.pix))
 }
 
@@ -259,6 +275,12 @@ mod outline_tests {
         let (fill, line) = (at(0.2), at(0.5));
         assert!(fill.red() > fill.blue() + 40 && fill.alpha() == 255, "gold: {fill:?}");
         assert!(line.alpha() == 255 && line.red() < 80 && line.green() < 80, "the outline's color: {line:?}");
+        let target = dir.path().join(card::set_symbol::TEMPLATE_SYMBOL);
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::fs::copy(dir.path().join("symbol.svg"), &target).unwrap();
+        let mut imported = Canvas::new(744, 1039, 2.);
+        draw(&mut imported, &Template::for_set(dir.path()), &spec, &card, &SetMeta::default(), dir.path());
+        assert!(canvas.pix.data() == imported.pix.data(), "MSE symbols keep their internal outlines in the template");
     }
 }
 

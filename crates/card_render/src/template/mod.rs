@@ -97,6 +97,8 @@ pub struct Template {
     pub fingerprint: blake3::Hash,
     images: Mutex<HashMap<String, Option<Arc<Pixmap>>>>,
     svgs: Mutex<HashMap<String, Option<Arc<usvg::Tree>>>>,
+    /// MSE's internal borders excluded from the layer the renderer tints.
+    pub(crate) symbol_fill: std::sync::OnceLock<Option<usvg::Tree>>,
     pub(crate) placed: place::Cache,
     pub(crate) made: place::Made,
     pub(crate) symbols: Mutex<HashMap<(String, u32, bool), Arc<Pixmap>>>,
@@ -227,6 +229,7 @@ impl Template {
             fingerprint,
             images: Default::default(),
             svgs: Default::default(),
+            symbol_fill: Default::default(),
             placed: Default::default(),
             made: Default::default(),
             symbols: Default::default(),

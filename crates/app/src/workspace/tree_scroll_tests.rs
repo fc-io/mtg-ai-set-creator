@@ -91,7 +91,7 @@ fn end_and_home_scroll_the_selected_row_into_view(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("end");
     draw(cx);
     // The last rows are the set's pages under set.toml, after the cards.
-    assert_eq!(selected(&workspace, cx).as_deref(), Some(".set-overview"));
+    assert_eq!(selected(&workspace, cx).as_deref(), Some("set-symbol"));
     // Drawn once more: a scroll asked for while drawing shows next frame.
     draw(cx);
     assert!(in_view(&last, cx), "End scrolls to the end");

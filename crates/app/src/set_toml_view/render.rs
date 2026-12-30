@@ -186,7 +186,11 @@ impl SetTomlView {
     fn render_symbol(&self, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let used = card::set_symbol::resolved(&self.root, &self.set);
-        let mut el = div().flex().flex_col().gap_1p5();
+        let mut el = div().flex().flex_col().gap_1p5().child(
+            link("set-symbol-overview", "Set symbol overview…", cx).on_click(cx.listener(|this, _, _, cx| {
+                cx.emit(SetTomlEvent::Open(this.root.join(crate::symbol_view::TAB_FILE)));
+            })),
+        );
         match used {
             Some(rel) => {
                 let path = self.root.join(&rel);
@@ -202,15 +206,22 @@ impl SetTomlView {
                             .flex()
                             .flex_row()
                             .gap_3()
-                            .child(div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(rel.clone()))
-                            .child(link("set-symbol-open", "Open to change it", cx).on_click(cx.listener(
-                                move |_, _, _, cx| cx.emit(SetTomlEvent::Open(path.clone())),
-                            ))),
+                            .child(
+                                div()
+                                    .text_size(theme::TEXT_UI_SM_SIZE)
+                                    .text_color(colors.text_muted)
+                                    .child(rel.clone()),
+                            )
+                            .child(
+                                link("set-symbol-open", "Open to change it", cx).on_click(
+                                    cx.listener(move |_, _, _, cx| cx.emit(SetTomlEvent::Open(path.clone()))),
+                                ),
+                            ),
                     );
             }
             None => {
                 el = el.child(label(
-                    "None yet: cards show a cut gem per rarity. An SVG at template/set-symbol/symbol.svg becomes the set's symbol.",
+                    "Cards show the default rarity gems. Generate or import a design in Set symbol overview.",
                     cx,
                 ))
             }

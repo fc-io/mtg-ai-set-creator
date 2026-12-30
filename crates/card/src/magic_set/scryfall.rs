@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 pub struct SetInfo {
     pub code: String,
     pub name: String,
+    /// Often shared between related sets, not necessarily named after this code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon_svg_uri: Option<String>,
     #[serde(default)]
     pub released_at: String,
     #[serde(default)]

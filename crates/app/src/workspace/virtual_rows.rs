@@ -56,6 +56,7 @@ impl Workspace {
         // muted icon.
         let tip: Option<SharedString> = match v {
             Virtual::Overview => None,
+            Virtual::SetSymbol => Some("Generate, import and preview the set symbol in every rarity".into()),
             Virtual::FormatCards => Some("Every card of the format's sets, to drag onto a deck".into()),
             Virtual::Decks => Some(
                 format!("Every deck's size, lands, curve and colors ({})", crate::keys::label("secondary-shift-o"))

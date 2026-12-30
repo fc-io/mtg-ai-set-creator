@@ -263,9 +263,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   vertical`, `artifact, blue`; [templates.md](templates.md#colors-lands-and-artifacts)),
   lands in the land frame with plates and text box in their color, nyx,
   snow and devoid frames ([templates.md](templates.md#frame-effects)), mana symbols, the set
-  symbol in the rarity's colors (with outline lines inside it, as MSE
-  symbols have; kept in `template/set-symbol/symbol.svg`, whose Preview
-  shows all five rarities: [templates.md](templates.md#set-symbol)), italics in rules text (`<i>Landfall</i>`), the set's
+  symbol in the rarity's colors ([Set symbol overview](templates.md#set-symbol)
+  fetches Magic icons, imports MSE designs, generates alternatives and
+  previews all five rarities), italics in rules text (`<i>Landfall</i>`), the set's
   keywords' reminder text, the legendary crown, P/T box, the holo stamp
   on rares, the collector line as printed (with the set's `copyright`),
   the short and tall planeswalker frames, picked by how much text fits

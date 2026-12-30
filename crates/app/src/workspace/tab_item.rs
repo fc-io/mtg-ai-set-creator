@@ -21,6 +21,8 @@ pub enum TabItem {
     Archive(Entity<crate::archive_view::ArchiveView>),
     /// The cards added, changed and archived, day by day ([`news`]).
     News(Entity<crate::news_view::NewsView>),
+    /// The set's symbol and alternative designs.
+    SetSymbol(Entity<crate::symbol_view::SymbolView>),
     /// The whole set's history ([`timeline`]).
     Timeline(Entity<crate::history_timeline::HistoryTimeline>),
     /// The app's settings ([`settings`]).
@@ -68,6 +70,7 @@ impl TabItem {
             TabItem::Compare(view) => view.read(cx).path(),
             TabItem::Archive(view) => view.read(cx).path(),
             TabItem::News(view) => view.read(cx).path(),
+            TabItem::SetSymbol(view) => view.read(cx).path(),
             TabItem::Timeline(view) => view.read(cx).path(),
             TabItem::Settings(view) => view.read(cx).path(),
             TabItem::Filters(view) => view.read(cx).path(),

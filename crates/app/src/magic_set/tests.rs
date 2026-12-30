@@ -34,6 +34,10 @@ fn jpeg(url: &str) -> Vec<u8> {
 }
 
 impl Fake {
+    pub(super) fn icon(&mut self, url: &str) {
+        self.sets[0]["icon_svg_uri"] = url.into();
+    }
+
     /// Sets of `(code, name, kind, released, cards)`.
     pub fn new(sets: &[(&str, &str, &str, &str, &[&str])]) -> Fake {
         let mut fake = Fake::default();

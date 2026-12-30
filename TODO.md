@@ -295,7 +295,8 @@ note what's left of it.
   sets' root `symbol.svg` (named by `set.toml`'s `symbol`) moves there
   on open in one history commit; MSE import writes it there (or
   `symbol (imported).svg` beside a set's own), export reads the symbol
-  cards show; opening it shows the five rarities as cards draw them.
+  cards show. Set symbol overview fetches Magic icons, imports and
+  generates alternatives and shows the five rarities as cards draw them.
   Left: a card whose own `set_symbol` names the moved root file isn't
   rewritten. Fredrik to try.
 - The set page split in three, and goals.toml: built (`docs/features.md`,

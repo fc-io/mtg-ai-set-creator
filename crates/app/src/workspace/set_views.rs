@@ -39,6 +39,7 @@ pub(super) enum Virtual {
     Issues,
     /// The cards added, changed and archived, day by day.
     News,
+    SetSymbol,
     /// A collection's card overview, in Constructed's tree
     /// ([`super::constructed`]); never a set's.
     FormatCards,
@@ -48,7 +49,7 @@ pub(super) enum Virtual {
 
 impl Virtual {
     /// A set's, in the tree's order: by label, ignoring case.
-    pub const ALL: [Virtual; 7] = [
+    pub const ALL: [Virtual; 8] = [
         Virtual::Cards,
         Virtual::Creatures,
         Virtual::Issues,
@@ -56,6 +57,7 @@ impl Virtual {
         Virtual::Drafts,
         Virtual::News,
         Virtual::Overview,
+        Virtual::SetSymbol,
     ];
 
     pub fn rel(self) -> &'static str {
@@ -69,6 +71,7 @@ impl Virtual {
             Virtual::ManaCosts => Kind::ManaCosts.tab_file(),
             Virtual::Issues => issues_view::TAB_FILE,
             Virtual::News => crate::news_view::TAB_FILE,
+            Virtual::SetSymbol => crate::symbol_view::TAB_FILE,
         }
     }
 
@@ -82,6 +85,7 @@ impl Virtual {
             Virtual::ManaCosts => Kind::ManaCosts.title(),
             Virtual::Issues => "Issues",
             Virtual::News => "Set News",
+            Virtual::SetSymbol => "Set symbol overview",
         }
     }
 
@@ -96,6 +100,7 @@ impl Virtual {
             Virtual::ManaCosts => "◈",
             Virtual::Issues => "⚠",
             Virtual::News => "✦",
+            Virtual::SetSymbol => "✹",
         }
     }
 
@@ -210,6 +215,7 @@ impl Workspace {
             Virtual::ManaCosts => self.new_compare_view(Kind::ManaCosts, window, cx),
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),
+            Virtual::SetSymbol => self.new_set_symbol(window, cx),
             Virtual::FormatCards => {
                 let (folder, _) = collection_view(&self.root(cx), path)?;
                 self.new_format_cards(&folder, window, cx)?
@@ -410,6 +416,7 @@ mod tests {
                 ".mtg/drafts-view",
                 ".mtg/news",
                 ".set-overview",
+                ".mtg/set-symbol",
                 "z.md"
             ]
         );

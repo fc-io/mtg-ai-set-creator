@@ -17,7 +17,7 @@ use gpui_kit::*;
 use crate::theme;
 use crate::zoom::pt;
 
-const RARITIES: [(Rarity, &str); 5] = [
+pub(crate) const RARITIES: [(Rarity, &str); 5] = [
     (Rarity::Common, "Common"),
     (Rarity::Uncommon, "Uncommon"),
     (Rarity::Rare, "Rare"),
@@ -31,12 +31,7 @@ const SCALE: f32 = 4.;
 /// Whether `path` is a set symbol of the set at `root`: an SVG in
 /// `template/set-symbol/` other than the rarity gems.
 pub fn is_symbol_file(root: &Path, path: &Path) -> bool {
-    let gem = path
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .is_some_and(|stem| RARITIES.iter().any(|(_, name)| name.eq_ignore_ascii_case(stem)));
-    let svg = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("svg"));
-    svg && !gem && path.parent() == Some(root.join("template/set-symbol").as_path())
+    card::set_symbol::versions::is_symbol(root, path)
 }
 
 /// The images drawn, per symbol file, with what they were drawn from.
@@ -49,7 +44,7 @@ type DrawnFile = (Option<FileStamp>, blake3::Hash, Vec<Arc<RenderImage>>);
 impl Global for Drawn {}
 
 /// An RGBA image as GPUI's `RenderImage`, which wants BGRA.
-fn render_image(mut image: image::RgbaImage) -> Arc<RenderImage> {
+pub(crate) fn render_image(mut image: image::RgbaImage) -> Arc<RenderImage> {
     for pixel in image.as_chunks_mut::<4>().0 {
         pixel.swap(0, 2);
     }
@@ -88,8 +83,8 @@ pub(crate) fn images(root: &Path, path: &Path, cx: &mut App) -> Vec<Arc<RenderIm
 fn note(root: &Path, rel: &str, set: &SetMeta) -> String {
     match card::set_symbol::resolved(root, set) {
         Some(used) if used == rel => "The set's symbol, on every card without its own set_symbol.".to_string(),
-        Some(used) => format!("Not shown on cards: they show {used}. Rename this file to symbol.svg to use it."),
-        None => "Not shown on cards. Rename this file to symbol.svg to use it.".to_string(),
+        Some(used) => format!("Cards show {used}. Select this design in Set symbol overview and choose Use on cards."),
+        None => "Select this design in Set symbol overview and choose Use on cards.".to_string(),
     }
 }
 
@@ -172,7 +167,7 @@ mod tests {
         let note = |set: &card::SetMeta, rel| note(root, rel, set);
         assert_eq!(
             note(&set, "template/set-symbol/x.svg"),
-            "Not shown on cards. Rename this file to symbol.svg to use it."
+            "Select this design in Set symbol overview and choose Use on cards."
         );
         std::fs::create_dir_all(root.join("template/set-symbol")).unwrap();
         std::fs::write(root.join("template/set-symbol/symbol.svg"), "<svg/>").unwrap();
@@ -183,7 +178,7 @@ mod tests {
         set.extra.insert("symbol".into(), toml::Value::String("template/set-symbol/x.svg".into()));
         assert_eq!(
             note(&set, "template/set-symbol/symbol.svg"),
-            "Not shown on cards: they show template/set-symbol/x.svg. Rename this file to symbol.svg to use it."
+            "Cards show template/set-symbol/x.svg. Select this design in Set symbol overview and choose Use on cards."
         );
     }
 

@@ -24,6 +24,11 @@ set, the ordinary one), with its art.
 - A set already on your computer isn't downloaded again, and never changed.
 - Its cards keep the collector numbers printed on them: the app numbers only
   sets of your own.
+- Its [set symbol](templates.md#set-symbol) comes from Scryfall's icon
+  for that set. An older download without a symbol gets one when opened
+  in the editor or loaded in Constructed. Existing symbols stay in place.
+  If the icon is unavailable, the cards still download; try **Get Magic
+  symbol** in **Set symbol overview** later.
 - When a set of yours has the code already, the dialog asks for another one
   for the Magic set. The two are never mixed.
 

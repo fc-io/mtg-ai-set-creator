@@ -10,10 +10,34 @@ use std::path::Path;
 
 use toml_edit::DocumentMut;
 
+pub mod design;
+pub mod versions;
+
+pub const DIR: &str = "template/set-symbol";
+
 /// The set symbol's place, relative to the set's folder.
 pub const TEMPLATE_SYMBOL: &str = "template/set-symbol/symbol.svg";
 /// Where MSE import saves a symbol into a set that has one already.
 pub const IMPORTED_SYMBOL: &str = "template/set-symbol/symbol (imported).svg";
+
+/// Installs a downloaded symbol without replacing an existing file,
+/// including one that appeared while the download was running.
+pub fn install_default(root: &Path, svg: &str) -> std::io::Result<()> {
+    write_new(root, TEMPLATE_SYMBOL, svg)
+}
+
+fn write_new(root: &Path, rel: &str, svg: &str) -> std::io::Result<()> {
+    use std::io::Write as _;
+    let path = root.join(rel);
+    crate::links::create_dir_all(&root.join(DIR))?;
+    crate::links::check(&path)?;
+    let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&path)?;
+    if let Err(err) = file.write_all(svg.as_bytes()) {
+        let _ = crate::links::remove_file(&path);
+        return Err(err);
+    }
+    Ok(())
+}
 
 /// The set's symbol file, relative to its folder, as the renderer finds
 /// it for a card without its own: `set.toml`'s `symbol`, else

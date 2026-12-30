@@ -145,7 +145,8 @@ A new set (or one without a symbol) gets it as
 `template/set-symbol/symbol.svg` ([templates.md](templates.md#set-symbol));
 importing into a set with a symbol saves it as
 `template/set-symbol/symbol (imported).svg` and leaves the set's symbol
-alone (the report says how to use it: rename it to `symbol.svg`). Export
+alone. Select the imported file in **Set symbol overview** and choose
+**Use on cards** to switch. Export
 takes the symbol cards show: `set.toml`'s `symbol` if it has one, else
 the template's. The SVG holds MSE's text in
 a `<metadata>` element, so export writes it back byte for byte while the

@@ -35,6 +35,7 @@ pub(super) enum Plus {
     CreatureType,
     Keyword,
     ArtStyle,
+    SetSymbol,
     /// A collection's `decks/` and every folder in it, in Constructed.
     Deck,
 }
@@ -43,7 +44,7 @@ pub(super) enum Plus {
 /// name is looked up on the disk, `card` or an older set's `cards`) for
 /// every row of a frame.
 pub(super) struct PlusFolders {
-    dirs: [(PathBuf, Plus); 5],
+    dirs: [(PathBuf, Plus); 6],
     lore: PathBuf,
 }
 
@@ -57,6 +58,7 @@ impl PlusFolders {
                 (card::folders::creature_types_dir(root), Plus::CreatureType),
                 (card::folders::keywords_dir(root), Plus::Keyword),
                 (card::folders::art_styles_dir(root), Plus::ArtStyle),
+                (root.join(card::set_symbol::DIR), Plus::SetSymbol),
             ],
             lore,
         }
@@ -88,6 +90,7 @@ impl Plus {
             Plus::CreatureType => "tree-new-creature-type",
             Plus::Keyword => "tree-new-keyword",
             Plus::ArtStyle => "tree-new-art-style",
+            Plus::SetSymbol => "tree-new-set-symbol",
             Plus::Deck => "tree-new-deck",
         }
     }
@@ -110,6 +113,9 @@ impl Plus {
             ],
             // As Set ▸ Create New Art Style…: the page makes the file and opens it.
             Plus::ArtStyle => vec![("New Art Style…", |this, _, window, cx| this.open_art_styles(window, cx))],
+            Plus::SetSymbol => vec![("Generate or Import Set Symbol…", |this, _, window, cx| {
+                this.open_path(this.root(cx).join(crate::symbol_view::TAB_FILE), window, cx)
+            })],
         }
     }
 }
@@ -620,6 +626,7 @@ mod tests {
         assert_eq!(PlusFolders::of(root).plus(&root.join("lore")), Some(Plus::Lore));
         assert_eq!(PlusFolders::of(root).plus(&root.join("keywords")), Some(Plus::Keyword));
         assert_eq!(PlusFolders::of(root).plus(&root.join("art styles")), Some(Plus::ArtStyle));
+        assert_eq!(PlusFolders::of(root).plus(&root.join("template/set-symbol")), Some(Plus::SetSymbol));
         assert_eq!(PlusFolders::of(root).plus(&root.join("lore/creature types")), Some(Plus::CreatureType));
         assert_eq!(Plus::ArtStyle.items()[0].0, "New Art Style…");
         assert_eq!(PlusFolders::of(root).plus(&root.join("card art")), None);
