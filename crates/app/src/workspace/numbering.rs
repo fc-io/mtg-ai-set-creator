@@ -124,7 +124,7 @@ pub(crate) fn renumber_now(root: &Path) {
 /// ([`numbering::write`]), as one "Renumber cards" commit.
 fn renumber_files(root: &Path, history: Option<&SharedHistory>) -> Written {
     // A real Magic card has the number printed on it.
-    if card::magic_set::is_real(root) {
+    if card::magic_set::managed::is_original(root) {
         return Written::default();
     }
     let Ok(texts) = numbering::card_texts(root) else { return Written::default() };

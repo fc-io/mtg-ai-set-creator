@@ -28,6 +28,7 @@ impl DeckView {
         self.save_task = None;
         let Some(open) = self.open.as_mut().filter(|open| open.dirty) else { return Ok(false) };
         let file = deck_path(self.library.root(), &open.stem);
+        self.library.pin_sources(&open.stem, &mut open.deck);
         let name = shown_name(&open.deck, &open.stem);
         match self.library.save_deck_checked(&open.stem, &open.deck, open.saved.as_ref())? {
             DeckSave::Saved => {}
@@ -328,6 +329,7 @@ impl DeckView {
             // Its collection as it is now: another window may have changed its sets.
             let folder = file.as_ref().and_then(|(stem, _)| card::play::split_key(stem).map(|(f, _)| f.to_owned()));
             let collection = folder.and_then(|folder| library.collection(&folder).ok());
+            let sets = sets.for_format(collection.as_ref().map(|c| &c.format));
             let mut wanted: Vec<String> = collection.iter().flat_map(|f| f.format.sets.clone()).chain(named).collect();
             wanted.sort();
             wanted.dedup();

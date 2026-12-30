@@ -178,6 +178,9 @@ pub fn mapped(cards: &[ScryCard]) -> Vec<Mapped> {
         .filter(|rarity| !rarity.is_empty());
         card.collector_number = Some(scry.collector_number.clone()).filter(|number| !number.is_empty());
         card.scryfall_id = id(scry);
+        if let Some(oracle) = scry.oracle_id.as_ref().filter(|id| super::is_id(id)) {
+            card.extra.insert("scryfall_oracle_id".into(), oracle.clone().into());
+        }
         // Always there: whoever shows the art names its artist.
         let artist = text(&scry.whole.artist).or_else(|| first.and_then(|face| text(&face.artist)));
         card.artist = Some(artist.unwrap_or_else(|| "Unknown artist".to_owned()));

@@ -314,6 +314,13 @@ impl Sets {
         self.sets.iter().find(|set| set.code == code)
     }
 
+    /// Check the origin, not the library alias or the card's printed name.
+    pub fn original_card(&self, key: &str) -> bool {
+        crate::decks::split_key(key)
+            .and_then(|(code, _)| self.get(code))
+            .is_some_and(|s| crate::magic_set::managed::is_original(&s.path))
+    }
+
     fn get_mut(&mut self, code: &str) -> Option<&mut KnownSet> {
         self.sets.iter_mut().find(|set| set.code == code)
     }
@@ -410,6 +417,7 @@ impl Sets {
                 out.skipped.push(format!("{shown} isn't a set's folder"));
                 continue;
             }
+            crate::magic_set::managed::remember(&path);
             let name = short_name(&candidate.name);
             if let Some(set) = self.sets.iter_mut().find(|set| same_place(&set.path, &path)) {
                 if !name.is_empty() && set.name != name {
@@ -447,6 +455,13 @@ impl Sets {
         let dropped = other.map(|index| self.sets.remove(index));
         let name = project::load_set(&path).map(|meta| short_name(&meta.name)).unwrap_or_default();
         let set = self.get_mut(code).context("No such set")?;
+        if let Some(current) = crate::magic_set::managed::rules::Receipt::load(&set.path) {
+            let other = crate::magic_set::managed::rules::Receipt::load(&path);
+            ensure!(
+                other.is_some_and(|r| r.set == current.set),
+                "This code belongs to a verified Magic set. Verify the matching original before relinking."
+            );
+        }
         set.path = path;
         if !name.is_empty() {
             set.name = name;

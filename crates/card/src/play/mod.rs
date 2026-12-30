@@ -45,6 +45,8 @@
 mod active;
 mod carry;
 mod collections;
+mod compatibility;
+pub mod custom;
 mod decks;
 mod edits;
 mod files;

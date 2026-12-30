@@ -252,6 +252,12 @@ impl Workspace {
     /// Starts the batch the confirmation describes: its cards now are the
     /// batch's, whatever the filter does after.
     pub(super) fn start_missing_art(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.project.read(cx).original {
+            self.batch.confirm = None;
+            self.notice = Some(card::magic_set::managed::LOCKED.into());
+            cx.notify();
+            return;
+        }
         let Some(confirm) = self.batch.confirm.take() else { return };
         let ask_agent = confirm.prompts == PromptChoice::Agent && confirm.without_prompt() > 0;
         if ask_agent && self.agent.read(cx).is_busy() {

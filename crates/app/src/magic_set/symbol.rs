@@ -45,7 +45,8 @@ pub(super) fn install_missing(source: &dyn Source, info: &SetInfo, root: &Path) 
         && missing(root).as_deref() == Some(&info.code)
     {
         // A symbol created while the request was in flight always wins.
-        set_symbol::install_default(root, &svg).ok();
+        use card::magic_set::managed::{self, Operation};
+        managed::maintain(root, Operation::Symbol, || set_symbol::install_default(root, &svg)).ok();
     }
 }
 

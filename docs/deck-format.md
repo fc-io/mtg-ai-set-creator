@@ -94,6 +94,19 @@ deck is listed whatever it holds. Only playing it needs every main deck
 card with an id to be found: a game draws on the format's sets and every set its
 decks name.
 
+## Card sources
+
+Native Constructed decks keep `[card_sources]` for downloaded Magic
+cards and their independent editable copies, keyed by the same
+`CODE:file` strings as the main deck and sideboard. Each entry holds
+the source identity, printing ID, Oracle ID when available, and a
+fingerprint of the gameplay fields on every face. The keys, not local
+paths, travel with a shared deck. Art, set symbols, personal notes and
+Cards of Interest aren't part of this comparison. Plain lists and
+Cockatrice files don't carry the native verification record. See
+[originals and editable copies](magic-sets.md#originals-and-editable-copies)
+for how to resolve differences.
+
 ## `[layout]`: where the preview shows each card
 
 The deck preview shows each section as columns of cards, every copy a

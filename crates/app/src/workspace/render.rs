@@ -634,6 +634,7 @@ impl Render for Workspace {
             .font_family(theme::UI_FONT_FAMILY)
             .text_size(theme::UI_FONT_SIZE)
             .child(self.render_title_bar(window, cx))
+            .children(self.original_banner(cx))
             .child(match expanded {
                 Some(deck) => self.render_expanded(deck, window, cx),
                 None => div()

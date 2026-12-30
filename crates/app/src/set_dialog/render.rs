@@ -39,7 +39,14 @@ impl SetDialog {
                     row()
                         .child(label("Code", cx))
                         .child(div().w(px(96.)).child(Input::new(&self.code_input).small()))
-                        .child(note("On the collector line; it can be the original's.", cx)),
+                        .child(note(
+                            if matches!(&self.kind,Kind::Duplicate(o) if o.magic) {
+                                "Use a free code, different from the original."
+                            } else {
+                                "On the collector line; it can be the original's."
+                            },
+                            cx,
+                        )),
                 )
             })
             .child(note(format!("Saved in {}", tilde(&self.target(cx))), cx).pl(px(64.)))
@@ -139,6 +146,10 @@ impl Render for SetDialog {
         let intro = match &self.kind {
             Kind::New => None,
             Kind::FromSample => Some("A fresh copy of the newest sample set, as a set of your own.".to_string()),
+            Kind::Duplicate(original) if original.magic => Some(format!(
+                "Make an editable, local copy of “{}” with a different code. The original, its updates and your decks stay separate. Copies of Magic sets can't be shared on GitHub.",
+                original.name
+            )),
             Kind::Duplicate(original) => Some(format!(
                 "A copy of “{}”: its cards, art, template, lore, keywords, print runs and goals, with a history of \
                  its own. Review threads stay with the original, which is left as it is.",
@@ -200,7 +211,9 @@ impl Render for SetDialog {
                         Some(report) => el.child(report),
                         None => el
                             .child(self.render_fields(cx))
-                            .when(matches!(self.kind, Kind::Duplicate(_)), |el| el.child(self.render_sharing(cx))),
+                            .when(matches!(&self.kind, Kind::Duplicate(original) if !original.magic), |el| {
+                                el.child(self.render_sharing(cx))
+                            }),
                     })
                     .children(self.busy.clone().map(|busy| div().text_color(colors.text_accent).child(busy)))
                     .children(self.error.clone().map(|error| div().text_color(colors.error).child(error))),

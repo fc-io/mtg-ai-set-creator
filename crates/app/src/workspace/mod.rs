@@ -84,6 +84,7 @@ mod news_tests;
 #[cfg(test)]
 mod no_ai_tests;
 mod numbering;
+mod originals;
 #[cfg(test)]
 mod outside_art_tests;
 mod overview_cards;
@@ -654,11 +655,12 @@ impl Workspace {
         self.refresh_entries_from(cx);
         self.open_history(&root, cx);
         self.github_project_opened(cx);
-        let migrated = self.migrate_pick_order(&root, cx);
-        let keywords = self.migrate_keywords(&root, cx);
-        let goals = self.migrate_goals(&root, cx);
-        let symbol = self.migrate_set_symbol(&root, cx);
-        let types = self.migrate_creature_types(&root, cx);
+        let original = self.project.read(cx).original;
+        let migrated = (!original).then(|| self.migrate_pick_order(&root, cx)).flatten();
+        let keywords = (!original).then(|| self.migrate_keywords(&root, cx)).flatten();
+        let goals = (!original).then(|| self.migrate_goals(&root, cx)).flatten();
+        let symbol = (!original).then(|| self.migrate_set_symbol(&root, cx)).flatten();
+        let types = (!original).then(|| self.migrate_creature_types(&root, cx)).flatten();
         let template = outside_template_notice(&card_render::template::outside_files(&root));
         // Without git the notice below the panes says it (`git_notice`).
         let history = self.history_error.as_ref().filter(|_| card::git_check::installed());

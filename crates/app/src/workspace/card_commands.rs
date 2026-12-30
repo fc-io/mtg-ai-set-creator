@@ -19,6 +19,22 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let path = tab.read(cx).path().to_path_buf();
+        if self.project.read(cx).original
+            && !matches!(
+                command,
+                CardCommand::RotateClockwise
+                    | CardCommand::RotateCounterclockwise
+                    | CardCommand::Flip
+                    | CardCommand::ExportImage
+                    | CardCommand::Open(_)
+                    | CardCommand::Review(_)
+                    | CardCommand::OpenReview
+            )
+        {
+            self.notice = Some(card::magic_set::managed::LOCKED.into());
+            cx.notify();
+            return;
+        }
         // Art and part commands work on the face the sidebar is on.
         let face = tab.read(cx).sidebar_face();
         match command {

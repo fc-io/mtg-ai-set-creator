@@ -173,9 +173,10 @@ impl FormatCards {
     /// Reads the format's cards, off the main thread.
     fn load(&mut self, cx: &mut Context<Self>) {
         let (sets, _) = self.library.sets();
-        self.sets = sets.clone();
+        let format = self.collection.as_ref().map(|collection| collection.format.clone());
         let codes = self.collection.as_ref().map(|collection| collection.format.sets.clone()).unwrap_or_default();
         let task = cx.background_spawn(async move {
+            let sets = sets.for_format(format.as_ref());
             let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, (PathBuf, card::SetMeta)> = sets
                 .roots_of(&codes)
@@ -185,11 +186,12 @@ impl FormatCards {
                     (code, (root, meta))
                 })
                 .collect();
-            (pool, looks)
+            (pool, looks, sets)
         });
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks) = task.await;
+            let (pool, looks, sets) = task.await;
             this.update(cx, |this, cx| {
+                this.sets = sets;
                 this.pool = Arc::new(pool);
                 this.looks = looks;
                 this.loaded = true;
@@ -445,8 +447,9 @@ impl FormatCards {
                         return menu;
                     }
                     let edit_this = this.clone();
+                    let label = if view.read(cx).sets.original_card(&menu_key) { "View Card" } else { "Edit Card" };
                     menu.item(PopupMenuItem::separator()).item(
-                        PopupMenuItem::new("Edit Card").disabled(file.is_none()).on_click(move |_, _, cx| {
+                        PopupMenuItem::new(label).disabled(file.is_none()).on_click(move |_, _, cx| {
                             if let Some(file) = file.clone() {
                                 edit_this.update(cx, |_, cx| cx.emit(OverviewEvent::Open(file))).ok();
                             }

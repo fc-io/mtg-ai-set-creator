@@ -91,6 +91,9 @@ impl SymbolView {
     }
 
     fn commands(&self, cx: &mut Context<Self>) -> Div {
+        if card::magic_set::managed::is_original(&self.root) {
+            return ui::panel(cx).child(ui::note(card::magic_set::managed::LOCKED, cx));
+        }
         let c = theme::colors(cx);
         let mut panel = ui::panel(cx).gap_3().child(title("Commands"));
         if self.pending.is_some() {
@@ -210,7 +213,7 @@ impl Render for SymbolView {
             .child(ui::page_heading("Set symbol overview", self.set.name.clone(), cx))
             .child(self.preview(cx))
             .child(self.commands(cx))
-            .child(self.versions(cx));
+            .when(!card::magic_set::managed::is_original(&self.root), |el| el.child(self.versions(cx)));
         div()
             .id("set-symbol-page")
             .debug_selector(|| "set-symbol-page".into())

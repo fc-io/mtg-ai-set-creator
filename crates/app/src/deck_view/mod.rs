@@ -549,10 +549,12 @@ impl DeckView {
 
     /// Reads the pool again, off the main thread.
     pub(crate) fn load_pool(&mut self, cx: &mut Context<Self>) {
-        let sets = self.sets.clone();
+        let present = self.library.sets().0;
+        let source_format = self.collection.as_ref().map(|collection| collection.format.clone());
         let codes = self.wanted_codes();
         let format = self.collection.as_ref().map(|collection| collection.format.sets.clone());
         let task = cx.background_spawn(async move {
+            let sets = present.for_format(source_format.as_ref());
             let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, Look> = sets
                 .roots_of(&codes)
@@ -565,13 +567,13 @@ impl DeckView {
             let metas = looks.iter().map(|(code, look)| (code.clone(), look.meta.clone())).collect();
             let catalog = card::deck_list::Catalog::new(&pool.cards, &metas);
             let names = card::deck_list::search::Names::new(&pool.cards, &metas, format.as_deref());
-            let sets = format.unwrap_or_default();
-            let basics = card::decks::BasicLands::new(&pool.cards, &metas, &sets);
-            (pool, looks, catalog, names, basics)
+            let basics = card::decks::BasicLands::new(&pool.cards, &metas, &format.unwrap_or_default());
+            (pool, looks, catalog, names, basics, sets)
         });
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks, catalog, names, basics) = task.await;
+            let (pool, looks, catalog, names, basics, sets) = task.await;
             this.update(cx, |this, cx| {
+                this.sets = sets;
                 this.pool = Arc::new(pool);
                 this.catalog = Arc::new(catalog);
                 this.names = Arc::new(names);

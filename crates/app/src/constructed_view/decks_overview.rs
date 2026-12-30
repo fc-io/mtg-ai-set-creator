@@ -142,6 +142,7 @@ struct Read {
 fn read(library: &Library, folder: &str, had: Arc<Pool>) -> Read {
     let (sets, _) = library.sets();
     let collection = library.collection(folder).ok();
+    let sets = sets.for_format(collection.as_ref().map(|c| &c.format));
     let decks: Vec<_> = card::decks::stems(&library.collection_dir(folder))
         .into_iter()
         .map(|stem| {

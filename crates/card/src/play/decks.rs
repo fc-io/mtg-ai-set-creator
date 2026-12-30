@@ -191,7 +191,9 @@ impl Library {
     /// [`Self::commit`] records it once the edits settle.
     pub fn save_deck(&self, key: &str, deck: &DeckFile) -> Result<()> {
         let (root, stem) = self.deck_place(key)?;
-        files::write(&root, &stem, deck)
+        let mut deck = deck.clone();
+        self.pin_sources(key, &mut deck);
+        files::write(&root, &stem, &deck)
     }
 
     /// [`Self::save_deck`] if the file still holds `loaded`, the deck as
@@ -205,6 +207,8 @@ impl Library {
             return Ok(DeckSave::Saved);
         };
         let (root, stem) = self.deck_place(key)?;
+        let mut deck = deck.clone();
+        self.pin_sources(key, &mut deck);
         let file = files::path(&root, &stem);
         ensure!(files::stem_of(&root, &file).as_deref() == Some(stem.as_str()), "Invalid deck file name: {key}");
         for _ in 0..TRIES {
@@ -264,6 +268,7 @@ impl Library {
         let key = self.free_key(folder, dir, &name)?;
         let mut deck = deck.clone();
         deck.name = name.clone();
+        self.pin_sources(&key, &mut deck);
         let touched = self.add_deck(folder, &key, &deck)?;
         self.record(&format!("Create deck {name}"), &touched);
         Ok((key, deck.as_written()))

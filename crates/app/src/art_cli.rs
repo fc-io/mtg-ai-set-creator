@@ -117,6 +117,7 @@ impl Single {
 fn try_run(args: &[String]) -> anyhow::Result<()> {
     let single = Single::parse(args)?;
     if !single.print_prompt {
+        card::magic_set::managed::editable(&single.root)?;
         crate::set_lock::warn_if_open(&single.root);
     }
     let (root, n) = (single.root.clone(), single.n);
@@ -355,6 +356,9 @@ fn header(args: &BatchArgs, selection: &Selection, backend: &dyn ArtBackend) -> 
 /// when any card failed.
 fn run_batch(args: &[String]) -> anyhow::Result<()> {
     let args = BatchArgs::parse(args)?;
+    if !args.dry_run {
+        card::magic_set::managed::editable(&args.root)?;
+    }
     let backend = crate::art::choose_backend();
     if let Some(missing) = crate::art::missing_image_generation(backend.as_ref()).filter(|_| !args.dry_run) {
         anyhow::bail!(missing);

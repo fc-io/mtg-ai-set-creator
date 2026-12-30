@@ -175,6 +175,9 @@ impl Workspace {
             .any(|path| files::is_card_file(path) || (path.starts_with(&cards_dir) && path.extension().is_none()));
         // The sidebar and Filters tab can be open before any card grid exists.
         if set_changed || cards_changed {
+            if self.project.read(cx).original {
+                self.check_original(cx);
+            }
             self.filters.update(cx, |s, cx| s.set_edited(cx));
         }
         if let Some((set_cards, _)) = &self.set_cards {

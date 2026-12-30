@@ -1256,7 +1256,9 @@ In both deck builders, the active area has a blue border and title.
 
 Its **Constructed** view is the set editor's window on your **deck collections**
 and decks. Pick sets yourself or [add a format](magic-sets.md#add-format)
-such as Standard or Vintage, with dated card bans and restrictions. You get
+such as Standard or Vintage, with dated card bans and restrictions.
+[Magic originals](magic-sets.md#originals-and-editable-copies) are
+read-only; make an editable copy to customize them. You get
 the same sidebar and search, tabs and split panes, Preview, TOML and
 History, commands beside the preview, agent panel (it builds, changes, lays out and moves decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each

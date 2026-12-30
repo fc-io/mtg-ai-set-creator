@@ -12,9 +12,9 @@ search by name, code or year, tick the ones you want, **Add**. A set is
 always added whole: every card once (of several printings of a card in the
 set, the ordinary one), with its art.
 
-- It is a set of your own from then on, a folder in your sets folder
-  (`Documents/MTG Sets`): open, filter, edit, print, export and play it as
-  any other, with its own history.
+- It is a [read-only original](#originals-and-editable-copies) in
+  `Documents/MTG Sets`. Browse, filter, print, export and build decks
+  from it. To change the cards themselves, duplicate the set.
 - The cards come first, in seconds; the set can be used at once. The art
   follows in the background (Duskmourn's 276 images, 17 MB, took half a minute
   when we tried). Close the
@@ -27,8 +27,8 @@ set, the ordinary one), with its art.
 - Its [set symbol](templates.md#set-symbol) comes from Scryfall's icon
   for that set. An older download without a symbol gets one when opened
   in the editor or loaded in Constructed. Existing symbols stay in place.
-  If the icon is unavailable, the cards still download; try **Get Magic
-  symbol** in **Set symbol overview** later.
+  If the icon is unavailable, the cards still download. Open the set
+  again to retry.
 - When a set of yours has the code already, the dialog asks for another one
   for the Magic set. The two are never mixed.
 
@@ -45,6 +45,41 @@ A set from an earlier version of the app gets the numbers printed on its
 cards and its ability words in italics the same way.
 
 Several sets come one at a time, the one that comes shown in the status bar.
+
+## Originals and editable copies
+
+In Constructed, **View Card**, double-click in Cards overview and Enter
+open a downloaded card for inspection. You can still add, move and remove
+copies in a deck. The set editor shows **Magic set · Read-only**. The tab
+toggle can't unlock it. The app protects the source files separately from
+your session, private review threads, deck lists and exports. This
+prevents accidental changes; it doesn't lock files against other programs.
+
+**Duplicate as editable set…** creates a local project with a different
+code, its own identity and history. It keeps the source credit, but isn't
+the original for updates or deck matching. The copy must have independent
+files: replace any links first. A copy can't be shared as a set either.
+Use **Create custom collection…** in the copy to review the matching
+decks, changed cards and missing references. Create an empty collection
+or copy the eligible decks, including their sideboards, under the new
+code. The original collection and its decks stay as they were.
+
+New downloads keep a local record of the printing IDs and gameplay fields
+from Scryfall, separate from the set. **Verified locally** means the local
+cards match that record, not that another computer has connected.
+An older installation starts **Not verified**. **Check against Scryfall**
+compares it without replacing the cards. If differences are found, review
+them first. **Keep Copy and Repair** backs up the old set as an editable
+copy and installs the checked card files. Cancel to leave them untouched.
+An already verified download works offline. A check or repair needs
+Scryfall data; a failed check isn't proof of a match.
+
+Native decks remember [card sources](deck-format.md#card-sources).
+A missing, changed or unverified Magic printing in the main deck or
+sideboard stops a new game, not editing or saving the deck. Check the
+original, then use **Review card changes…** on the deck if its recorded
+rules are older. **Accept Current Rules** changes only that deck. Saved
+games keep their frozen cards.
 
 ## Sets of a format
 

@@ -18,6 +18,7 @@ use anyhow::ensure;
 use crate::{Card, SetMeta};
 
 pub mod cover;
+pub mod managed;
 mod map;
 pub mod scryfall;
 
@@ -88,6 +89,7 @@ pub fn with_ids(text: &str, new: &Card) -> anyhow::Result<String> {
 pub fn without_ids(text: &str) -> String {
     let Ok(mut doc) = text.parse::<toml_edit::DocumentMut>() else { return text.to_owned() };
     let mut changed = doc.remove(ID).is_some();
+    changed |= doc.remove("scryfall_oracle_id").is_some();
     if let Some(faces) = doc.get_mut("faces").and_then(|faces| faces.as_array_of_tables_mut()) {
         for face in faces.iter_mut() {
             changed |= face.remove(ID).is_some();
@@ -148,10 +150,13 @@ pub fn with_fetched(text: &str, info: &scryfall::SetInfo) -> anyhow::Result<Stri
 /// Whether the set in `root` is from Scryfall. A `set.toml` that doesn't
 /// read counts by its text: a slip in it doesn't make the set shareable.
 pub fn is_real(root: &Path) -> bool {
+    if managed::registered(root) {
+        return true;
+    }
     // Never a pipe, which would wait for ever.
     let Ok(text) = crate::platform::read_text(&root.join(crate::project::SET_FILE)) else { return false };
     match toml::from_str::<toml::Table>(&text) {
-        Ok(table) => table.contains_key(MARK),
+        Ok(table) => table.contains_key(MARK) || table.contains_key(managed::COPY),
         Err(_) => text.lines().any(|line| line.trim_start().starts_with("[scryfall")),
     }
 }

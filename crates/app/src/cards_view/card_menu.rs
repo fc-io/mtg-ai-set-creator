@@ -62,8 +62,15 @@ impl CardsView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let this = cx.entity().downgrade();
+        let root = self.root.clone();
         el.context_menu(move |mut menu, _, _| {
+            let protected = card::magic_set::managed::is_original(&root);
             for item in items(flagged) {
+                if protected
+                    && !matches!(item, Some((_, CardAction::Open | CardAction::OpenInNewTab | CardAction::ExportImage)))
+                {
+                    continue;
+                }
                 menu = match item {
                     None => menu.item(PopupMenuItem::separator()),
                     Some((label, action)) => {

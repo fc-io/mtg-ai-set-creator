@@ -387,7 +387,7 @@ impl Render for MagicSets {
                 true => "New sets are added right away; your decks don't change.".to_owned(),
                 false => "You can start right away; sets download in the background.".to_owned(),
             },
-            None => "The whole set is added to your sets, with its art.".to_owned(),
+            None => "Adds the read-only Magic set and its art. Duplicate the set to edit a copy.".to_owned(),
         };
         let join = if self.download_later {
             "Download later from format.toml. Your decks won’t change.".to_owned()

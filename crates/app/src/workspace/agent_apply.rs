@@ -76,6 +76,9 @@ impl Workspace {
         if self.kind() == super::WorkspaceKind::Limited {
             return self.apply_limited_batch(actions, cx);
         }
+        if actions.iter().any(|a| !matches!(a, AgentAction::Open(_))) {
+            card::magic_set::managed::editable(&self.root(cx))?;
+        }
         self.reread_unreadable_tabs(window, cx);
         // Checked as it will be carried out: an update of a card the batch
         // renames goes to the file's old path ([`crate::agent::rename::order`]).

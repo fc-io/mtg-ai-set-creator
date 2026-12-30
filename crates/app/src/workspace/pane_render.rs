@@ -383,6 +383,7 @@ impl Workspace {
         let tab = &pane.tabs[ix];
         let pinned = tab.pinned;
         let is_card = matches!(tab.item, TabItem::Card(_));
+        let original = self.project.read(cx).original;
         let label = tab_label(&tab.item, cx);
         let active = ix == pane.active;
         let focused = active && pane_id == self.active_pane && self.panes.len() > 1;
@@ -537,10 +538,10 @@ impl Workspace {
                 .separator()
                 .item(
                     menu_entry(
-                        if label.read_only { "Make Tab Editable" } else { "Make Tab Read-Only" },
+                        if original { "Read-Only Magic Set" } else if label.read_only { "Make Tab Editable" } else { "Make Tab Read-Only" },
                         Some(Box::new(ToggleReadOnlyTab)),
                     )
-                    .disabled(!is_card)
+                    .disabled(!is_card || original)
                     .on_click(on(|this, pane, ix, _, cx| this.toggle_read_only(pane, ix, cx))),
                 )
                 .item(

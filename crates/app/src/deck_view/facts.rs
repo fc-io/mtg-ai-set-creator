@@ -66,6 +66,11 @@ impl DeckFacts {
             }
         }
         facts.hints = card::play::DeckSummary::in_format(key, deck, sets, pool, collection.map(|c| &c.format)).hints;
+        if !pool.codes().is_empty() {
+            let mut problems = pool.source_problems(deck, collection.map(|c| &c.format));
+            problems.append(&mut facts.hints);
+            facts.hints = problems;
+        }
         if let Some(collection) = collection {
             let names = |key: &str| pool.get(key).map(|card| card.name.clone());
             facts.illegal = card::play::legality(deck, collection, names);
@@ -114,6 +119,49 @@ impl DeckView {
         let mut all = stack().gap_0();
         let line = || row().px_3().py_1p5().gap_3().border_b_1().border_color(c.border_variant);
         let line = move || line().text_size(theme::TEXT_UI_SM_SIZE);
+        if self.pool_loaded
+            && let Some(open) = &self.open
+            && let Some((names, new)) = self.pool.source_update(&open.deck, self.collection.as_ref().map(|c| &c.format))
+        {
+            let key = open.stem.clone();
+            let old = open.deck.clone();
+            let count = ui::count(names.len(), "changed card", "changed cards");
+            let detail = format!(
+                "{}\n\nUse the current rules for these cards in this deck? This updates its saved card references. Other decks and saved games won't change.",
+                names.join("\n")
+            );
+            let review = ui::small_button("review-sources", "Review card changes…", cx).on_click(cx.listener(
+                move |_, _, window, cx| {
+                    let answer = window.prompt(
+                        PromptLevel::Warning,
+                        "Update this deck's card references?",
+                        Some(&detail),
+                        &["Accept Current Rules", "Cancel"],
+                        cx,
+                    );
+                    let (key, old, new) = (key.clone(), old.clone(), new.clone());
+                    cx.spawn(async move |this, cx| {
+                        if answer.await.ok() != Some(0) {
+                            return;
+                        }
+                        this.update(cx, |v, cx| {
+                            if let Some(open) = v.open.as_mut()
+                                && open.stem == key
+                                && open.deck.same_file(&old)
+                                && v.pool.source_problems(&new, v.collection.as_ref().map(|c| &c.format)).is_empty()
+                            {
+                                open.deck = new;
+                                open.dirty = true;
+                                v.save_now(cx);
+                            }
+                        })
+                        .ok();
+                    })
+                    .detach();
+                },
+            ));
+            all = all.child(line().child(count).child(review));
+        }
         if let Some(error) = &self.error {
             let mut line = line().bg(c.error.opacity(0.15)).child(div().flex_1().min_w_0().child(error.clone()));
             // A close held for edits that can't be saved: close anyway,

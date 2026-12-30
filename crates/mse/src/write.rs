@@ -150,6 +150,7 @@ pub fn import_package(
     root: &Path,
     options: ImportOptions,
 ) -> anyhow::Result<ImportReport> {
+    card::magic_set::managed::editable(root)?;
     let game = package.game();
     if !game.is_empty() && game != "magic" {
         bail!("this is a set for MSE's “{game}” game; only Magic sets can be imported");

@@ -396,6 +396,7 @@ static OPENED: RwLock<Vec<(PathBuf, PathBuf)>> = RwLock::new(Vec::new());
 /// was found about its folders before is forgotten.
 pub fn opened(root: &Path) {
     let real = crate::platform::canonical_or_same(root);
+    crate::magic_set::managed::remember(&real);
     {
         let mut opened = OPENED.write().unwrap_or_else(|e| e.into_inner());
         if !opened.iter().any(|(given, was)| given == root && *was == real) {
@@ -510,6 +511,7 @@ pub fn may_take(path: &Path) -> bool {
 /// link out of its set that isn't allowed, or climbs with `..` past a
 /// link or out of the set; then why, as an error.
 pub fn check(path: &Path) -> io::Result<()> {
+    crate::magic_set::managed::check_write(path)?;
     match path.parent() {
         Some(dir) => refuse(way(dir)),
         None => Ok(()),
@@ -531,6 +533,7 @@ pub fn check_folder(dir: &Path) -> io::Result<()> {
 /// into the set. A link inside the set, or a file in a folder the person
 /// allowed, is replaced as before.
 pub fn write_target(path: &Path) -> io::Result<Option<PathBuf>> {
+    crate::magic_set::managed::check_write(path)?;
     let Some(dir) = path.parent() else { return Ok(None) };
     match way(dir) {
         Way::Inside => {}
@@ -582,6 +585,9 @@ fn refuse(way: Way) -> io::Result<()> {
 /// file is where a folder goes, it says which and what it is
 /// ([`in_the_way`]).
 pub fn create_dir_all(dir: &Path) -> io::Result<()> {
+    if !dir.is_dir() {
+        crate::magic_set::managed::check_write(dir)?;
+    }
     check_folder(dir)?;
     std::fs::create_dir_all(dir).map_err(|err| explained(dir, err))
 }

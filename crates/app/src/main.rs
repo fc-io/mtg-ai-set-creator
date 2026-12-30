@@ -315,6 +315,11 @@ fn main() {
     }
     // The links out of a set allowed on this computer (`card::links`).
     settings::links::apply();
+    if let Some(file) = settings::settings_file()
+        && let Some(parent) = file.parent()
+    {
+        card::magic_set::managed::use_registry(parent.join("magic-originals"));
+    }
     if run_subcommand() {
         return;
     }

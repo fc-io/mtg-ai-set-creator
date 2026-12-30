@@ -85,13 +85,27 @@ impl Library {
         seed: u64,
         at: i64,
     ) -> Result<Game> {
-        let (sets, _) = self.sets();
+        let (local, _) = self.sets();
+        let mut sets = local.clone();
         let (collections, _) = self.collections();
+        let mut bound = BTreeMap::new();
         let mut codes: Vec<String> = Vec::new();
         let mut read = Vec::new();
         for seat in &seats {
             let file = self.deck(&seat.deck)?;
             let collection = super::split_key(&seat.deck).and_then(|(folder, _)| collections.get(folder));
+            let resolved = local.clone().for_format(collection.map(|c| &c.format));
+            for code in super::decks::codes_of(&file) {
+                if let Some(src) = resolved.get(&code)
+                    && let Some(previous) = bound.insert(code.clone(), src.path.clone())
+                {
+                    ensure!(
+                        previous == src.path,
+                        "The decks use {code} for different sets. Resolve that conflict before playing."
+                    );
+                }
+            }
+            sets = sets.for_format(collection.map(|c| &c.format));
             codes.extend(collection.map(|collection| collection.format.sets.clone()).unwrap_or_default());
             codes.extend(super::decks::codes_of(&file));
             read.push(file);
@@ -103,6 +117,11 @@ impl Library {
         let mut built = Vec::new();
         for (seat, file) in seats.into_iter().zip(read) {
             let shown = super::decks::shown(&file, &seat.deck);
+            let format =
+                super::split_key(&seat.deck).and_then(|(folder, _)| collections.get(folder)).map(|c| &c.format);
+            if let Some(why) = pool.source_problems(&file, format).first() {
+                bail!("Can't play {shown}: {why}");
+            }
             // Of its cards of interest, none is played.
             let played = super::decks::codes_of(&file);
             let gone = super::decks::set_hints(&file, &sets).into_iter().find(|(code, _)| played.contains(code));
@@ -136,19 +155,23 @@ impl Library {
     pub fn why_unplayable(&self, key: &str) -> Option<String> {
         let Ok(file) = self.deck(key) else { return Some("It can't be read.".into()) };
         let (sets, _) = self.sets();
+        let (collections, _) = self.collections();
+        let collection = super::split_key(key).and_then(|(folder, _)| collections.get(folder));
+        let sets = sets.for_format(collection.map(|c| &c.format));
         let played = super::decks::codes_of(&file);
         let hints = super::decks::set_hints(&file, &sets).into_iter().filter(|(code, _)| played.contains(code));
         let gone: Vec<String> = hints.map(|(_, hint)| hint).collect();
         if !gone.is_empty() {
             return Some(gone.join(" "));
         }
-        let (collections, _) = self.collections();
-        let collection = super::split_key(key).and_then(|(folder, _)| collections.get(folder));
         let mut codes = collection.map(|collection| collection.format.sets.clone()).unwrap_or_default();
         codes.extend(played);
         codes.sort();
         codes.dedup();
         let pool = Pool::load_unstamped(&sets, &codes);
+        if let Some(why) = pool.source_problems(&file, collection.map(|c| &c.format)).into_iter().next() {
+            return Some(why);
+        }
         let why = files::to_game_deck(&file, &pool.cards).err()?;
         let (lines, problems) = file.lines(files::Part::Main);
         let lost: Vec<String> = lines

@@ -72,9 +72,10 @@ fn move_label(to: Part, all: Option<bool>) -> &'static str {
 }
 
 /// Edit Card, or for a card with only a name where to find it.
-fn edit_item(slot: &Slot) -> (&'static str, CardAction) {
+fn edit_item(slot: &Slot, sets: &card::play::Sets) -> (&'static str, CardAction) {
     match slot {
         Slot::Card(key) if card::decks::name_of(key).is_some() => ("Find Sets With This Card…", CardAction::FindSets),
+        Slot::Card(key) if sets.original_card(key) => ("View Card", CardAction::Edit),
         _ => ("Edit Card", CardAction::Edit),
     }
 }
@@ -87,7 +88,7 @@ impl DeckView {
         let Target { part, slot, .. } = target;
         let count = self.open.as_ref().map_or(0, |open| open.counts.stack(*part, slot));
         let mut items = vec![
-            Some(edit_item(slot)),
+            Some(edit_item(slot, &self.sets)),
             None,
             Some(("Add Copy", AddCopy)),
             Some(("Remove This Copy", RemoveCopy)),
@@ -253,7 +254,8 @@ impl DeckView {
                     item.on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
                 };
                 // The card right-clicked's.
-                menu = menu.item(of_target(edit_item(&target.slot))).item(PopupMenuItem::separator());
+                menu =
+                    menu.item(of_target(edit_item(&target.slot, &view.read(cx).sets))).item(PopupMenuItem::separator());
                 menu = moves.into_iter().map(item).fold(menu, PopupMenu::item).item(PopupMenuItem::separator());
                 menu = DeckView::copy_to_menu(&this, menu, window, cx);
                 return rest.into_iter().map(item).fold(menu, PopupMenu::item);

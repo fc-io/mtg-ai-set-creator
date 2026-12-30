@@ -109,6 +109,7 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<usize> {
+        card::magic_set::managed::editable(&self.root(cx))?;
         // A card behind a link out of the set nobody allowed isn't sent.
         if let Some(link) = card::links::taking_through(path) {
             anyhow::bail!("{}", link.refusal());

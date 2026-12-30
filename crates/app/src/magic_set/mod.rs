@@ -13,6 +13,7 @@ pub mod dialog;
 pub mod download;
 mod halves;
 pub mod jobs;
+pub(crate) mod repair;
 pub(crate) mod symbol;
 
 #[cfg(test)]
@@ -56,7 +57,10 @@ fn own_sets_in(sets_dir: &Path, paths: impl IntoIterator<Item = PathBuf>) -> Vec
 
 /// The set here that is Scryfall's `code`.
 pub fn here<'o>(own: &'o [Own], code: &str) -> Option<&'o Own> {
-    own.iter().find(|set| set.scryfall.as_deref().is_some_and(|have| have.eq_ignore_ascii_case(code)))
+    let mut matching =
+        own.iter().filter(|set| set.scryfall.as_deref().is_some_and(|have| have.eq_ignore_ascii_case(code)));
+    let first = matching.next()?;
+    matching.next().is_none().then_some(first)
 }
 
 /// A day as `2026-12-27`, in UTC.

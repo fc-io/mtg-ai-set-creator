@@ -45,6 +45,9 @@ struct Waiting {
 /// A workspace's part in adding Magic sets.
 #[derive(Default)]
 pub(super) struct Magic {
+    pub(super) repair: Option<std::sync::Arc<crate::magic_set::repair::Review>>,
+    pub(super) inventory: Option<(std::path::PathBuf, String)>,
+    pub(super) verifying: Option<Task<()>>,
     dialog: Option<Entity<MagicSets>>,
     waiting: Vec<Waiting>,
     /// Whether it hears of sets that come.
@@ -440,6 +443,7 @@ impl Workspace {
 
     /// Goes on with the art of the set just opened, when it was cut short.
     pub(super) fn resume_magic_art(&mut self, root: &Path, cx: &mut Context<Self>) {
+        self.check_original(cx);
         self.mend_magic_art(vec![root.to_path_buf()], cx);
         if crate::magic_set::download::was_cut_short(root) {
             jobs(cx).update(cx, |jobs, cx| jobs.resume(root, cx));

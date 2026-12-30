@@ -79,18 +79,33 @@ pub struct CopiedLink {
 /// what became of each ([`CopiedLink`]); one that can't be made is left
 /// out and said, never the copy failed for it.
 pub fn copy_content(from: &Path, to: &Path) -> anyhow::Result<Vec<CopiedLink>> {
+    crate::magic_set::managed::check_write(to)?;
+    let magic = crate::magic_set::is_real(from);
+    if magic {
+        anyhow::ensure!(
+            !crate::platform::canonical_or_same(to).starts_with(crate::platform::canonical_or_same(from)),
+            "Make the copy outside the original set."
+        );
+    }
     if to.exists() && std::fs::read_dir(to)?.next().is_some() {
         anyhow::bail!("{} isn't empty", to.display());
     }
     std::fs::create_dir_all(to)?;
-    let mut copy = Copy { from_real: crate::platform::canonical_or_same(from), to, links: Vec::new() };
+    let mut copy = Copy { from_real: crate::platform::canonical_or_same(from), to, links: Vec::new(), magic };
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
         let name = entry.file_name();
         if DROPPED.iter().any(|dropped| name == *dropped) {
             continue;
         }
-        copy.entry(&entry, &to.join(&name))?;
+        if magic && name == crate::project::SET_FILE {
+            anyhow::ensure!(entry.file_type()?.is_file(), "The original set metadata must be a regular file.");
+            let text = crate::platform::read_text(&entry.path())?;
+            let text = crate::magic_set::managed::copy_text(&text, to)?;
+            crate::project::atomic_write(&to.join(&name), &text)?;
+        } else {
+            copy.entry(&entry, &to.join(&name))?;
+        }
     }
     copy.links.sort_by(|a, b| a.rel.cmp(&b.rel));
     Ok(copy.links)
@@ -98,6 +113,7 @@ pub fn copy_content(from: &Path, to: &Path) -> anyhow::Result<Vec<CopiedLink>> {
 
 /// A copy being made.
 struct Copy<'a> {
+    magic: bool,
     from_real: PathBuf,
     to: &'a Path,
     links: Vec<CopiedLink>,
@@ -110,6 +126,11 @@ impl Copy<'_> {
         }
         let kind = entry.file_type()?;
         if kind.is_symlink() {
+            if self.magic {
+                return Err(std::io::Error::other(
+                    "A Magic copy can't share linked files with its original. Replace the link with an independent file first.",
+                ));
+            }
             self.link(&entry.path(), target);
         } else if kind.is_dir() {
             std::fs::create_dir_all(target)?;
@@ -117,6 +138,9 @@ impl Copy<'_> {
                 let child = child?;
                 self.entry(&child, &target.join(child.file_name()))?;
             }
+        } else if kind.is_file() && self.magic && crate::project::is_card_file(&entry.path()) {
+            let text = crate::platform::read_text(&entry.path())?;
+            crate::project::atomic_write(target, &crate::magic_set::without_ids(&text))?;
         } else if kind.is_file() {
             std::fs::copy(entry.path(), target)?;
         }

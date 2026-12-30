@@ -43,10 +43,14 @@ impl CardTab {
 
 impl Render for CardTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if self.is_run() {
+        if self.is_run() && !self.original {
             self.sync_run_fields(window, cx);
         }
         let content = match self.view {
+            CardView::Preview if self.original && !self.is_card() && !self.is_markdown() => {
+                render_code_editor(&self.editor, true, cx).into_any_element()
+            }
+            CardView::Configure if self.original => render_code_editor(&self.editor, true, cx).into_any_element(),
             CardView::Original => self.render_original(cx),
             CardView::Preview if self.is_run() => self.render_run_list(window, cx),
             CardView::Preview if self.is_markdown() => self.render_markdown(cx),
@@ -57,24 +61,24 @@ impl Render for CardTab {
             CardView::Preview if self.kind() == TabKind::Set => self.render_set_preview(window, cx),
             // A tab renamed to a file with no preview.
             CardView::Preview if !self.kind().has_preview() => {
-                render_code_editor(&self.editor, self.read_only || self.unreadable.is_some(), cx).into_any_element()
+                render_code_editor(&self.editor, self.is_read_only() || self.unreadable.is_some(), cx)
+                    .into_any_element()
             }
             CardView::Preview => self.render_preview(window, cx),
             CardView::Sheet => self.render_run_preview(window, cx),
-            CardView::Toml => {
-                render_code_editor(&self.editor, self.read_only || self.unreadable.is_some(), cx).into_any_element()
-            }
+            CardView::Toml => render_code_editor(&self.editor, self.is_read_only() || self.unreadable.is_some(), cx)
+                .into_any_element(),
             CardView::History => self.render_history_view(window, cx),
             CardView::Review => self.render_review_view(window, cx),
             CardView::Configure => self.render_run_config(cx),
         };
-        let sidebar = self.shows_sidebar(cx);
+        let sidebar = !self.original && self.shows_sidebar(cx);
         div()
             .flex()
             .flex_col()
             .size_full()
             .child(self.render_toolbar(cx))
-            .when(self.deleted, |el| el.child(self.render_deleted_banner(cx)))
+            .when(self.deleted && !self.original, |el| el.child(self.render_deleted_banner(cx)))
             .child(
                 div()
                     .flex()

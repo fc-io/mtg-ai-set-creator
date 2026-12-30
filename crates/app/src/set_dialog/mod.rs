@@ -32,6 +32,8 @@ pub enum Kind {
 pub struct Original {
     pub name: String,
     pub code: String,
+    /// Magic copies are independent, not another installation of the original.
+    pub magic: bool,
     /// Its GitHub repository (`owner/name`), if it's shared.
     pub repo: Option<(String, String)>,
 }
@@ -231,7 +233,7 @@ impl SetDialog {
 
     /// Whether Create shares the copy: asked for, and signed in.
     fn sharing(&self, cx: &App) -> bool {
-        self.share && account::get(cx).signed_in && matches!(self.kind, Kind::Duplicate(_))
+        self.share && account::get(cx).signed_in && matches!(self.kind, Kind::Duplicate(Original { magic: false, .. }))
     }
 
     /// The workspace is making the set.

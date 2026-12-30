@@ -254,6 +254,8 @@ pub struct CardTab {
     save_task: Option<Task<()>>,
     /// The tab menu's "Make Tab Read-Only": the TOML view takes no edits.
     read_only: bool,
+    /// A managed Magic original cannot be unlocked with the tab toggle.
+    original: bool,
     /// Why the file, there when the tab opened, couldn't be read
     /// ([`Self::unreadable`]).
     unreadable: Option<Unreadable>,
@@ -320,10 +322,14 @@ impl CardTab {
         });
         let subscriptions = vec![
             cx.subscribe_in(&editor, window, Self::handle_editor_event),
-            cx.observe(&project, |_, _, cx| cx.notify()),
+            cx.observe(&project, |this, project, cx| {
+                this.original |= project.read(cx).original;
+                cx.notify();
+            }),
         ];
         let play = play.map(|play| play::PlayState::new(play, cx));
         let preview = play.is_some() || TabKind::of(&path).opens_on_preview(&text);
+        let original = project.read(cx).original;
         let mut tab = Self {
             path,
             project,
@@ -381,6 +387,7 @@ impl CardTab {
             reads: 0,
             typed: false,
             read_only: false,
+            original,
             unreadable,
             measured: Default::default(),
             sidebar_forced: false,
@@ -703,6 +710,9 @@ impl CardTab {
     /// there; the tab's close and the app's quit call this too.
     pub fn write_now(&mut self, cx: &mut Context<Self>) {
         self.save_task = None;
+        if self.original {
+            return;
+        }
         if let Some(deck) = self.deck() {
             return deck.clone().update(cx, |deck, cx| deck.save_now(cx));
         }
@@ -867,6 +877,9 @@ impl CardTab {
 
     /// Writes the tab's text back to its deleted file.
     pub fn restore(&mut self, cx: &mut Context<Self>) {
+        if self.original {
+            return;
+        }
         self.deleted = false;
         self.save = SaveState::Pending;
         self.write_now(cx);
@@ -874,6 +887,9 @@ impl CardTab {
 
     /// Replaces the text, as the agent's edits do, and writes it soon.
     pub fn set_text(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.original {
+            return;
+        }
         self.editor.update(cx, |editor, cx| editor.set_value(text.to_string(), window, cx));
         self.parse(text, cx);
         if self.deck().is_some() {
@@ -898,11 +914,14 @@ impl CardTab {
     }
 
     pub fn is_read_only(&self) -> bool {
-        self.read_only
+        self.original || self.read_only
     }
 
     /// Makes the TOML view take edits or not; the preview is the same.
     pub fn set_read_only(&mut self, read_only: bool, cx: &mut Context<Self>) {
+        if self.original {
+            return;
+        }
         self.read_only = read_only;
         cx.notify();
     }

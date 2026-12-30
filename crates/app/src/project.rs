@@ -7,6 +7,7 @@ use card::SetMeta;
 
 pub struct Project {
     pub root: PathBuf,
+    pub original: bool,
     pub set: SetMeta,
     /// Last comparison view selected in this project, never a card setting.
     pub prefer_original: std::cell::Cell<bool>,
@@ -26,8 +27,10 @@ const RECENT_FILES: usize = 50;
 
 impl Project {
     pub fn open(root: PathBuf) -> Self {
+        card::magic_set::managed::remember(&root);
         let art_styles = crate::card_tab::ArtStyleChoices::read(&root);
         let mut project = Self {
+            original: card::magic_set::managed::is_original(&root),
             root,
             set: SetMeta::default(),
             set_error: None,
@@ -40,6 +43,7 @@ impl Project {
     }
 
     pub fn reload_set(&mut self) {
+        self.original |= card::magic_set::managed::is_original(&self.root);
         match card::project::load_set(&self.root) {
             Ok(set) => {
                 self.set = set;

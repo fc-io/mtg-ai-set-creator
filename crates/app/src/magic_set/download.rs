@@ -14,6 +14,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::SystemTime;
 
 use anyhow::{Context as _, Result, bail, ensure};
+use card::magic_set::managed::{self, Operation, rules::Receipt};
 use card::magic_set::scryfall::{API, IMAGES, Page, ScryCard, SetInfo};
 use card::magic_set::{self, Art};
 
@@ -290,24 +291,32 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
         std::fs::read_dir(dir)?.flatten().filter_map(|entry| entry.file_name().into_string().ok()).collect();
     let root = dir.join(card::play::plain_name(&info.name, &taken, "Magic Set", " set"));
     let making = tempfile::Builder::new().prefix(".adding-").tempdir_in(dir)?;
-    let set = magic_set::set_meta(info, code);
-    card::project::atomic_write(&making.path().join(card::project::SET_FILE), &set.to_toml())?;
-    crate::project::init(making.path(), Some(&info.name), Some(code))?;
-    let cards = card::folders::cards_dir(making.path());
-    for card in &mapped {
-        if progress.stopped() {
-            return Err(Stopped.into());
+    let receipt = Receipt::downloaded(&info.code, &mapped);
+    managed::maintain(making.path(), Operation::Install, || -> Result<()> {
+        let set = magic_set::set_meta(info, code);
+        card::project::atomic_write(&making.path().join(card::project::SET_FILE), &set.to_toml())?;
+        crate::project::init(making.path(), Some(&info.name), Some(code))?;
+        let cards = card::folders::cards_dir(making.path());
+        for card in &mapped {
+            if progress.stopped() {
+                return Err(Stopped.into());
+            }
+            card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
         }
-        card::project::atomic_write(&cards.join(format!("{}.toml", card.file)), &card.card.to_toml())?;
-    }
-    let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
-    save_left(making.path(), &art, false)?;
-    save_seen(making.path(), &numbers_of(&mapped))?;
-    // The cards still arrive when the icon server is unavailable.
-    super::symbol::install_missing(source, info, making.path());
+        let art: Vec<Art> = mapped.iter().flat_map(|card| card.art.clone()).collect();
+        save_left(making.path(), &art, false)?;
+        save_seen(making.path(), &numbers_of(&mapped))?;
+        // The cards still arrive when the icon server is unavailable.
+        super::symbol::install_missing(source, info, making.path());
+        Ok(())
+    })?;
     // Its own name at last. Never over a folder made meanwhile.
     ensure!(!root.exists(), "{} is there already", root.display()); // slash-ok: a real path, shown as is
     std::fs::rename(making.path(), &root).context("couldn't put the set in place")?;
+    if let Err(error) = receipt.save(&root) {
+        std::fs::rename(&root, making.path()).context("Couldn't roll back the incomplete installation")?;
+        return Err(error);
+    }
     Ok(Added { root, notes: mapped.into_iter().filter_map(|card| card.note).collect() })
 }
 
@@ -315,10 +324,16 @@ pub fn add_text(source: &dyn Source, info: &SetInfo, code: &str, dir: &Path, pro
 /// only new ones. A card that is there stays as it is, and one taken away
 /// stays away. The notes are the names of those added.
 pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progress) -> Result<Added> {
+    managed::maintain(root, Operation::Update, || update_managed(source, root, info, progress))
+}
+
+fn update_managed(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progress) -> Result<Added> {
     let set = card::project::load_set(root)?;
     let code = magic_set::scryfall_code(&set).context("Only a set from Scryfall is updated from there")?.to_owned();
     // What there is now, not what was kept since the cards came.
     let mapped = magic_set::mapped(&fetch_cards(&Fresh(source), &code, progress)?);
+    ensure!(code.eq_ignore_ascii_case(&info.code), "That update belongs to a different Magic set");
+    let receipt = Receipt::downloaded(&code, &mapped);
     as_printed(root, &mapped)?;
     let have: Vec<card::Card> = card::project::card_files(root)
         .iter()
@@ -356,6 +371,7 @@ pub fn update(source: &dyn Source, root: &Path, info: &SetInfo, progress: &Progr
     let text = magic_set::with_fetched(&card::platform::read_text(&file)?, info)?;
     card::project::atomic_write(&file, &text)?;
     super::symbol::install_missing(source, info, root);
+    receipt.save(root)?;
     Ok(Added { root: root.to_path_buf(), notes })
 }
 
@@ -414,7 +430,11 @@ fn extension(bytes: &[u8]) -> Option<&'static str> {
 /// Fetches the art `root` still lacks. Images that can't be fetched stay
 /// on its list, their number returned: the next run tries them again.
 pub fn fetch_art(source: &dyn Source, root: &Path, progress: &Progress) -> Result<usize> {
-    ensure!(magic_set::is_real(root), "Only a set from Scryfall gets its art there");
+    ensure!(managed::is_original(root), "Only a set from Scryfall gets its art there");
+    managed::maintain(root, Operation::Art, || fetch_managed_art(source, root, progress))
+}
+
+fn fetch_managed_art(source: &dyn Source, root: &Path, progress: &Progress) -> Result<usize> {
     progress.at_start_of_art();
     let mut left = left(root);
     let total = left.len();
@@ -482,7 +502,11 @@ fn art_name(name: &str) -> String {
 /// Gives the art of the set in `root` that its cards don't find the names
 /// they do: sets added before [`art_name`] had it by their slugs. How many.
 pub fn mend_art_names(root: &Path) -> usize {
-    if !magic_set::is_real(root) {
+    managed::maintain(root, Operation::Art, || mend_managed_art(root))
+}
+
+fn mend_managed_art(root: &Path) -> usize {
+    if !managed::is_original(root) {
         return 0;
     }
     let dir = card::folders::art_dir(root);

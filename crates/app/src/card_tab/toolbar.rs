@@ -122,7 +122,7 @@ impl CardTab {
         // Markdown: Edit, Preview, History ([`super::markdown_view`]).
         let mut views = if self.is_markdown() {
             vec![
-                ("Edit", CardView::Toml, true),
+                (if self.original { "Text" } else { "Edit" }, CardView::Toml, true),
                 // Left out like a card's print preview (the second slot).
                 ("Sheet", CardView::Sheet, false),
                 ("Preview", CardView::Preview, true),
@@ -256,7 +256,7 @@ impl CardTab {
                         .child(if english { "EN".to_string() } else { code }),
                 )
             })
-            .when(self.has_sidebar(cx), |el| {
+            .when(!self.original && self.has_sidebar(cx), |el| {
                 let open = self.shows_sidebar(cx);
                 let label = if self.is_card() || self.deck().is_some() { "Commands" } else { "References" };
                 el.child(sidebar_toggle(label, open, fit, cx).on_click(cx.listener(|this, _, window, cx| {

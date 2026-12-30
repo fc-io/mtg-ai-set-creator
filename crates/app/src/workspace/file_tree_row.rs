@@ -256,14 +256,15 @@ impl Workspace {
             is_card.then(|| self.search.flag(&path)).flatten().map(|note| SharedString::from(note.to_string()));
         let flagged = flag.is_some();
         let is_cards_dir = path == *cards_dir;
-        let plus = frame.plus_folders.plus(&path);
+        let locked = self.project.read(cx).original;
+        let plus = frame.plus_folders.plus(&path).filter(|_| !locked);
         let in_keywords = is_dir && path.starts_with(keywords_dir);
         let top_folder = is_dir && tree_moves::is_top_folder(root, &path);
         let in_cards = is_dir && path.starts_with(cards_dir);
         // What may be dragged: anything in a folder of the set but
         // the top-level folders themselves.
-        let movable = !is_set_file && path.parent() != Some(root.as_path()) && !top_folder;
-        let deletable = !is_dir && !is_card && file_delete::can_delete(root, &path);
+        let movable = !locked && !is_set_file && path.parent() != Some(root.as_path()) && !top_folder;
+        let deletable = !locked && !is_dir && !is_card && file_delete::can_delete(root, &path);
         let renamable = deletable && tree_rename::can_rename(root, &path, false);
         let is_style = deletable && card::art_styles::is_style_file(&path);
         let is_lore_page = deletable && card::lore::is_page(root, &path);
@@ -307,7 +308,7 @@ impl Workspace {
                 )
             })
             .when_some(plus.filter(|_| is_dir), |el, kind| el.child(self.plus_menu(ix, kind, path.clone(), cx)))
-            .when(is_card && !renaming, |el| {
+            .when(is_card && !renaming && !locked, |el| {
                 let (dup, ren, del) = (path.clone(), path.clone(), path.clone());
                 // Over the end of the name, shown on hover.
                 el.child(
@@ -415,6 +416,13 @@ impl Workspace {
                     MenuRow::Separator => menu.item(PopupMenuItem::separator()),
                 })
             };
+            if locked {
+                return if is_card {
+                    copies(menu.item(item("Export as PNG", Workspace::export_card_image)))
+                } else {
+                    menu.item(copy("Copy Path", false)).item(copy("Copy Relative Path", true))
+                };
+            }
             if is_dir {
                 let kind = match (in_cards, in_keywords) {
                     (true, _) => Some(Plus::Card),

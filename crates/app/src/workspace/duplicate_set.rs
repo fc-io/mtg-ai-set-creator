@@ -34,7 +34,18 @@ impl Workspace {
             .flatten()
             .and_then(|url| sync::setup::github_slug(&url));
         let project = self.project.read(cx);
-        let original = Original { name: project.display_name(), code: project.set.code.clone(), repo };
+        let magic = card::magic_set::is_real(&root);
+        let mut code = project.set.code.clone();
+        if magic {
+            let own = self.own_sets();
+            let base: String = code.chars().filter(char::is_ascii_alphanumeric).take(5).collect();
+            let base = if base.is_empty() { "SET" } else { &base };
+            code = (2..1000)
+                .map(|n| format!("{base}{n}"))
+                .find(|s| crate::magic_set::code_problem(&own, s).is_none())
+                .unwrap_or_default();
+        }
+        let original = Original { name: project.display_name(), code, repo, magic };
         self.show_set_dialog(Kind::Duplicate(original), window, cx);
     }
 
@@ -52,6 +63,12 @@ impl Workspace {
             && let Err(err) = card::magic_set::check_shareable(&self.root(cx))
         {
             return dialog.update(cx, |dialog, cx| dialog.failed(format!("{err:#}"), cx));
+        }
+        if card::magic_set::is_real(&self.root(cx))
+            && let Some(problem) =
+                crate::magic_set::code_problem(&self.own_sets(), request.code.as_deref().unwrap_or(""))
+        {
+            return dialog.update(cx, |dialog, cx| dialog.failed(problem, cx));
         }
         // The last edits are the copy's too.
         self.write_all(cx);
@@ -115,8 +132,12 @@ fn duplicate(
     if let Some(parent) = request.dir.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let links = card::duplicate::copy_content(from, &request.dir)?;
-    card::duplicate::rename(&request.dir, &request.name, request.code.as_deref())?;
+    let parent = request.dir.parent().ok_or_else(|| anyhow::anyhow!("Choose a folder for the copy."))?;
+    let staging = tempfile::Builder::new().prefix(".copying-").tempdir_in(parent)?;
+    let links = card::duplicate::copy_content(from, staging.path())?;
+    card::duplicate::rename(staging.path(), &request.name, request.code.as_deref())?;
+    anyhow::ensure!(!request.dir.exists(), "The copy's folder already exists.");
+    std::fs::rename(staging.path(), &request.dir)?;
     let (Some(repo), Some(token)) = (repo, token) else {
         return Ok(Duplicated { dir: request.dir.clone(), outcome: None, repo: None, failed: Vec::new(), links });
     };

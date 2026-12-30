@@ -151,6 +151,8 @@ pub struct ScryCard {
     /// The printing's, whichever side; its `card_faces` have none.
     #[serde(default)]
     pub id: String,
+    #[serde(default)]
+    pub oracle_id: Option<String>,
     #[serde(flatten)]
     pub whole: CardFace,
     #[serde(default)]

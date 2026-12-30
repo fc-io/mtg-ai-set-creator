@@ -34,7 +34,7 @@ use crate::{Card, decks, folders};
 /// [`Pool::load`], reads each card file once more than the pool needs.
 #[derive(Clone, Debug, Default)]
 pub struct PoolStamp {
-    sets: Vec<(String, PathBuf, Option<SystemTime>, usize)>,
+    sets: Vec<Scanned>,
     /// Per set (as in `sets`): its card files when stamped, until settled.
     racy: Vec<std::sync::Arc<RacySet>>,
     /// None was taken ([`Pool::load_unstamped`]): nothing to tell a change
@@ -64,7 +64,8 @@ impl PartialEq for PoolStamp {
 impl Eq for PoolStamp {}
 
 /// A pool set's code, folder, newest time and file count.
-type Scanned = (String, PathBuf, Option<SystemTime>, usize);
+type Scanned =
+    (String, PathBuf, Option<SystemTime>, usize, Option<crate::watch::FileStamp>, Option<crate::watch::FileStamp>);
 
 /// Each pool set's code, folder, newest time and file count, and every
 /// time read (for their grain).
@@ -76,7 +77,9 @@ fn scan(sets: &Sets, codes: &[String]) -> Vec<(Scanned, Vec<SystemTime>)> {
         let times: Vec<SystemTime> =
             std::iter::once(folders::tree_stamp(&dir)).chain(files.iter().map(modified)).flatten().collect();
         let newest = times.iter().max().copied();
-        ((code, root, newest, files.len()), times)
+        let receipt = crate::watch::FileStamp::of(&crate::magic_set::managed::private_file(&root));
+        let meta = crate::watch::FileStamp::of(&root.join(crate::project::SET_FILE));
+        ((code, root, newest, files.len(), receipt, meta), times)
     };
     sets.roots_of(codes).into_iter().map(one).collect()
 }
@@ -173,6 +176,7 @@ impl PoolCard<'_> {
 pub struct Pool {
     /// By key, as [`decks::check`] and [`decks::to_game_deck`] take them.
     pub cards: BTreeMap<String, Card>,
+    pub(super) sources: super::compatibility::Sources,
     /// The codes of the sets it was read from, as asked.
     codes: Vec<String>,
     stamp: PoolStamp,
@@ -183,7 +187,12 @@ impl Pool {
     pub fn load(sets: &Sets, codes: &[String]) -> Pool {
         // Taken first: a change while the cards are read shows as stale.
         let stamp = PoolStamp::of(sets, codes);
-        Pool { cards: decks::pool(None, &sets.roots_of(codes)), codes: codes.to_vec(), stamp }
+        Pool {
+            cards: decks::pool(None, &sets.roots_of(codes)),
+            sources: super::compatibility::Sources::of(sets, codes),
+            codes: codes.to_vec(),
+            stamp,
+        }
     }
 
     /// [`Self::load`] without a stamp, for a caller that reads the pool
@@ -194,7 +203,12 @@ impl Pool {
     /// it says to read it again.
     pub fn load_unstamped(sets: &Sets, codes: &[String]) -> Pool {
         let stamp = PoolStamp { untaken: true, ..PoolStamp::default() };
-        Pool { cards: decks::pool(None, &sets.roots_of(codes)), codes: codes.to_vec(), stamp }
+        Pool {
+            cards: decks::pool(None, &sets.roots_of(codes)),
+            sources: super::compatibility::Sources::of(sets, codes),
+            codes: codes.to_vec(),
+            stamp,
+        }
     }
 
     /// `cards`, by key, as a pool that was read from no files (an example's,

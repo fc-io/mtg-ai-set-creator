@@ -738,6 +738,11 @@ bar's cloud are here too, for the collection of the open tab
 
 ### Deck collections
 
+For downloaded Magic sets, **View Card** replaces **Edit Card** in
+Constructed. The deck remains editable. See [originals and editable
+copies](magic-sets.md#originals-and-editable-copies) for duplication,
+recovery and the source checks before a game.
+
 A **deck collection** is a folder of decks, with a history of its own; it
 is what you share. A collection has a **format**: the sets its decks may
 use. Pick the sets yourself or [add an official format](magic-sets.md#add-format).
