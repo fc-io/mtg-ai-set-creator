@@ -83,9 +83,9 @@ ones under three mana** refines the open search locally. Remove the chip
 with **×** to keep the other criteria.
 
 **Recent filters** lists successful searches automatically, including
-searches with no matches. Look beside Search in the set editor or the
-compact filters in a Constructed collection, or open **Filters** in either
-mode. Pick a search to start fresh. The current filter stays in place if
+searches with no matches. In the set editor or a Constructed collection,
+use the compact card filter bar or open **Filters**. Pick a search to
+start fresh. The current filter stays in place if
 you cancel or the search fails. **Filters** also shows why each card
 matched. Recent searches appear newest first and stay on this computer
 across restarts, not in the set or deck.

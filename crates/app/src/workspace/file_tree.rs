@@ -505,7 +505,6 @@ impl Workspace {
                     .flex_row()
                     .items_center()
                     .debug_selector(|| "tree-search".into())
-                    .gap_1p5()
                     .px_2()
                     .py_1p5()
                     .border_b_1()
@@ -530,13 +529,7 @@ impl Workspace {
                                     .when(self.is_set_editor(), |el| el.child(self.filter_button(cx))),
                             ),
                         ),
-                    )
-                    .when(self.is_set_editor(), |el| {
-                        el.child(crate::filters::recent_filters(
-                            &self.filters,
-                            self.widths.left < 230. * crate::zoom::get(cx),
-                        ))
-                    }),
+                    ),
             )
             .when(self.tree_filters_open, |el| {
                 el.child(

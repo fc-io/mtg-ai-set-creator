@@ -280,6 +280,8 @@ fn bar<V: 'static>(
     let mut groups = more_groups(&filter, &words.iter().map(String::as_str).collect::<Vec<_>>());
     groups.retain(|group| state.offers(group.criterion));
     let choose_sets = !state.sets().is_empty();
+    // Set and collection bars can replay searches; saved draft pools can't.
+    let has_history = state.agent.is_some();
     let hidden = hidden(&filter);
     let filtered = !filter.is_empty() || state.ai.is_some();
     let marked = !open && !hidden.is_empty();
@@ -326,7 +328,9 @@ fn bar<V: 'static>(
         .child(colours)
         .child(rarities)
         .child(toggle)
-        .when(id == "format-cards-filter", |el| el.child(crate::filters::recent_filters(filters, false)))
+        .when(has_history, |el| {
+            el.child(div().id((id, 41usize)).child(crate::filters::recent_filters(filters, narrow)))
+        })
         .when(filtered, |el| el.child(row::clear_button(id, filters)))
         .child(row::count(shown, total, filters, cx));
     // A row per criterion, on an inset panel as the Filters tab's sections

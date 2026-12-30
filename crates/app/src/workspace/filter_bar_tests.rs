@@ -594,6 +594,17 @@ fn recent_filters_replay_and_explain_refresh_without_the_agent_sidebar(cx: &mut 
         }
     };
     settle(cx);
+    let search = bounds("tree-search", cx).unwrap();
+    assert!(bounds("recent-filters", cx).is_none(), "no history beside the file search");
+    click("tree-filter-toggle", cx);
+    let history = bounds("recent-filters", cx).expect("the sidebar's compact card filters");
+    assert!(history.top() >= search.bottom());
+    click("tree-filter-toggle", cx);
+    assert!(bounds("recent-filters", cx).is_none());
+    workspace.update_in(cx, |w, window, cx| w.open_cards(crate::set_overview::CardsFocus::Filter, window, cx));
+    settle(cx);
+    let history = bounds("recent-filters", cx).expect("the overview's compact filter bar");
+    assert!(history.left() >= search.right());
     click("recent-filters", cx);
     settle(cx);
     assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_some());
