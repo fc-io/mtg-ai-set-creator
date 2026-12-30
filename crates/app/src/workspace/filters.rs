@@ -120,7 +120,7 @@ impl Workspace {
         self.tree_filters_open = false;
         self.filters = cx.new(|cx| {
             let mut state = FilterState::load(root);
-            state.follow_saved(cx);
+            state.follow_history(cx);
             state.agent = Some(self.agent.downgrade());
             state
         });

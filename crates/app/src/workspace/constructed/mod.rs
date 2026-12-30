@@ -452,7 +452,7 @@ impl Workspace {
         let filters = cx.new(|cx| {
             let mut filters = FilterState::load(&dir);
             filters.agent = Some(agent);
-            filters.follow_saved(cx);
+            filters.follow_history(cx);
             filters.history_scope(codes, &constructed.sets, cx);
             if let Some(sets) = sets {
                 filters.set_sets(sets, cx);
@@ -583,7 +583,7 @@ impl Workspace {
                 && let Some(collection) = constructed.collections.iter().find(|c| &c.folder == folder)
             {
                 filters.update(cx, |filters, cx| {
-                    filters.history_scope(&collection.format.sets, &constructed.sets, cx);
+                    filters.collection_sources(&collection.format.sets, &constructed.sets, cx);
                     filters.set_sets(sets.clone(), cx);
                 });
             }

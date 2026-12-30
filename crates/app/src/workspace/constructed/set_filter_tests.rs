@@ -281,10 +281,14 @@ fn recent_filters_follow_the_whole_format_even_before_opening_cards(cx: &mut Tes
     });
     cx.dispatch_action(OpenFilters);
     settle(cx);
+    assert!(!drawn("recent-filter-pin-0", cx));
+    assert!(!drawn("recent-filter-unpin-0", cx));
     assert!(drawn("recent-filter-0-Ready · 2 matches", cx), "not just the matching card from BET");
     click(cx, "recent-filter-pick-0".into());
     assert_eq!(shown(&view, "Both", cx).1, (2, 3));
     assert!(filters.read_with(cx, |s, _| s.with_search().is_empty()));
+    assert!(!drawn("ai-filter-refresh", cx));
+    assert!(!drawn("ai-filter-save", cx));
     click(cx, "recent-filters".into());
     settle(cx);
     assert!(drawn("recent-filter-0-Ready · 2 matches", cx));
@@ -303,4 +307,15 @@ fn recent_filters_follow_the_whole_format_even_before_opening_cards(cx: &mut Tes
     settle(cx);
     assert!(drawn("recent-filter-0-Needs refresh", cx));
     assert!(!drawn("recent-filter-0-Ready · 1 match", cx));
+    assert!(drawn("ai-filter-refresh-reason", cx));
+    assert!(!drawn("ai-filter-refresh", cx), "relink first");
+    fs::write(&format, "sets = ['ALP', 'BET']\n").unwrap();
+    view.update(cx, |w, cx| w.library_edited(cx));
+    settle(cx);
+    assert!(drawn("ai-filter-refresh-reason", cx));
+    assert!(drawn("ai-filter-refresh", cx));
+    click(cx, "ai-filter-refresh".into());
+    settle(cx);
+    assert_eq!(shown(&view, "Both", cx).1, (2, 3));
+    assert!(!drawn("ai-filter-refresh", cx));
 }

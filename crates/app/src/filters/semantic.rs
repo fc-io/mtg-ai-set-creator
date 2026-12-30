@@ -57,8 +57,6 @@ impl FilterState {
             self.set_search(String::new(), false, cx);
         }
         self.checking = None;
-        let identity = crate::agent::card_filter::reuse::canonical(&found.query);
-        self.pinned = self.store.saved().iter().any(|q| crate::agent::card_filter::reuse::canonical(q) == identity);
         self.ai = Some(Arc::new(found));
         self.notice = None;
         cx.set_global(Changed::Searched);
@@ -92,17 +90,6 @@ impl FilterState {
                 .ok();
             }
         }));
-    }
-
-    pub(super) fn keep(&mut self, query: &str, keep: bool, cx: &mut Context<Self>) {
-        self.notice = match self.store.save(query, keep) {
-            Ok(()) => {
-                cx.set_global(Changed::Pinned(query.to_owned(), keep));
-                None
-            }
-            Err(e) => Some(format!("Couldn't save filter: {e}")),
-        };
-        cx.notify();
     }
 }
 
@@ -174,28 +161,30 @@ pub(crate) fn search_bar(
     .debug_selector(|| "ai-filter-chip".into())
     .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx));
     row = row.child(chip);
-    if !narrow {
-        let saved = s.pinned;
-        let shared = state.clone();
-        row = row.child(
-            action((id, 781), if saved { "Unpin" } else { "Pin" }.into(), cx, move |_, cx| {
-                shared.update(cx, |s, cx| s.keep(&label, !saved, cx));
-            })
-            .debug_selector(|| "ai-filter-save".into()),
-        );
-        let shared = state.clone();
-        let label = ai.query.clone();
-        let stale = !ai.stale.is_empty();
-        row = row.child(action((id, 782), "Refresh".into(), cx, move |w, cx| {
-            let command = if stale { "/filter" } else { "/refresh-filter" };
-            ask(&shared, format!("{command} {label}"), w, cx);
-        }));
+    if !ai.stale.is_empty() {
+        let missing = s.missing_sets();
+        let reason = if let Some(codes) = missing {
+            format!("Relink {} to update this search.", codes.join(", "))
+        } else if s.collection.is_some() {
+            format!("Cards or sets changed: {}.", ai.stale.join(", "))
+        } else {
+            "The set changed since this search.".into()
+        };
+        row = row.child(div().debug_selector(|| "ai-filter-refresh-reason".into()).child(reason));
+        if missing.is_none() {
+            let shared = state.clone();
+            row = row.child(
+                action((id, 782), "Refresh".into(), cx, move |w, cx| {
+                    // Recheck only missing decisions and preserve the other criteria.
+                    ask(&shared, format!("/filter {label}"), w, cx);
+                })
+                .debug_selector(|| "ai-filter-refresh".into())
+                .tooltip(|w, cx| Tooltip::new("Update this search and keep your other filters").build(w, cx)),
+            );
+        }
     }
     if id == "set-filter" {
         row = row.child("Goals still count the whole set.");
-    }
-    if !ai.stale.is_empty() {
-        row = row.child(format!("Needs refresh: {}", ai.stale.join(", ")));
     }
     if let Some(notice) = &s.notice {
         row = row.child(notice.clone());

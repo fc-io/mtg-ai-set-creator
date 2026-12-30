@@ -573,7 +573,7 @@ fn a_red_zero_cost_creature_is_found_under_red_and_counted_for_the_goals(cx: &mu
 }
 
 #[gpui_kit::test]
-fn recent_filters_pin_replay_and_recheck_without_the_agent_sidebar(cx: &mut gpui_kit::TestAppContext) {
+fn recent_filters_replay_and_explain_refresh_without_the_agent_sidebar(cx: &mut gpui_kit::TestAppContext) {
     let dir = set_folder("name = 'Test'\ncode = 'TST'\n", &[("alpha", ALPHA), ("bears", BEARS)]);
     let cache = tempfile::tempdir().unwrap();
     let (workspace, cx) = open_on(dir.path(), cx);
@@ -597,10 +597,9 @@ fn recent_filters_pin_replay_and_recheck_without_the_agent_sidebar(cx: &mut gpui
     click("recent-filters", cx);
     settle(cx);
     assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_some());
-    click("recent-filter-pin-0", cx);
-    settle(cx);
-    assert!(bounds("recent-filter-unpin-0", cx).is_some());
-    assert_eq!(crate::filters::cache::Store(Some(cache.path().into())).saved(), ["creatures"]);
+    assert!(bounds("recent-filter-pin-0", cx).is_none());
+    assert!(bounds("recent-filter-unpin-0", cx).is_none());
+    assert!(bounds("ai-filter-refresh", cx).is_none());
     assert_eq!(filters.read_with(cx, |s, _| s.with_search().text), "alpha");
     click("recent-filter-pick-0", cx);
     settle(cx);
@@ -616,13 +615,28 @@ fn recent_filters_pin_replay_and_recheck_without_the_agent_sidebar(cx: &mut gpui
     });
     settle(cx);
     assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_some());
-    click("recent-filter-unpin-0", cx);
-    settle(cx);
-    assert!(bounds("recent-filter-pin-0", cx).is_some());
+    assert!(bounds("recent-filter-pin-0", cx).is_none());
+    assert!(bounds("recent-filter-unpin-0", cx).is_none());
+    assert!(bounds("ai-filter-save", cx).is_none());
+    assert!(bounds("ai-filter-refresh", cx).is_none());
     let path = dir.path().join("card/alpha.toml");
     std::fs::write(&path, "name = 'Alpha'\ntype_line = 'Instant'\n").unwrap();
     workspace.update_in(cx, |w, window, cx| w.files_changed([path].into(), window, cx));
     settle(cx);
     assert!(bounds("recent-filter-0-Needs refresh", cx).is_some());
     assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_none());
+    assert!(bounds("ai-filter-refresh-reason", cx).is_some());
+    assert!(bounds("ai-filter-refresh", cx).is_some());
+    filters.update(cx, |s, cx| s.change(|f| f.colors = "R".into(), cx));
+    settle(cx);
+    click("ai-filter-refresh", cx);
+    settle(cx);
+    filters.read_with(cx, |s, _| {
+        assert_eq!(s.filter().colors, "R");
+        let active = s.ai.as_ref().unwrap();
+        assert!(active.stale.is_empty());
+        assert_eq!(active.paths.len(), 1);
+    });
+    assert!(bounds("ai-filter-refresh", cx).is_none());
+    assert!(bounds("ai-filter-refresh-reason", cx).is_none());
 }

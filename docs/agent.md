@@ -87,16 +87,15 @@ searches with no matches. Look beside Search in the set editor or the
 compact filters in a Constructed collection, or open **Filters** in either
 mode. Pick a search to start fresh. The current filter stays in place if
 you cancel or the search fails. **Filters** also shows why each card
-matched. Pin a favorite to keep it at the top and use it in other sets.
-Unpinning removes the shortcut, not the search from its original history.
-History stays on this computer across restarts, not in the set or deck.
+matched. Recent searches appear newest first and stay on this computer
+across restarts, not in the set or deck.
 
 A current count covers all the sets being searched, before other filters.
-**Needs refresh** means a result is missing or out of date. Rerunning the
-search reuses unchanged decisions where possible, including cards that
-didn't match. New or edited cards may need another check. Changes to shared
-rules can require checking a whole set again. **Refresh** on a current
-result deliberately asks for a fresh answer.
+**Needs refresh** explains whether a set changed or the search hasn't
+covered every set yet. If a set is missing, relink it first. **Refresh**
+appears only when the active search needs an update. It keeps your other
+filters and reuses unchanged answers, including cards that didn't match.
+Changes to shared rules can require checking a whole set again.
 
 For example, after **Show all burn spells**, ask **Show all red burn
 spells**. The app can narrow the earlier answer by color without sending

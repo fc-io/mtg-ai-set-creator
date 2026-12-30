@@ -38,7 +38,6 @@ pub struct FilterState {
     store: cache::Store,
     /// A collection's full format, even if it has no Set picker or open Cards tab.
     collection: Option<history::Scope>,
-    pinned: bool,
     notice: Option<String>,
     checking: Option<Task<()>>,
     root: PathBuf,
@@ -78,7 +77,6 @@ impl FilterState {
             replacing: false,
             store: cache::Store::local(),
             collection: None,
-            pinned: false,
             notice: None,
             checking: None,
             root: root.to_path_buf(),
@@ -105,7 +103,6 @@ impl FilterState {
             replacing: false,
             store: cache::Store(None),
             collection: None,
-            pinned: false,
             notice: None,
             checking: None,
             root: PathBuf::new(),

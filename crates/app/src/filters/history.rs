@@ -2,12 +2,12 @@
 //! list watches for changes or asks the cache to check its source snapshots.
 use super::{
     FilterState,
-    cache::{Recent, Source},
+    cache::{Recent, Source, Status},
     semantic,
 };
-use crate::{agent::card_filter::reuse::canonical, theme, zoom::pt};
+use crate::{theme, zoom::pt};
 use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::{Button, ButtonVariants as _};
+use gpui_kit::component::button::Button;
 use gpui_kit::component::popover::{Popover, PopoverState};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -17,7 +17,6 @@ use std::path::PathBuf;
 /// Changes shared by windows, including edits in a collection's set editor.
 pub(super) enum Changed {
     Searched,
-    Pinned(String, bool),
     Edited(PathBuf),
 }
 impl Global for Changed {}
@@ -28,31 +27,22 @@ impl EventEmitter<SourcesChanged> for FilterState {}
 #[derive(Clone, PartialEq)]
 pub(super) struct Scope {
     roots: Vec<(String, PathBuf)>,
-    complete: bool,
+    pub(super) missing: Vec<String>,
 }
 
 impl FilterState {
-    pub(crate) fn follow_saved(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn follow_history(&mut self, cx: &mut Context<Self>) {
         cx.observe_global::<Changed>(|s, cx| {
-            match cx.global::<Changed>() {
-                Changed::Pinned(query, pinned)
-                    if s.ai.as_ref().is_some_and(|active| canonical(&active.query) == canonical(query)) =>
-                {
-                    s.pinned = *pinned;
-                    cx.notify();
-                }
-                Changed::Edited(path)
-                    if *path != s.root
-                        && !s
-                            .collection
-                            .as_ref()
-                            .is_some_and(|scope| scope.roots.iter().any(|(_, root)| root == path)) =>
+            if let Changed::Edited(path) = cx.global::<Changed>() {
+                if *path != s.root
+                    && !s.collection.as_ref().is_some_and(|scope| scope.roots.iter().any(|(_, root)| root == path))
                 {
                     return;
                 }
-                _ => {}
+                s.validate(cx);
+            } else {
+                s.history_changed(cx);
             }
-            s.history_changed(cx);
         })
         .detach();
     }
@@ -61,10 +51,15 @@ impl FilterState {
         cx.set_global(Changed::Edited(self.root.clone()));
     }
 
+    pub(super) fn missing_sets(&self) -> Option<&[String]> {
+        self.collection.as_ref().map(|scope| scope.missing.as_slice()).filter(|codes| !codes.is_empty())
+    }
+
     pub(crate) fn history_scope(&mut self, codes: &[String], sets: &card::play::Sets, cx: &mut Context<Self>) {
         let roots: Vec<_> =
             codes.iter().filter_map(|code| Some((code.clone(), sets.get(code)?.path.clone()))).collect();
-        let scope = Scope { complete: roots.len() == codes.len(), roots };
+        let missing = codes.iter().filter(|code| sets.get(code).is_none()).cloned().collect();
+        let scope = Scope { missing, roots };
         if self.collection.as_ref() != Some(&scope) {
             self.collection = Some(scope);
             self.history_changed(cx);
@@ -98,13 +93,13 @@ impl Rows {
                 None => (vec![Source::new(&root, None)], true),
                 Some(scope) => (
                     scope.roots.into_iter().map(|(code, path)| Source::new(&path, Some(code))).collect(),
-                    scope.complete,
+                    scope.missing.is_empty(),
                 ),
             };
             let mut rows = store.history(&sources);
             if !complete {
                 for row in &mut rows {
-                    row.count = None;
+                    row.status = Status::Unavailable;
                 }
             }
             rows
@@ -148,13 +143,26 @@ pub(super) struct List {
 impl List {
     fn row(&self, ix: usize, entry: &Recent, checking: bool, cx: &App) -> Div {
         let c = theme::colors(cx);
-        let status = match (checking, entry.count) {
-            (true, _) => "Checking…".into(),
-            (_, Some(n)) => format!("Ready · {}", crate::ui::count(n, "match", "matches")),
-            (_, None) => "Needs refresh".into(),
+        let (status, reason) = match (checking, entry.status) {
+            (true, _) => ("Checking…".into(), None),
+            (_, Status::Ready(n)) => (format!("Ready · {}", crate::ui::count(n, "match", "matches")), None),
+            (_, stale) => {
+                let why = match stale {
+                    Status::Changed => "Set contents changed",
+                    Status::Unchecked if self.state.read(cx).collection.is_some() => "Not checked in all sets",
+                    Status::Unchecked => "Not checked in this set",
+                    Status::Unavailable if self.state.read(cx).missing_sets().is_some() => "Relink missing sets first",
+                    Status::Unavailable => "Check the set files",
+                    Status::Ready(_) => unreachable!(),
+                };
+                ("Needs refresh".into(), Some(why))
+            }
         };
         let query = entry.query.clone();
-        let tip = format!("Replace filters with: {query}");
+        let tip = match reason {
+            Some(why) => format!("{query} · {why}"),
+            None => format!("Replace filters with: {query}"),
+        };
         let state = self.state.clone();
         let menu = self.menu.clone();
         let pick = div()
@@ -170,13 +178,19 @@ impl List {
             .child(div().truncate().text_color(c.text).text_size(theme::TEXT_UI_SIZE).child(query.clone()))
             .child(
                 div()
-                    .truncate()
-                    .when(self.menu.is_some() && !checking && entry.count.is_none(), |el| el.text_color(c.error))
-                    .debug_selector({
-                        let status = status.clone();
-                        move || format!("recent-filter-{ix}-{status}")
-                    })
-                    .child(status),
+                    .flex()
+                    .flex_wrap()
+                    .gap_1()
+                    .child(
+                        div()
+                            .when(self.menu.is_some() && reason.is_some(), |el| el.text_color(c.error))
+                            .debug_selector({
+                                let status = status.clone();
+                                move || format!("recent-filter-{ix}-{status}")
+                            })
+                            .child(status),
+                    )
+                    .children(reason.map(|why| div().child(format!("· {why}")))),
             )
             .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
             .on_click(move |_, window, cx| {
@@ -186,15 +200,7 @@ impl List {
                     menu.update(cx, |menu, cx| menu.dismiss(window, cx));
                 }
             });
-        let state = self.state.clone();
-        let (query, pinned) = (entry.query.clone(), entry.pinned);
-        let pin = Button::new(("ai-remove", ix))
-            .debug_selector(move || format!("recent-filter-{}-{ix}", if pinned { "unpin" } else { "pin" }))
-            .label(if pinned { "Unpin" } else { "Pin" })
-            .ghost()
-            .xsmall()
-            .on_click(move |_, _, cx| state.update(cx, |s, cx| s.keep(&query, !pinned, cx)));
-        div().flex().items_center().gap_1().child(pick).child(pin)
+        div().flex().child(pick)
     }
 }
 
@@ -227,16 +233,10 @@ impl RenderOnce for List {
             };
             list = list.child(div().px_2().py_1().child(message));
         }
-        let mut group = None;
+        if self.menu.is_none() {
+            list = list.child(div().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child("Recent filters"));
+        }
         for (ix, entry) in rows.entries.iter().enumerate() {
-            if group != Some(entry.pinned) {
-                group = Some(entry.pinned);
-                list = list.child(div().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child(if entry.pinned {
-                    "Pinned"
-                } else {
-                    "Recent filters"
-                }));
-            }
             list = list.child(self.row(ix, entry, checking, cx));
         }
         list

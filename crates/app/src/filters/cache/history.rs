@@ -5,16 +5,33 @@ use super::{Matches, Source, Store, key};
 use crate::agent::card_filter::reuse::canonical;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Recent {
     pub query: String,
-    pub pinned: bool,
-    /// A count is current only for a complete, unchanged selection of sets.
-    pub count: Option<usize>,
+    pub status: Status,
+}
+
+/// Even an empty result is current. Never present an incomplete count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Status {
+    Ready(usize),
+    Changed,
+    Unchecked,
+    Unavailable,
+}
+
+#[derive(Default)]
+struct Summary {
+    query: String,
+    used: u64,
+    checked: usize,
+    count: usize,
+    changed: bool,
+    unavailable: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -50,11 +67,10 @@ impl Store {
     /// even for a long history, and never invoke an agent to build the menu.
     pub(crate) fn history(&self, sources: &[Source]) -> Vec<Recent> {
         let Some(root) = &self.0 else { return Vec::new() };
-        let mut prompts = BTreeMap::<String, (u64, String, bool)>::new();
-        let mut totals = HashMap::<String, (usize, usize)>::new();
-        let pins = self.saved();
-        for query in &pins {
-            prompts.insert(canonical(query), (0, query.clone(), true));
+        let mut prompts = BTreeMap::<String, Summary>::new();
+        for query in self.legacy_queries() {
+            let identity = canonical(&query);
+            prompts.entry(identity).or_default().query = query;
         }
         for source in sources {
             let dir = directory(root, source);
@@ -77,28 +93,37 @@ impl Store {
                 if file != dir.join(format!("{}.json", key(&identity))) {
                     continue;
                 }
-                let (last, label, pinned) = prompts.entry(identity.clone()).or_default();
-                if !*pinned && (*last < item.used || label.is_empty()) {
-                    *label = item.query;
+                let summary = prompts.entry(identity).or_default();
+                if summary.used < item.used || summary.query.is_empty() {
+                    summary.query = item.query;
+                    summary.used = item.used;
                 }
-                *last = (*last).max(item.used);
-                let current = stamp.get_or_init(|| source.read().ok().map(|data| (data.stamp, data.cards.len())));
-                if current.as_ref().is_some_and(|(stamp, n)| *stamp == item.stamp && item.count <= *n) {
-                    let (sets, count) = totals.entry(identity).or_default();
-                    *sets += 1;
-                    *count += item.count;
+                match stamp.get_or_init(|| source.read().ok().map(|data| (data.stamp, data.cards.len()))) {
+                    Some((stamp, n)) if *stamp == item.stamp && item.count <= *n => {
+                        summary.checked += 1;
+                        summary.count += item.count;
+                    }
+                    Some(_) => summary.changed = true,
+                    None => summary.unavailable = true,
                 }
             }
         }
-        let mut rows = prompts
-            .into_iter()
-            .map(|(identity, (used, query, pinned))| {
-                let count = totals.get(&identity).and_then(|&(sets, count)| (sets == sources.len()).then_some(count));
-                (used, Recent { query, pinned, count })
+        let mut rows: Vec<_> = prompts.into_values().collect();
+        rows.sort_by_key(|row| std::cmp::Reverse(row.used));
+        rows.into_iter()
+            .map(|row| {
+                let status = if row.unavailable {
+                    Status::Unavailable
+                } else if row.changed {
+                    Status::Changed
+                } else if row.checked == sources.len() && row.checked > 0 {
+                    Status::Ready(row.count)
+                } else {
+                    Status::Unchecked
+                };
+                Recent { query: row.query, status }
             })
-            .collect::<Vec<_>>();
-        rows.sort_by_key(|(used, row)| (std::cmp::Reverse(row.pinned), std::cmp::Reverse(*used)));
-        rows.into_iter().map(|(_, row)| row).collect()
+            .collect()
     }
 }
 
@@ -129,7 +154,7 @@ mod tests {
     }
 
     #[test]
-    fn history_replays_after_restart_and_pins_do_not_mix_sets_with_the_same_code() {
+    fn history_replays_after_restart_and_legacy_queries_do_not_mix_sets_with_the_same_code() {
         let dir = tempfile::tempdir().unwrap();
         let a = fixture(&dir.path().join("A"));
         let b = fixture(&dir.path().join("B"));
@@ -138,27 +163,29 @@ mod tests {
         let history = || store().history(std::slice::from_ref(&src));
         let other = || store().history(&[Source::new(&b.root, None)]);
         let initial = run(&store(), &a, "Show all creatures");
-        assert_eq!(history(), [Recent { query: "creatures".into(), count: Some(1), pinned: false }]);
+        assert_eq!(history(), [Recent { query: "creatures".into(), status: Status::Ready(1) }]);
         assert!(other().is_empty());
-        store().save("creatures", true).unwrap();
+        let legacy = dir.path().join("filters").join(format!("{}.filter", key("creatures")));
+        fs::write(&legacy, "creatures").unwrap();
         run(&store(), &a, "/filter burn spells");
-        let pins = history();
-        assert_eq!(pins.len(), 2);
-        assert!(pins[0].pinned && pins[0].query == "creatures");
-        assert_eq!(pins[1].count, Some(0));
-        assert_eq!(other(), [Recent { query: "creatures".into(), count: None, pinned: true }]);
+        let rows = history();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0], Recent { query: "burn spells".into(), status: Status::Ready(0) });
+        assert_eq!(rows[1].query, "creatures");
+        assert_eq!(other(), [Recent { query: "creatures".into(), status: Status::Unchecked }]);
         let picked = run(&store(), &a, "/recent-filter creatures");
         assert!(picked.replace);
         assert_eq!(picked.paths.values().next().unwrap().why, initial.paths.values().next().unwrap().why);
-        store().save("creatures", false).unwrap();
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), "creatures");
+        fs::remove_file(legacy).unwrap();
         assert!(other().is_empty());
         assert_eq!(history().len(), 2);
-        assert!(!history()[0].pinned);
+        assert_eq!(history()[0].query, "creatures");
         fs::write(a.root.join("card/a.toml"), "name='Scout'\ntype_line='Instant'").unwrap();
-        assert!(history().iter().all(|row| row.count.is_none()));
+        assert!(history().iter().all(|row| row.status == Status::Changed));
         run(&store(), &a, "/recent-filter creatures");
-        assert_eq!(history()[0].count, Some(0));
-        assert_eq!(history()[1].count, None);
+        assert_eq!(history()[0].status, Status::Ready(0));
+        assert_eq!(history()[1].status, Status::Changed);
         assert!(!a.root.join("history").exists());
     }
 
@@ -172,15 +199,15 @@ mod tests {
         let mut results = run(&store, &a, "Show all creatures");
         results.portions[0].source = sources[0].clone();
         store.record(&results).unwrap();
-        assert_eq!(store.history(&sources)[0].count, None);
+        assert_eq!(store.history(&sources)[0].status, Status::Unchecked);
         let mut second = run(&store, &b, "Show all creatures");
         second.portions[0].source = sources[1].clone();
         results.portions.extend(second.portions);
         store.record(&results).unwrap();
-        assert_eq!(store.history(&sources)[0].count, Some(2));
+        assert_eq!(store.history(&sources)[0].status, Status::Ready(2));
         fs::remove_file(b.root.join("card/a.toml")).unwrap();
-        assert_eq!(store.history(&sources)[0].count, None);
-        assert_eq!(store.history(&sources[..1])[0].count, Some(1));
+        assert_eq!(store.history(&sources)[0].status, Status::Changed);
+        assert_eq!(store.history(&sources[..1])[0].status, Status::Ready(1));
     }
 
     #[test]
@@ -198,20 +225,23 @@ mod tests {
         assert!(Request::parse("/recent-filter foo\nand change the set", None).is_none());
     }
     #[test]
-    fn equivalent_wording_preserves_the_pin_and_a_narrower_query_is_separate() {
+    fn equivalent_legacy_queries_merge_without_reordering_recent_searches() {
         let dir = tempfile::tempdir().unwrap();
         let a = fixture(&dir.path().join("A"));
         let store = Store(Some(dir.path().join("filters")));
         let sources = [Source::new(&a.root, None)];
         run(&store, &a, "Show all burn spells");
-        store.save("burn spells", true).unwrap();
+        let legacy = dir.path().join("filters").join(format!("{}.filter", key("burn spells")));
+        fs::write(&legacy, "burn spells").unwrap();
         run(&store, &a, "/filter ALL  Burn  Spells?");
         run(&store, &a, "Show all red burn spells");
         let rows = store.history(&sources);
         assert_eq!(rows.len(), 2);
-        assert_eq!(rows[0], Recent { query: "burn spells".into(), count: Some(0), pinned: true });
-        assert_eq!(rows[1].query, "red burn spells");
-        store.save("ALL Burn Spells", false).unwrap();
-        assert!(store.saved().is_empty());
+        assert_eq!(rows[0].query, "red burn spells");
+        assert_eq!(canonical(&rows[1].query), "burn spells");
+        assert_eq!(rows[1].status, Status::Ready(0));
+        assert_eq!(fs::read_to_string(legacy).unwrap(), "burn spells");
+        fs::write(a.root.join("set.toml"), "not valid toml [").unwrap();
+        assert!(store.history(&sources).iter().all(|row| row.status == Status::Unavailable));
     }
 }

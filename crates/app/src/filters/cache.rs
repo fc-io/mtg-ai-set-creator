@@ -1,4 +1,4 @@
-//! Saved definitions are global to this installation. Results are per
+//! Older saved definitions are local to this installation. Results are per
 //! (definition, set folder), never keyed by a set code alone. Nothing
 //! lives in a shared set, a play collection, or a chat session.
 use crate::agent::{
@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 mod history;
-pub(crate) use history::Recent;
+pub(crate) use history::{Recent, Status};
 mod reuse;
 #[cfg(test)]
 mod reuse_tests;
@@ -199,7 +199,8 @@ impl Store {
         Self(crate::recent::file().and_then(|path| Some(path.parent()?.join("card-filters"))))
     }
 
-    pub fn saved(&self) -> Vec<String> {
+    /// Keep old .filter files readable as ordinary history entries.
+    fn legacy_queries(&self) -> Vec<String> {
         let Some(dir) = &self.0 else { return Vec::new() };
         let mut saved = Vec::new();
         for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -215,24 +216,6 @@ impl Store {
         }
         saved.sort();
         saved
-    }
-
-    pub fn save(&self, query: &str, keep: bool) -> Result<()> {
-        let dir = self.0.as_ref().context("No local filter folder is available.")?;
-        std::fs::create_dir_all(dir)?;
-        let identity = card_filter::reuse::canonical(query);
-        let existing = self.saved().into_iter().filter(|q| card_filter::reuse::canonical(q) == identity);
-        if keep {
-            let path = dir.join(format!("{}.filter", key(query)));
-            card::project::atomic_write(&path, query)?;
-        }
-        // Previous releases stored the exact label; unpin its equivalents too.
-        for previous in existing {
-            if !keep || previous != query {
-                std::fs::remove_file(dir.join(format!("{}.filter", key(&previous))))?;
-            }
-        }
-        Ok(())
     }
 
     fn path(&self, source: &Source, version: &str, query: &str, offline: bool) -> Option<PathBuf> {
@@ -350,7 +333,7 @@ impl Store {
                 " Instants or sorceries that can deal direct damage to an opponent, including Adventure spells.",
             );
         }
-        report.push_str(" Open Filters for match details or to pin this filter.");
+        report.push_str(" Open Filters for match details.");
         if let Err(error) = self.record(&found) {
             report.push_str(&format!(" Couldn’t save filter history: {error}"));
         }
@@ -461,8 +444,11 @@ mod tests {
             .unwrap()
             .unwrap()
         };
-        store.save("creatures", true).unwrap();
-        assert_eq!(Store(store.0.clone()).saved(), ["creatures"]);
+        let dir = store.0.as_ref().unwrap();
+        fs::create_dir_all(dir).unwrap();
+        let legacy = dir.join(format!("{}.filter", key("creatures")));
+        fs::write(&legacy, "creatures").unwrap();
+        assert_eq!(Store(store.0.clone()).legacy_queries(), ["creatures"]);
         assert_eq!(run(&project, "creatures", false).0.paths.len(), 1);
         let (mut both, report) = run(&collection, "creatures", false);
         assert!(report.contains("Reused 1 of 2"));
@@ -485,8 +471,9 @@ mod tests {
         assert_eq!(both.paths.len(), 1);
         assert!(both.paths.contains_key(std::path::Path::new("ONE:twin")));
         assert!(!run(&collection, "creatures", true).1.contains("Reused"));
-        store.save("creatures", false).unwrap();
-        assert!(store.saved().is_empty());
+        assert_eq!(fs::read_to_string(&legacy).unwrap(), "creatures");
+        fs::remove_file(legacy).unwrap();
+        assert!(store.legacy_queries().is_empty());
     }
 
     /// A set reached through a link is the same set, as one spelled with
