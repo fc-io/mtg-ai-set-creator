@@ -206,16 +206,20 @@ impl Set {
     }
 }
 
-/// Whether `path`'s real location is inside `root` (already canonical).
 /// The file's inode: a file written anew (through a temporary file) is
 /// another file.
+#[cfg(unix)]
 fn inode(meta: &std::fs::Metadata) -> u64 {
-    #[cfg(unix)]
-    return std::os::unix::fs::MetadataExt::ino(meta);
-    #[cfg(not(unix))]
-    return 0;
+    std::os::unix::fs::MetadataExt::ino(meta)
 }
 
+/// Windows has none to compare: its size and time have to do.
+#[cfg(not(unix))]
+fn inode(_meta: &std::fs::Metadata) -> u64 {
+    0
+}
+
+/// Whether `path`'s real location is inside `root` (already canonical).
 fn inside(root: &Path, path: &Path) -> bool {
     card::platform::canonical(path).is_ok_and(|real| real.starts_with(root))
 }

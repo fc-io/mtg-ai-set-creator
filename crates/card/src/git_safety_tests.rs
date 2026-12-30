@@ -30,12 +30,14 @@ fn set(dir: &Path, shared: bool) -> PathBuf {
     root
 }
 
+#[cfg(unix)]
 fn git_dir(root: &Path, shared: bool) -> PathBuf {
     root.join(if shared { ".git" } else { ".mtg/history.git" })
 }
 
 /// Adds `text` to the config at `config`, as a folder from elsewhere
 /// can bring it.
+#[cfg(unix)]
 fn plant(config: &Path, text: &str) {
     let mut all = fs::read_to_string(config).unwrap();
     all.push_str(text);
@@ -51,12 +53,14 @@ fn program(dir: &Path, marker: &Path, tag: &str) -> String {
     path.display().to_string()
 }
 
+#[cfg(unix)]
 fn ran(marker: &Path) -> String {
     fs::read_to_string(marker).unwrap_or_default()
 }
 
 /// A commit on top of `HEAD` carrying a signature, as a repository from
 /// elsewhere can hold: `git log` verifies it when `log.showSignature`.
+#[cfg(unix)]
 fn signed_commit(git_dir: &Path, root: &Path) {
     let run = |args: &[&str], input: Option<&str>| {
         let mut command = crate::git::command();
@@ -80,6 +84,7 @@ fn signed_commit(git_dir: &Path, root: &Path) {
 }
 
 /// What a set's history does on opening, an edit and reading versions.
+#[cfg(unix)]
 fn use_history(root: &Path) -> anyhow::Result<()> {
     let history = History::open(root)?;
     fs::write(root.join("card/bear.toml"), "name = \"Big Bear\"\n").unwrap();

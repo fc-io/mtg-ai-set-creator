@@ -409,6 +409,7 @@ impl ArtBackend for CodexArtBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::art::role::{Role, RoleImage};
 
     #[test]

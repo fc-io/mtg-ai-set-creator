@@ -787,6 +787,7 @@ mod tests {
 
     /// Adds `text` to the repository config at `config`, as a folder from
     /// elsewhere can bring it.
+    #[cfg(unix)]
     pub(crate) fn plant(config: &std::path::Path, text: &str) {
         let mut all = std::fs::read_to_string(config).unwrap();
         all.push_str(text);

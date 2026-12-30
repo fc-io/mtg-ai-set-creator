@@ -34,6 +34,7 @@ pub(super) fn new_set() -> (TempDir, History) {
 }
 
 /// A set shared on GitHub: its own `.git`, its files committed.
+#[cfg(unix)]
 pub(super) fn shared_set() -> (TempDir, History) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();

@@ -176,6 +176,7 @@ fn hex(bytes: &[u8]) -> String {
 /// Tests only: forgets what this run wrote to the merge state at `state`,
 /// as a new run of the app would.
 #[cfg(test)]
+#[cfg(unix)]
 pub(crate) fn forget_this_run(state: &Path) {
     WRITTEN.lock().unwrap_or_else(|e| e.into_inner()).remove(state);
 }

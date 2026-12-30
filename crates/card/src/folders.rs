@@ -145,6 +145,7 @@ pub(crate) fn mono_now() -> std::time::Instant {
 #[cfg(test)]
 pub(crate) mod test_clock {
     use std::cell::Cell;
+    #[cfg(unix)]
     use std::path::Path;
     #[cfg(unix)]
     use std::time::SystemTime;

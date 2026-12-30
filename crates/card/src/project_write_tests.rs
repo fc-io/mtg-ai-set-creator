@@ -11,6 +11,7 @@ fn names(dir: &Path) -> Vec<String> {
 }
 
 /// A set's card folder with `bear.toml`, and a file outside the set.
+#[cfg(unix)]
 fn set_and_outside() -> (tempfile::TempDir, PathBuf, PathBuf) {
     let dir = tempfile::tempdir().unwrap();
     let cards = dir.path().join("set/card");

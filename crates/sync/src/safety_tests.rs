@@ -16,11 +16,13 @@ fn program(dir: &Path, marker: &Path, tag: &str) -> String {
     path.display().to_string()
 }
 
+#[cfg(unix)]
 fn ran(marker: &Path) -> String {
     std::fs::read_to_string(marker).unwrap_or_default()
 }
 
 /// Adds `text` to `person`'s `.git/config`.
+#[cfg(unix)]
 fn plant_config(person: &Person, text: &str) {
     let config = person.root.join(".git/config");
     let mut all = std::fs::read_to_string(&config).unwrap();
@@ -94,6 +96,7 @@ fn stand_in_ssh(dir: &Path) -> PathBuf {
 }
 
 /// `person`'s remote as an ssh address, `ssh://` or the short form.
+#[cfg(unix)]
 fn over_ssh(person: &Person, remote: &str, short: bool) {
     let url = if short { format!("stand-in.invalid:{remote}") } else { format!("ssh://stand-in.invalid{remote}") };
     person.repo.set_config("remote.origin.url", &url).unwrap();
@@ -308,6 +311,7 @@ fn a_program_the_set_brought_never_runs_through_an_empty_path_entry() {
 /// As the app runs, without this test runner's own `GIT_CONFIG_PARAMETERS`
 /// (which turns git's housekeeping off): housekeeping on, but never
 /// detached, so nothing a test starts outlives it.
+#[cfg(unix)]
 fn housekeeping_on<T>(work: impl FnOnce() -> T) -> T {
     let params = std::ffi::OsStr::new("'gc.autoDetach=false' 'maintenance.autoDetach=false'");
     card::git::with_env(&[("GIT_CONFIG_PARAMETERS", Some(params))], work)
@@ -316,6 +320,7 @@ fn housekeeping_on<T>(work: impl FnOnce() -> T) -> T {
 /// `person`'s repository in two packs, with an unreachable object an hour
 /// old: what `gc --auto` acts on under a set's `gc.autoPackLimit = 1` and
 /// prunes under its `gc.pruneExpire = now`. Its path.
+#[cfg(unix)]
 fn two_packs_and_an_unreachable_object(person: &Person) -> PathBuf {
     person.repo.git(&["repack", "-q", "-d"]).unwrap();
     person.write("card/llanowar_elves.toml", "name = \"Llanowar Elves\"\n");
@@ -328,6 +333,7 @@ fn two_packs_and_an_unreachable_object(person: &Person) -> PathBuf {
     path
 }
 
+#[cfg(unix)]
 const HOUSEKEEPING: &str =
     "[maintenance]\n\tstrategy = gc\n[gc]\n\tauto = 1\n\tautoPackLimit = 1\n\tpruneExpire = now\n";
 
@@ -449,6 +455,7 @@ fn token_for_downloads() {
 
 /// Whether the stand-in ssh's log shows the token in any environment it
 /// was given.
+#[cfg(unix)]
 fn token_seen(log: &Path) -> bool {
     let log = std::fs::read_to_string(log).unwrap_or_default();
     log.contains("Authorization") || log.contains("extraheader")

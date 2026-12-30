@@ -450,6 +450,7 @@ static CHECKED: std::sync::Mutex<Vec<std::path::PathBuf>> = std::sync::Mutex::ne
 /// Tests only: forgets that the set whose repository is `git_dir` was
 /// opened in this run, as a new run of the app would.
 #[cfg(test)]
+#[cfg(unix)]
 pub(crate) fn forget_opened(git_dir: &Path) {
     CHECKED.lock().unwrap_or_else(|e| e.into_inner()).retain(|checked| checked != git_dir);
 }
