@@ -504,7 +504,14 @@ impl CardTab {
             )
             .child(self.render_art_style_menus(cx))
             .children(errors.into_iter().map(|(_, error)| {
-                div().mx_2().mb_1().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.error).child(error)
+                div()
+                    .id(error.clone())
+                    .mx_2()
+                    .mb_1()
+                    .text_size(theme::TEXT_UI_SM_SIZE)
+                    .text_color(colors.error)
+                    .child(error)
+                    .test_support()
             }))
             .when(self.art_versions.is_empty() && pending_art.is_empty(), |el| {
                 el.child(

@@ -24,7 +24,16 @@ use crate::{dropdown, theme};
 pub const LABEL: &str = "Generate with Reference";
 
 /// What has to be ticked before a person's photo is sent.
-pub const CONSENT: &str = "This is me, or I have the person's permission, and they're an adult.";
+pub const CONSENT: &str = "This is me, or the person has given me permission to use their photo like this, including \
+     sending it to OpenAI.";
+
+/// The title when the image is a person's photo.
+pub const PERSON_TITLE: &str = "Use a photo of a real person";
+
+/// What a person's photo is never for ([`crate::art::prompt::PERSON_SAFETY`]
+/// asks the model).
+pub const NEVER: &str =
+    "Never use this for nude, sexual or humiliating images of anyone. The app asks the AI not to make them.";
 
 pub enum PhotoEvent {
     Generate,
@@ -36,8 +45,9 @@ pub struct PhotoDialog {
     /// The picked file's name, to see it is the right one.
     file: SharedString,
     card: SharedString,
-    /// The art backend's name when it was asked ([`recipient`]).
-    backend: String,
+    /// Who gets the image, as they were told
+    /// ([`crate::art::model_line::recipient`]).
+    recipient: String,
     role: Role,
     take: Entity<InputState>,
     consent: bool,
@@ -58,12 +68,6 @@ pub fn refusal(name: &str) -> String {
     format!("{name} can't use a reference image. Switch to Codex or OpenAI in Settings ▸ AI.")
 }
 
-/// Who gets the image with the art backend `name`: Codex's images are
-/// drawn by OpenAI too.
-pub fn recipient(name: &str) -> String {
-    if name.starts_with("Codex") { format!("OpenAI, through {name},") } else { name.to_string() }
-}
-
 /// The selector of `role`'s item in the menu, for tests.
 pub fn role_selector(role: Role) -> String {
     format!("reference-role-{role:?}")
@@ -74,7 +78,7 @@ impl PhotoDialog {
         image: Photo,
         file: SharedString,
         card: SharedString,
-        backend: String,
+        recipient: String,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -83,7 +87,7 @@ impl PhotoDialog {
             image: Arc::new(image),
             file,
             card,
-            backend,
+            recipient,
             role: Role::default(),
             take,
             consent: false,
@@ -105,12 +109,36 @@ impl PhotoDialog {
         self.consent || !self.role.needs_consent()
     }
 
-    /// The image and what it is for, if it can be sent and `backend` is
+    /// The title for the role picked.
+    pub fn title(&self) -> &'static str {
+        if self.role.needs_consent() { PERSON_TITLE } else { LABEL }
+    }
+
+    /// What the dialog says of the image, a paragraph each.
+    pub fn notice(&self) -> Vec<String> {
+        let (card, recipient) = (&self.card, &self.recipient);
+        if self.role.needs_consent() {
+            return vec![
+                format!("The person in this photo becomes the main character in the art for {card}."),
+                format!(
+                    "The photo is sent to {recipient} to create the image, and is handled under their terms. This \
+                     app doesn't save the photo; next time you choose it again."
+                ),
+                NEVER.into(),
+            ];
+        }
+        vec![format!(
+            "The image is sent to {recipient} to create the art, and is handled under their terms. This app doesn't \
+             save the image; next time you choose it again."
+        )]
+    }
+
+    /// The image and what it is for, if it can be sent and `recipient` is
     /// the one the person was told of; with another, they are told of that
     /// and asked again.
-    pub fn agreed(&mut self, backend: &str, cx: &mut Context<Self>) -> Option<RoleImage> {
-        if self.backend != backend {
-            self.backend = backend.to_string();
+    pub fn agreed(&mut self, recipient: &str, cx: &mut Context<Self>) -> Option<RoleImage> {
+        if self.recipient != recipient {
+            self.recipient = recipient.to_string();
             self.consent = false;
             cx.notify();
             return None;
@@ -165,6 +193,11 @@ impl Render for PhotoDialog {
         let colors = theme::colors(cx);
         let note = |text: String| div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_muted).child(text);
         let field = |label: &'static str| div().w(px(150.)).flex_none().child(label);
+        // Its text is its id, for the tests to find.
+        let says = |text: String| {
+            let text = SharedString::from(text);
+            div().id(text.clone()).child(text).test_support()
+        };
         let person = self.role.needs_consent();
         div()
             .id("photo-dialog")
@@ -192,7 +225,7 @@ impl Render for PhotoDialog {
                     .py_2()
                     .border_b_1()
                     .border_color(colors.border_variant)
-                    .child(div().flex_1().font_weight(FontWeight::SEMIBOLD).child(LABEL))
+                    .child(says(self.title().into()).flex_1().font_weight(FontWeight::SEMIBOLD))
                     .child(
                         Button::new("photo-close")
                             .label("×")
@@ -208,7 +241,7 @@ impl Render for PhotoDialog {
                     .gap_2()
                     .px_4()
                     .py_3()
-                    .child(format!("New art for {}", self.card))
+                    .when(!person, |el| el.child(format!("New art for {}", self.card)))
                     .child(note(format!("{} · {} × {}", self.file, self.image.width, self.image.height)))
                     .child(
                         div()
@@ -219,7 +252,8 @@ impl Render for PhotoDialog {
                             .child(field("Use it for"))
                             .child(self.role_menu(cx)),
                     )
-                    .child(note(self.role.hint().into()))
+                    // For a person the notice below says it.
+                    .when(!person, |el| el.child(note(self.role.hint().into())))
                     .child(
                         div()
                             .flex()
@@ -230,11 +264,7 @@ impl Render for PhotoDialog {
                             .child(div().flex_1().child(Input::new(&self.take).small())),
                     )
                     .child(note("Optional. The card's art prompt and art style decide the rest.".into()))
-                    .child(div().pt_1().child(format!(
-                        "The image is sent to {} to make this art. This app doesn't save it: next time, you pick it \
-                         again.",
-                        recipient(&self.backend)
-                    )))
+                    .children(self.notice().into_iter().map(|text| says(text).pt_1()))
                     .when(!person, |el| el.child(note("For a person's likeness, choose Main character.".into())))
                     .when(person, |el| {
                         el.child(div().pt_1().child(
@@ -269,14 +299,5 @@ impl Render for PhotoDialog {
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PhotoEvent::Generate))),
                     ),
             )
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn says_who_gets_the_image() {
-        assert_eq!(super::recipient("Codex (ChatGPT)"), "OpenAI, through Codex (ChatGPT),");
-        assert_eq!(super::recipient("OpenAI gpt-image-2.6-sunburst"), "OpenAI gpt-image-2.6-sunburst");
     }
 }

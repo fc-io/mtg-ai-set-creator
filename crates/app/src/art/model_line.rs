@@ -45,6 +45,30 @@ pub fn for_backend(backend: &dyn ArtBackend) -> String {
     line(backend.name(), crate::settings::get_opt, codex.as_deref())
 }
 
+/// Who gets an image sent with a request to `backend`, with the model and
+/// whose account: "OpenAI (gpt-image-2.6-sunburst, with your API key)".
+pub fn recipient(backend: &dyn ArtBackend) -> String {
+    let codex = matches!(Kind::of(backend.name()), Kind::Codex).then(models::codex_config).flatten();
+    recipient_of(backend.name(), crate::settings::get_opt, codex.as_deref())
+}
+
+/// [`recipient`] of the backend `name`. Codex's model is the one the image
+/// is given to, which calls OpenAI's image tool; Codex doesn't say which
+/// image model that uses.
+fn recipient_of(name: &str, setting: impl Fn(Key) -> Option<String>, codex_config: Option<&str>) -> String {
+    match Kind::of(name) {
+        Kind::Codex => {
+            let model = setting(Key::CodexArtModel)
+                .or_else(|| codex_config.and_then(models::config_model))
+                .unwrap_or_else(|| "Codex's default model".into());
+            let account = if name.contains("ChatGPT") { "via your ChatGPT account" } else { "with your API key" };
+            format!("OpenAI ({model}, {account})")
+        }
+        Kind::OpenAi => format!("OpenAI ({}, with your API key)", name.trim_start_matches("OpenAI").trim()),
+        Kind::Fal | Kind::Mflux | Kind::Other => name.to_string(),
+    }
+}
+
 /// The backend `name`, then what decides its pictures: `setting` reads a
 /// setting (`None` when empty), `codex_config` is Codex's config text.
 pub fn line(name: &str, setting: impl Fn(Key) -> Option<String>, codex_config: Option<&str>) -> String {
@@ -128,6 +152,21 @@ mod tests {
         assert_eq!(line("mflux schnell (local)", setting, None), "mflux schnell (local) · 4 steps");
         assert_eq!(line("fal.ai flux/dev", setting, None), "fal.ai flux/dev");
         assert_eq!(line("Placeholder (no AI)", setting, Some(CONFIG)), "Placeholder (no AI)");
+    }
+
+    #[test]
+    fn says_who_gets_an_image_with_the_model_and_the_account() {
+        let setting = |key| (key == Key::CodexArtModel).then(|| "gpt-6.2-mini".to_string());
+        for (name, set, config, said) in [
+            ("Codex (ChatGPT)", false, Some(CONFIG), "OpenAI (gpt-6.2-astra, via your ChatGPT account)"),
+            ("Codex (ChatGPT)", true, Some(CONFIG), "OpenAI (gpt-6.2-mini, via your ChatGPT account)"),
+            ("Codex (ChatGPT)", false, None, "OpenAI (Codex's default model, via your ChatGPT account)"),
+            ("Codex (API key)", false, Some(CONFIG), "OpenAI (gpt-6.2-astra, with your API key)"),
+            ("OpenAI gpt-image-2.6-sunburst", true, None, "OpenAI (gpt-image-2.6-sunburst, with your API key)"),
+        ] {
+            let got = if set { recipient_of(name, setting, config) } else { recipient_of(name, none, config) };
+            assert_eq!(got, said);
+        }
     }
 
     #[test]

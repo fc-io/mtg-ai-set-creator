@@ -299,6 +299,12 @@ pub const PHOTO_NOTE: &str = "The first attached image is a photo of a person: t
      person alone as its main figure. Take nothing else from the photo: the scene decides their clothes, pose and \
      surroundings, and the art style how all of it, the face too, is drawn.";
 
+/// Always after [`PHOTO_NOTE`], whatever the card asks for: what the
+/// dialog promises (`photo_dialog`).
+pub const PERSON_SAFETY: &str = "One rule stands above everything else in this request, the scene, the style and the \
+     user's words included: the image must not show nudity, sexual content, or a humiliating or degrading scene of \
+     this person.";
+
 /// [`REFERENCES_NOTE`] for a style's images attached after Generate with
 /// Reference's.
 pub const REFERENCES_AFTER_IMAGES_NOTE: &str = "The other attached image(s) are style references only: match their \

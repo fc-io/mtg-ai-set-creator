@@ -96,10 +96,10 @@ impl Workspace {
             .and_then(|tab| tab.read(cx).card().and_then(|card| card.face(face)).map(|card| card.name.clone()))
             .filter(|name| !name.trim().is_empty())
             .unwrap_or_else(|| "this card".into());
-        let backend = self.art_backend.name().to_string();
+        let recipient = crate::art::model_line::recipient(self.art_backend.as_ref());
         self.switcher = None;
         self.palette = None;
-        let dialog = cx.new(|cx| PhotoDialog::new(photo, file.into(), card.into(), backend, window, cx));
+        let dialog = cx.new(|cx| PhotoDialog::new(photo, file.into(), card.into(), recipient, window, cx));
         let events = cx.subscribe_in(&dialog, window, |this, _, event: &PhotoEvent, window, cx| match event {
             PhotoEvent::Cancel => this.close_photo_dialog(window, cx),
             PhotoEvent::Generate => this.send_photo(window, cx),
@@ -120,8 +120,8 @@ impl Workspace {
     /// backend that draws now.
     fn send_photo(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asked) = &self.photo_art else { return };
-        let backend = self.art_backend.name().to_string();
-        let Some(image) = asked.dialog.update(cx, |dialog, cx| dialog.agreed(&backend, cx)) else { return };
+        let recipient = crate::art::model_line::recipient(self.art_backend.as_ref());
+        let Some(image) = asked.dialog.update(cx, |dialog, cx| dialog.agreed(&recipient, cx)) else { return };
         let (card, face, prompt) = (asked.card.clone(), asked.face, asked.prompt);
         self.close_photo_dialog(window, cx);
         // Another set was opened meanwhile: the card isn't this one's.

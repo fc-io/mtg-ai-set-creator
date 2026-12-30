@@ -64,7 +64,7 @@ impl Role {
     pub fn note(self, n: usize) -> String {
         const STYLE: &str = "The art style below decides how everything is drawn.";
         let what = match self {
-            Role::Character => return super::prompt::PHOTO_NOTE.to_string(),
+            Role::Character => return format!("{} {}", super::prompt::PHOTO_NOTE, super::prompt::PERSON_SAFETY),
             Role::Subject => format!(
                 "Image {n} shows a creature, animal or object that belongs in this illustration. Keep what makes it \
                  recognizable: shape, proportions, markings, colors and materials. If the scene names a creature or \
@@ -142,7 +142,13 @@ mod tests {
     #[test]
     fn each_role_has_its_own_words() {
         let mut notes: Vec<String> = Role::ALL.iter().map(|role| role.note(1)).collect();
-        assert_eq!(notes[0], crate::art::prompt::PHOTO_NOTE);
+        assert!(notes[0].starts_with(crate::art::prompt::PHOTO_NOTE));
+        for (role, note) in Role::ALL.iter().zip(&notes) {
+            assert_eq!(note.contains(crate::art::prompt::PERSON_SAFETY), *role == Role::Character, "{role:?}");
+        }
+        for ruled_out in ["nudity", "sexual content", "humiliating or degrading"] {
+            assert!(notes[0].contains(ruled_out), "{ruled_out}");
+        }
         for (role, note) in Role::ALL.iter().zip(&notes).skip(1) {
             assert!(note.contains("mage 1 "), "{role:?}: {note}");
             assert!(note.ends_with("The art style below decides how everything is drawn."), "{role:?}");

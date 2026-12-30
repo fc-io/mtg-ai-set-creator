@@ -393,7 +393,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   profile); a written art prompt is drawn as written ([art.md](art.md#framing)).
 - **Generate with Reference** takes one thing from an image you pick: a
   person or pet, an object, the composition, the place, the colors, or a
-  sketch to finish, with Codex or OpenAI; the app doesn't save the image
+  sketch to finish, with Codex or OpenAI; the app doesn't save the image,
+  and asks for the person's permission before a real person's photo is sent
   ([art.md](art.md#generate-with-reference)).
   The newest image becomes the card's art as it arrives ([art.md](art.md)).
 - **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one

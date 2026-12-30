@@ -44,6 +44,35 @@ impl std::fmt::Display for TimedOut {
 
 impl std::error::Error for TimedOut {}
 
+/// A process that exited with an error, with what it wrote to stdout
+/// (Codex's events, which say why).
+#[derive(Debug)]
+pub struct Failed {
+    message: String,
+    pub out: Vec<u8>,
+}
+
+impl std::fmt::Display for Failed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Failed {}
+
+/// An API that wouldn't draw what it was asked, over its content rules,
+/// with its own reason ([`readable`]).
+#[derive(Debug)]
+pub struct Refused(pub String);
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "refused to make this image: {}", self.0)
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// [`run`], killing the process if it runs longer than `timeout`, its
 /// exit included (a [`TimedOut`] error).
 pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Duration>) -> anyhow::Result<Vec<u8>> {
@@ -79,7 +108,8 @@ pub async fn run_for(mut command: Command, input: Vec<u8>, timeout: Option<Durat
                         .filter(|text| !text.is_empty())
                         .collect::<Vec<_>>()
                         .join("\n");
-                    bail!("{program} failed ({status}): {}", last_lines(&detail, 6))
+                    let message = format!("{program} failed ({status}): {}", last_lines(&detail, 6));
+                    Err(Failed { message, out }.into())
                 }
             }
         })();
@@ -134,7 +164,7 @@ pub async fn post_json(url: &str, headers: &[String], body: &serde_json::Value) 
     drop(file);
     let (status, body) = split_status(&out?)?;
     if !(200..300).contains(&status) {
-        bail!("HTTP {status}: {}", api_message(&body));
+        return Err(http_error(status, &body));
     }
     Ok(body)
 }
@@ -165,7 +195,7 @@ pub async fn post_form(
     drop(temps);
     let (status, body) = split_status(&out?)?;
     if !(200..300).contains(&status) {
-        bail!("HTTP {status}: {}", api_message(&body));
+        return Err(http_error(status, &body));
     }
     Ok(body)
 }
@@ -198,6 +228,40 @@ pub fn api_message(body: &[u8]) -> String {
         .unwrap_or_else(|| text.chars().take(300).collect())
 }
 
+/// The error of an answer whose status isn't 2xx: a [`Refused`] when its
+/// code says the content was the reason.
+fn http_error(status: u16, body: &[u8]) -> anyhow::Error {
+    let message = api_message(body);
+    let value: serde_json::Value = serde_json::from_slice(body).unwrap_or_default();
+    match value["error"]["code"].as_str() {
+        Some("moderation_blocked" | "content_policy_violation") => Refused(readable(&message)).into(),
+        _ => anyhow!("HTTP {status}: {message}"),
+    }
+}
+
+/// The most characters of [`readable`].
+const REASON_LIMIT: usize = 300;
+
+/// A provider's reason, to show: on one line, without OpenAI's "contact us
+/// … request ID …" sentence, its `safety_violations=[…]` in words, and cut
+/// at [`REASON_LIMIT`] characters.
+pub fn readable(reason: &str) -> String {
+    let mut text = reason.split_whitespace().collect::<Vec<_>>().join(" ");
+    if let Some(at) = text.find("If you believe this is an error") {
+        let after = text[at..].find(". ").map(|end| text[at + end + 2..].to_string()).unwrap_or_default();
+        text = format!("{}{after}", &text[..at]).trim_end().to_string();
+    }
+    if let Some((before, rest)) = text.split_once("safety_violations=[")
+        && let Some((kinds, after)) = rest.split_once(']')
+    {
+        text = format!("{before}Reason: {}{after}", kinds.replace('_', " "));
+    }
+    match text.char_indices().nth(REASON_LIMIT) {
+        Some((cut, _)) => format!("{}…", text[..cut].trim_end()),
+        None => text,
+    }
+}
+
 /// `curl` fetching `url`.
 pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
     let mut command = card::platform::command("curl");
@@ -207,6 +271,23 @@ pub async fn get(url: &str) -> anyhow::Result<Vec<u8>> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_refusal_gives_the_providers_reason_readably() {
+        let body = br#"{"error": {"code": "moderation_blocked", "message": "Your request was rejected by the safety system. If you believe this is an error, contact us at help.openai.com and include the request ID req_0a1b. safety_violations=[sexual]."}}"#;
+        let err = http_error(400, body);
+        assert!(err.is::<Refused>());
+        assert_eq!(
+            err.to_string(),
+            "refused to make this image: Your request was rejected by the safety system. Reason: sexual."
+        );
+        let other = http_error(429, br#"{"error": {"code": "rate_limit_exceeded", "message": "Slow down"}}"#);
+        assert!(!other.is::<Refused>());
+        assert_eq!(other.to_string(), "HTTP 429: Slow down");
+        assert_eq!(readable("No.\n If you believe this is an error, contact us."), "No.");
+        let long = readable(&"å ".repeat(500));
+        assert!(long.ends_with('…') && long.chars().count() <= REASON_LIMIT + 1, "{long}");
+    }
+
     #[cfg(unix)]
     use std::time::Instant;
 

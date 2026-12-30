@@ -112,11 +112,20 @@ notes. To copy a painting style, add the image to an
 [art style](art-styles.md) instead. The instructions are in
 `art/role.rs`, and on the AI Prompts page.
 
-The dialog always says who the image is sent to. For Main character you
-also tick "This is me, or I have the person's permission, and they're an
-adult." Everything is asked every time: no answer and no image is kept,
-and next time you pick it again. Use other people's art only as you have
-the right to.
+The dialog always says who the image is sent to: OpenAI, with the model
+and whether it goes via your ChatGPT account or with your API key. (With
+Codex the model named is the one that gets the image and calls OpenAI's
+image tool.) For Main character the dialog is titled "Use a photo of a
+real person", and Generate waits until you tick "This is me, or the person
+has given me permission to use their photo like this, including sending it
+to OpenAI." Everything is asked every time: no answer and no image is
+kept, and next time you choose it again. Use other people's art only as
+you have the right to.
+
+Never use it for nude, sexual or humiliating images of anyone. Every Main
+character request tells the model not to make them, whatever the card's
+art prompt says (`PERSON_SAFETY` in `art/prompt.rs`). When OpenAI refuses
+an image, its reason is shown under Art versions.
 
 The finished art is saved in the set like any other, and nothing in its
 name or the set's history says an image was used.

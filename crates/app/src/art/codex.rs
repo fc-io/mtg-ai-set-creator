@@ -65,7 +65,9 @@ pub const INSTRUCTIONS: &str = "You generate card art for a card-design app. Cal
      or use skills. Don't ask questions. When the image is done, answer with only: done";
 
 /// Added to [`INSTRUCTIONS`] for Generate with Reference.
-pub const IMAGE_INSTRUCTIONS: &str = ". Give the tool the attached images as its reference images, in their order.";
+pub const IMAGE_INSTRUCTIONS: &str = ". Give the tool the attached images as its reference images, in their order. If \
+     the image is refused, don't try another prompt: answer with the reason given, in a sentence or two, instead of \
+     done.";
 
 /// A run's developer instructions.
 fn instructions(request: &ArtRequest) -> String {
@@ -209,6 +211,11 @@ fn read_events(out: &[u8]) -> RunEvents {
     events
 }
 
+/// An event's error, to show: some are an API's JSON answer.
+fn reason(error: &str) -> String {
+    process::readable(&process::api_message(error.as_bytes()))
+}
+
 /// The PNGs in `dir`, oldest first.
 fn images_in(dir: &Path) -> Vec<PathBuf> {
     let mut files: Vec<(std::time::SystemTime, PathBuf)> = std::fs::read_dir(dir)
@@ -300,6 +307,14 @@ async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyh
                 ));
                 return Err(err);
             }
+            // Its events say why, if it got that far.
+            if let Some(failed) = err.downcast_ref::<process::Failed>() {
+                let events = read_events(&failed.out);
+                drop(RemoveImages(events.thread.and_then(|thread| images_folder(&codex_home(), &thread))));
+                if let Some(error) = events.error {
+                    bail!("Codex: {}", reason(&error));
+                }
+            }
             bail!("Codex: {err:#}");
         }
     };
@@ -307,11 +322,12 @@ async fn run_once(bin: &Path, model: Option<&str>, request: &ArtRequest) -> anyh
     // The image is the app's now; Codex keeps no record of an ephemeral run.
     let folder = RemoveImages(events.thread.as_ref().and_then(|thread| images_folder(&codex_home(), thread)));
     if let Some(error) = &events.error {
-        bail!("Codex: {error}");
+        bail!("Codex: {}", reason(error));
     }
     let folder = folder.0.as_deref().ok_or_else(|| anyhow!("Codex started no thread"))?;
     let Some(file) = images_in(folder).into_iter().next() else {
-        let said = events.message.unwrap_or_default();
+        let said = events.message.map(|said| process::readable(&said)).unwrap_or_default();
+        let said = if said.trim_end_matches('.').eq_ignore_ascii_case("done") { String::new() } else { said };
         bail!("Codex made no image{}", if said.is_empty() { String::new() } else { format!(": {said}") });
     };
     let bytes = std::fs::read(&file).with_context(|| format!("couldn't read {}", file.display()))?;
@@ -548,9 +564,37 @@ mod tests {
         assert!(!file.exists() && !file.parent().unwrap().exists(), "deleted after the run");
         let input = std::fs::read_to_string(dir.path().join("input")).unwrap();
         assert!(input.contains(super::super::prompt::PHOTO_NOTE) && input.ends_with("A knight."), "{input}");
+        assert!(input.contains(super::super::prompt::PERSON_SAFETY), "always, whatever the card says: {input}");
         assert!(input.contains(super::super::prompt::REFERENCES_AFTER_IMAGES_NOTE));
         let args = std::fs::read_to_string(dir.path().join("args")).unwrap();
         assert!(args.contains("answer with only: done. Give the tool the attached images"), "{args}");
+    }
+
+    /// Codex's own words reach the person: its answer when the image tool
+    /// refused, and its error event, also when it exits with an error.
+    #[test]
+    #[cfg(unix)]
+    fn a_refusal_shows_its_reason() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let thread = r#"echo '{"type":"thread.started","thread_id":"mtg-test-no-such-thread"}'"#;
+        let answer = |text: &str| {
+            format!(r#"{thread}; echo '{{"type":"item.completed","item":{{"type":"agent_message","text":"{text}"}}}}'"#)
+        };
+        let failed = r#"{"type":"turn.failed","error":{"message":"{\"error\":{\"message\":\"Rejected by the safety system.\"}}"}}"#;
+        for (then, said) in [
+            (
+                answer("The image was refused: it breaks the content policy."),
+                "Codex made no image: The image was refused: it breaks the content policy.",
+            ),
+            (answer("done"), "Codex made no image"),
+            (format!("{thread}; echo '{failed}'"), "Codex: Rejected by the safety system."),
+            (format!("{thread}; echo '{failed}'; exit 1"), "Codex: Rejected by the safety system."),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let (bin, request) = photo_run(dir.path(), &then);
+            let err = futures::executor::block_on(run_once(&bin, None, &request)).unwrap_err();
+            assert_eq!(err.to_string(), said);
+        }
     }
 
     #[test]

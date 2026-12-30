@@ -397,6 +397,68 @@ fn each_role_is_sent_with_its_words_and_only_a_person_needs_the_tick(cx: &mut Te
 }
 
 #[gpui_kit::test]
+fn a_person_and_other_images_have_their_own_words(cx: &mut TestAppContext) {
+    let mut stage = stage("OpenAI gpt-image-2.6-sunburst", true, cx);
+    stage.pick(85);
+    let person = [
+        "Use a photo of a real person",
+        "The person in this photo becomes the main character in the art for alpha.",
+        "The photo is sent to OpenAI (gpt-image-2.6-sunburst, with your API key) to create the image, and is handled \
+         under their terms. This app doesn't save the photo; next time you choose it again.",
+        "Never use this for nude, sexual or humiliating images of anyone. The app asks the AI not to make them.",
+    ];
+    let other = [
+        "Generate with Reference",
+        "The image is sent to OpenAI (gpt-image-2.6-sunburst, with your API key) to create the art, and is handled \
+         under their terms. This app doesn't save the image; next time you choose it again.",
+    ];
+    let said = |stage: &mut Stage| {
+        stage.workspace.read_with(stage.cx, |this, cx| {
+            let dialog = this.photo_art.as_ref().unwrap().dialog.read(cx);
+            let mut said = vec![dialog.title().to_string()];
+            said.extend(dialog.notice());
+            said
+        })
+    };
+    assert_eq!(said(&mut stage), person);
+    assert!(person.iter().all(|text| stage.there(text)) && !other.iter().any(|text| stage.there(text)));
+    assert_eq!(
+        crate::photo_dialog::CONSENT,
+        "This is me, or the person has given me permission to use their photo like this, including sending it to \
+         OpenAI."
+    );
+    assert!(stage.there("photo-consent"));
+    for role in Role::ALL.into_iter().skip(1) {
+        stage.choose(role);
+        assert_eq!(said(&mut stage), other, "{role:?}");
+        assert!(other.iter().all(|text| stage.there(text)) && !person.iter().any(|text| stage.there(text)));
+        assert!(!stage.there("photo-consent"), "{role:?}");
+    }
+    for text in person.iter().chain(&other).chain([&crate::photo_dialog::CONSENT]) {
+        let text = text.to_lowercase();
+        assert!(!["adult", "years", " age", "18", "minor"].iter().any(|word| text.contains(word)), "{text}");
+    }
+    // With the ChatGPT sign-in, it says so.
+    stage.click("photo-cancel");
+    stage.draw_with("Codex (ChatGPT)", true);
+    stage.pick(86);
+    assert!(said(&mut stage)[2].contains(", via your ChatGPT account) to create the image"));
+}
+
+/// Why the provider refused is on the card, in its own words.
+#[gpui_kit::test]
+fn a_refusals_reason_is_shown(cx: &mut TestAppContext) {
+    let mut stage = stage("OpenAI test", true, cx);
+    stage.pick(87);
+    stage.click("photo-consent");
+    stage.click("photo-generate");
+    let why = "OpenAI refused to make this image: Your request was rejected by the safety system. Reason: sexual.";
+    stage.answer(0, Err(anyhow::anyhow!(why)));
+    stage.cx.update(|window, cx| window.render_frame(cx));
+    assert!(stage.there(why), "in the sidebar");
+}
+
+#[gpui_kit::test]
 fn a_tick_is_only_for_the_role_it_was_given_for(cx: &mut TestAppContext) {
     let mut stage = stage("Codex (ChatGPT)", true, cx);
     stage.pick(81);

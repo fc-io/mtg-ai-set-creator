@@ -84,11 +84,17 @@ async fn edit(url: &str, headers: &[String], form: &[(&str, String)], request: &
     process::post_form(url, headers, form, &parts).await
 }
 
+/// `err` as it is shown: "OpenAI refused to make this image: <its reason>"
+/// for a refusal.
+fn told(err: anyhow::Error) -> anyhow::Error {
+    if err.is::<process::Refused>() { anyhow!("OpenAI {err}") } else { anyhow!("OpenAI: {err:#}") }
+}
+
 /// The images in a response, or its error message.
 fn images(response: &[u8]) -> anyhow::Result<Vec<GeneratedImage>> {
     let value: Value = serde_json::from_slice(response).context("OpenAI's answer isn't JSON")?;
     if let Some(message) = value["error"]["message"].as_str() {
-        bail!("OpenAI: {message}");
+        bail!("OpenAI: {}", process::readable(message));
     }
     let data = value["data"].as_array().ok_or_else(|| anyhow!("OpenAI sent no images"))?;
     data.iter()
@@ -125,7 +131,7 @@ impl ArtBackend for OpenAiBackend {
                 } else {
                     edit(EDITS_URL, &headers, &form, &part).await
                 }
-                .map_err(|err| anyhow!("OpenAI: {err:#}"))?;
+                .map_err(told)?;
                 images(&response)
             }
         });
@@ -174,17 +180,10 @@ mod tests {
         assert!(fields.contains(&("size", "1536x1024".into())));
     }
 
-    /// The photo's bytes go in the form `curl` posts, as the first image,
-    /// and its file is gone afterwards. The server is this test.
-    #[test]
-    fn a_photo_goes_in_the_form_and_its_file_goes_after() {
+    /// A server for one request, answering `status` and `body`: its URL,
+    /// and what it got.
+    fn serve(status: &'static str, body: &'static str) -> (String, std::thread::JoinHandle<Vec<u8>>) {
         use std::io::{Read as _, Write as _};
-        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
-        let photo = super::super::photo::Photo::decode(&super::super::photo::tests::png(4, 24, 24)).unwrap();
-        let request = ArtRequest {
-            images: vec![RoleImage::new(std::sync::Arc::new(photo), Role::Sketch, "the pose")],
-            ..request()
-        };
         let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://{}/v1/images/edits", server.local_addr().unwrap());
         let serving = std::thread::spawn(move || {
@@ -203,9 +202,45 @@ mod tests {
                     break;
                 }
             }
-            stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").unwrap();
+            let length = body.len();
+            write!(stream, "HTTP/1.1 {status}\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n{body}").unwrap();
             got
         });
+        (url, serving)
+    }
+
+    fn with_image(role: Role, take: &str) -> ArtRequest {
+        let photo = super::super::photo::Photo::decode(&super::super::photo::tests::png(4, 24, 24)).unwrap();
+        ArtRequest { images: vec![RoleImage::new(std::sync::Arc::new(photo), role, take)], ..request() }
+    }
+
+    /// A person's photo always goes with the rule on what not to show, and
+    /// a refusal comes back with OpenAI's reason.
+    #[test]
+    fn a_person_goes_with_the_safety_rule_and_a_refusal_with_its_reason() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let request = with_image(Role::Character, "the smile");
+        let (url, serving) = serve(
+            "400 Bad Request",
+            r#"{"error": {"code": "moderation_blocked", "message": "Your request was rejected by the safety system. If you believe this is an error, contact us at help.openai.com and include the request ID req_1. safety_violations=[sexual]."}}"#,
+        );
+        let fields = form("gpt-image-2.6-sunburst", "low", &request);
+        let err = futures::executor::block_on(edit(&url, &[], &fields, &request)).map_err(told).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "OpenAI refused to make this image: Your request was rejected by the safety system. Reason: sexual."
+        );
+        let got = String::from_utf8_lossy(&serving.join().unwrap()).into_owned();
+        assert!(got.contains(crate::art::prompt::PERSON_SAFETY) && got.contains("A red dragon"));
+    }
+
+    /// The photo's bytes go in the form `curl` posts, as the first image,
+    /// and its file is gone afterwards. The server is this test.
+    #[test]
+    fn a_photo_goes_in_the_form_and_its_file_goes_after() {
+        let _children = crate::cli_process::tests::GUARDED_CHILDREN.read().unwrap_or_else(|e| e.into_inner());
+        let request = with_image(Role::Sketch, "the pose");
+        let (url, serving) = serve("200 OK", "{}");
         let fields = form("gpt-image-2.6-sunburst", "low", &request);
         assert_eq!(futures::executor::block_on(edit(&url, &[], &fields, &request)).unwrap(), b"{}");
         let got = serving.join().unwrap();
