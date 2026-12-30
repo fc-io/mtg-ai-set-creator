@@ -81,7 +81,7 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-fn set_field(root: &Path, key: &str) -> String {
+pub(super) fn set_field(root: &Path, key: &str) -> String {
     std::fs::read_to_string(root.join("set.toml"))
         .ok()
         .and_then(|text| text.parse::<toml::Table>().ok())

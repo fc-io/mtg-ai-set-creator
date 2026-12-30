@@ -397,14 +397,17 @@ impl Workspace {
     }
 
     /// Adds the set in the folder `path` to Limited, or shows it if it is
-    /// there already, with its Draft Lobby.
+    /// there already, with its Draft Lobby. A checkout's sample is the
+    /// app's copy: Play Mode writes drafts and games in its sets
+    /// ([`crate::repo_sample`]).
     pub(crate) fn add_limited_set(
         &mut self,
         path: &Path,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> anyhow::Result<()> {
-        let path = card::platform::canonical_or_same(path);
+        let (path, told) = crate::repo_sample::redirect(path)?;
+        let path = card::platform::canonical_or_same(&path);
         ensure!(
             path.join(card::project::SET_FILE).is_file(),
             "{} isn't a set's folder: it has no {}.",
@@ -427,6 +430,7 @@ impl Workspace {
         self.expanded.insert(path.clone());
         self.open_path(Spot::Lobby.path(&path), window, cx);
         self.save_session(cx);
+        self.tell_copy_opened(told, cx);
         Ok(())
     }
 

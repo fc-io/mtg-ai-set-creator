@@ -146,16 +146,19 @@ impl Workspace {
 
     /// Opens the set at `root` in this window, unless another window has
     /// it, which then comes to the front (or another app does: [`Self::open_project`]).
+    /// A checkout's sample is the app's copy ([`crate::repo_sample`]).
     pub(super) fn switch_to(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((root, told)) = self.not_the_repo_sample(root, window, cx) else { return };
         let root = card::platform::canonical_or_same(&root);
         if self.refuse_collection(&root, cx) || (root == self.root(cx) && self.has_set_open()) {
-            return;
+            return self.tell_copy_opened(told, cx);
         }
         if let Some((other, _)) = editor_for(&root, Some(&cx.entity()), cx) {
             other.update(cx, |_, window, _| window.activate_window()).ok();
             return;
         }
         self.open_project(root, window, cx);
+        self.tell_copy_opened(told, cx);
     }
 
     /// Whether the folder at `root` is a deck collection's, which isn't
@@ -175,15 +178,19 @@ impl Workspace {
 
     pub(super) fn open_in_new_window(&mut self, root: PathBuf, cx: &mut Context<Self>) {
         let root = card::platform::canonical_or_same(&root);
-        if self.refuse_collection(&root, cx) {
+        // A checkout's sample is the app's copy, perhaps open already; the
+        // new window opens it and says so ([`crate::repo_sample`]).
+        let opens = crate::repo_sample::redirect(&root).map_or_else(|_| root.clone(), |(copy, _)| copy);
+        let opens = card::platform::canonical_or_same(&opens);
+        if self.refuse_collection(&opens, cx) {
             return;
         }
         let this = cx.entity();
-        if let Some((window, _)) = editor_for(&root, Some(&this), cx) {
+        if let Some((window, _)) = editor_for(&opens, Some(&this), cx) {
             window.update(cx, |_, window, _| window.activate_window()).ok();
             return;
         }
-        if root == self.root(cx) && self.has_set_open() {
+        if opens == self.root(cx) && self.has_set_open() {
             self.notice = Some("That set is open in this window".into());
             return;
         }

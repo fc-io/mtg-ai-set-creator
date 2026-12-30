@@ -6,7 +6,10 @@
 //! Set from Sample… (a fresh copy in the sets folder, under the name typed
 //! in [`crate::set_dialog`]). The download,
 //! checks and unpacking are `sync::sample`; the dialog over the window is
-//! [`crate::sample_dialog`].
+//! [`crate::sample_dialog`]. A copy made from a checkout's
+//! `examples/sample-set` ([`crate::repo_sample`]) is marked
+//! `sync::sample::checkout::FROM_CHECKOUT`, not a release: no newer one is
+//! offered for it, and Reset Sample Set… puts the newest release in its place.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
@@ -153,7 +156,7 @@ impl Workspace {
     pub(super) fn reset_sample_set(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         match sync::sample::local_copy(&sets_dir()) {
             Some(copy) => {
-                let version = sync::sample::marked(&copy).map(|manifest| manifest.version);
+                let version = released_version(&copy);
                 let kept = folder_name(&kept_folder(&copy)).into();
                 self.show_sample_dialog(Stage::ConfirmReset { version, kept }, window, cx);
             }
@@ -179,9 +182,10 @@ impl Workspace {
     }
 
     /// Asks GitHub for the newest sample; offers it if the copy is older
-    /// and the person hasn't said "Not Now" to it. Quiet when offline.
+    /// and the person hasn't said "Not Now" to it. Quiet when offline, and
+    /// for a copy of a checkout's sample (which may be newer than any).
     fn check_newer_sample(&mut self, copy: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(have) = sync::sample::marked(&copy).map(|manifest| manifest.version) else { return };
+        let Some(have) = released_version(&copy) else { return };
         if self.sample.running {
             return;
         }
@@ -427,6 +431,13 @@ fn swap(copy: &Path, fresh: &Path, kept: &Path, name: &str) -> anyhow::Result<St
     // only confusing, so these don't fail it.
     sync::sample::unmark(kept).ok();
     Ok(rename_set(kept, name).unwrap_or_default())
+}
+
+/// The release the app's copy at `copy` was unpacked from: none for a copy
+/// made from a checkout ([`sync::sample::checkout::FROM_CHECKOUT`]).
+fn released_version(copy: &Path) -> Option<u32> {
+    let version = sync::sample::marked(copy)?.version;
+    (version != sync::sample::checkout::FROM_CHECKOUT).then_some(version)
 }
 
 fn folder_name(dir: &Path) -> String {

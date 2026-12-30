@@ -68,15 +68,58 @@ struct Prompt {
 
 impl Workspace {
     /// Opens the set at `root` in this window ([`Self::open_claimed`]),
-    /// unless another app has it open: then asks first.
+    /// unless another app has it open: then asks first. A checkout's
+    /// `examples/sample-set` opens as the app's copy, which the status bar
+    /// names ([`crate::repo_sample`]): every way a set opens comes here, so
+    /// nothing in the app writes in, renames or deletes the repository's.
     pub fn open_project(&mut self, root: PathBuf, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((root, told)) = self.not_the_repo_sample(root, window, cx) else { return };
         let root = card::platform::canonical_or_same(&root);
         let opened = match crate::set_lock::claim(&root) {
             Claim::Held(lock) => Opened { held: Some(lock), also_open_in: None },
             Claim::Unlocked => Opened { held: None, also_open_in: None },
-            Claim::Elsewhere(holder) => return self.ask_about_lock(root, holder, window, cx),
+            Claim::Elsewhere(holder) => {
+                self.ask_about_lock(root, holder, window, cx);
+                return self.tell_copy_opened(told, cx);
+            }
         };
         self.open_claimed(root, opened, window, cx);
+        self.tell_copy_opened(told, cx);
+    }
+
+    /// `root`, or, for a checkout's sample, the app's copy and what to say
+    /// once it is open ([`crate::repo_sample::redirect`]). None when no
+    /// copy could be made: the status bar says why, nothing opens, and a
+    /// window with no set shows the recent sets.
+    pub(super) fn not_the_repo_sample(
+        &mut self,
+        root: PathBuf,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<(PathBuf, Option<String>)> {
+        match crate::repo_sample::redirect(&root) {
+            Ok(redirected) => Some(redirected),
+            Err(err) => {
+                if !self.has_set_open() && self.switcher.is_none() {
+                    self.toggle_switcher(window, cx);
+                }
+                self.notice = Some(format!("{err:#}").into());
+                cx.notify();
+                None
+            }
+        }
+    }
+
+    /// Says `told` (a checkout's sample opened as the app's copy) in the
+    /// status bar, before what opening the set said.
+    pub(super) fn tell_copy_opened(&mut self, told: Option<String>, cx: &mut Context<Self>) {
+        let Some(told) = told else { return };
+        let notice = match self.notice.take() {
+            Some(also) => format!("{told}. {also}"),
+            None => told,
+        };
+        self.notice = Some(notice.into());
+        cx.notify();
     }
 
     /// Whether a set is open in the window: not while the first one asked

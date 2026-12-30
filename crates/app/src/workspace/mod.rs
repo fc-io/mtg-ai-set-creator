@@ -695,6 +695,9 @@ impl Workspace {
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
     fn open_claimed(&mut self, root: PathBuf, lock: set_lock::Opened, window: &mut Window, cx: &mut Context<Self>) {
+        if sync::sample::checkout::sample_of(&root).is_some() {
+            return self.open_project(root, window, cx); // Its copy, whoever asked ([`crate::repo_sample`]).
+        }
         self.write_all(cx);
         if self.all_items().next().is_some() {
             self.save_session(cx);

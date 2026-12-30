@@ -2,9 +2,12 @@
 //! zipped with a manifest ([`pack`]), published as the assets of a GitHub
 //! release tagged `sample-set-v<N>` ([`release`]), and downloaded,
 //! checked and unpacked by the app ([`fetch`]), so everyone has an
-//! untouched original to go back to. No GPUI; the app's side is
-//! `crates/app/src/workspace/sample.rs`.
+//! untouched original to go back to. The checkout's own folder is never
+//! opened: the app's copy is, made from it when there is none yet
+//! ([`checkout`]). No GPUI; the app's side is
+//! `crates/app/src/workspace/sample.rs` and `crates/app/src/repo_sample.rs`.
 
+pub mod checkout;
 pub mod fetch;
 pub mod pack;
 pub mod release;

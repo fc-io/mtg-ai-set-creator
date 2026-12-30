@@ -213,9 +213,11 @@ pub(crate) struct PlayMode {
     _subscriptions: Vec<Subscription>,
 }
 
-/// Opens the Play library with the sets the app knows of registered in it.
+/// Opens the Play library with the sets the app knows of registered in it,
+/// a checkout's sample there as the app's copy ([`crate::repo_sample`]).
 fn open_library(editors: &[PathBuf]) -> Option<Library> {
     let opened = Library::open(&library_dir()?).and_then(|library| {
+        crate::repo_sample::fold_play_sets(&library);
         library.register(&candidates(editors))?;
         Ok(library)
     });

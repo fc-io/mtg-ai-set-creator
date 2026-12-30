@@ -1128,8 +1128,8 @@ adds 10 more, and it follows every new commit
   **Open from GitHub…** lists the sets shared with you and downloads one.
   Signing in is GitHub's device flow (a code to type on github.com) or a
   pasted token, kept in the Keychain.
-- A set inside another Git repository (the sample set in a clone of this
-  app) is shared as a copy: **Share a Copy…** asks for a folder, copies
+- A set inside another Git repository (a set kept in a project's own
+  repository) is shared as a copy: **Share a Copy…** asks for a folder, copies
   the set there with its history, shares the copy and goes on in it; the
   original stays as it was, and both are in the recent sets.
 - A set cloned from GitHub some other way (`git clone`, GitHub Desktop)
@@ -1172,7 +1172,9 @@ adds 10 more, and it follows every new commit
   from the cached download); **New Set from Sample…** makes a copy of
   your own, in `~/Documents/MTG Sets` under the name you type. It isn't stored in the app: it is a GitHub release of this
   repository, so signing in with GitHub is needed while the repository is
-  private ([sample-set.md](sample-set.md)).
+  private ([sample-set.md](sample-set.md)). In a clone of this repository,
+  its `examples/sample-set` opens as your copy (made from it, offline),
+  never itself ([sample-set.md](sample-set.md#a-checkouts-examplessample-set)).
 
 ## Export
 

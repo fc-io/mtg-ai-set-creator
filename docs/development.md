@@ -19,18 +19,22 @@ GPUI's headers and libdbus's (Ubuntu/Debian).
 ## Running
 
 ```bash
-script/run                    # build and open examples/sample-set
+script/run                    # build and open the sample set (a copy of examples/sample-set)
 script/run ~/sets/my-set      # open another set folder (created if missing)
 script/run --release          # optimized build
 cargo run -p app -- <folder>  # the same by hand
 ```
 
 Without an argument the binary opens the set used last (the first in
-`recent.toml` whose folder is still there), else `examples/sample-set`
-from the checkout it was built in (else the downloaded sample,
+`recent.toml` whose folder is still there), else the sample set from the
+checkout it was built in (else the downloaded sample,
 [sample-set.md](sample-set.md), else a new set in `~/Documents/MTG
 Sets/My Set`); a path on the command line always wins, made absolute
-(an app started from Finder runs in `/`). File → Open Set Folder… (`⌘O`) switches to another folder in the
+(an app started from Finder runs in `/`). A checkout's
+`examples/sample-set` itself never opens, however it is asked for: the
+app opens its copy of the Sample Set, made from it the first time, and
+says so in the status bar
+([sample-set.md](sample-set.md#a-checkouts-examplessample-set)). File → Open Set Folder… (`⌘O`) switches to another folder in the
 same window. A set opens with the tabs it had open
 last time (`<set>/.mtg/session.toml`, written as tabs open, close and
 switch; `set.toml` there stands for the overview), or none.
@@ -892,6 +896,8 @@ crates/
     ├── menu_bar.rs      that menu bar laid out for Windows and Linux, which draw
     │                    it in the title bar (workspace/menu_bar.rs)
     ├── recent.rs        recent.toml, the sets opened lately (no GPUI, tested)
+    ├── repo_sample.rs   a checkout's examples/sample-set opened (and listed) as
+    │                    the app's copy of the Sample Set, never itself
     ├── set_switcher.rs  the set switcher (recent sets picker)
     ├── commands/        every command, for the command palette (COMMANDS)
     ├── dropdown.rs      dropdown items: every dropdown ticks its current choice

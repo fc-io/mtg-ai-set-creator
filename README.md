@@ -407,7 +407,7 @@ cargo. macOS is the main development platform. Linux needs
 `script/install-linux-deps`.
 
 ```bash
-script/run                   # build and open examples/sample-set
+script/run                   # build and open the sample set (a copy of examples/sample-set)
 script/run --release         # optimized build
 script/run path/to/my-set    # open another set folder (created if missing)
 script/bundle-mac            # target/Card Set Creator (Dev).app, for the Finder and Dock

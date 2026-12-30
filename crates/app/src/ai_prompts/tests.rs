@@ -8,6 +8,16 @@ use super::*;
 const SENDS: [&str; 6] =
     ["agent.ask(", ".ask_fresh(", "self.ask(&", "backend.reply(", "\"--system-prompt\"", "developer_instructions="];
 
+/// The sample set in a folder of its own: building the examples opens its
+/// history, which is made there, never in the repository's
+/// `examples/sample-set`.
+fn sample_set() -> (tempfile::TempDir, PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let root = sync::sample::checkout::copy(&from, dir.path()).unwrap();
+    (dir, root)
+}
+
 fn sources(dir: &Path, out: &mut Vec<PathBuf>) {
     for entry in std::fs::read_dir(dir).unwrap().flatten() {
         let path = entry.path();
@@ -72,7 +82,7 @@ fn every_prompt_is_registered_and_every_sender_names_one() {
 
 #[test]
 fn every_section_has_its_text_and_an_offline_example() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let (_dir, root) = sample_set();
     let angel = root.join("card/serra_angel.toml");
     let sample = Sample::load(&root, Some(&angel));
     assert!(sample.card_open);
@@ -91,7 +101,7 @@ fn every_section_has_its_text_and_an_offline_example() {
 /// role's example is its request, its instructions included.
 #[test]
 fn every_example_builds_from_the_sample_set_without_an_error() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let (_dir, root) = sample_set();
     let angel = root.join("card/serra_angel.toml");
     let sample = Sample::load(&root, Some(&angel));
     for doc in all() {
@@ -117,7 +127,7 @@ fn the_texts_are_the_ones_the_app_sends() {
     assert!(art_prompt.contains(art::prompt::REFERENCES_AFTER_IMAGES_NOTE));
     assert!((doc("art-prompt").fixed)().contains(&art::prompt::default_style()));
 
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let (_dir, root) = sample_set();
     let angel = root.join("card/serra_angel.toml");
     let sample = Sample::load(&root, Some(&angel));
     let card = Card::from_toml(&std::fs::read_to_string(&angel).unwrap()).unwrap();

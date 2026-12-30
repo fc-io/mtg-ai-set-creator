@@ -292,3 +292,63 @@ fn reads_the_source_repository() {
     assert_eq!(Source::github("fc-io/mtg-sample-set").repo, "fc-io/mtg-sample-set");
     assert_eq!(Source::github(" https://github.com/fc-io/mtg-sample-set.git ").repo, "fc-io/mtg-sample-set");
 }
+
+/// A checkout of this repository in `dir`, as far as telling one goes,
+/// with its sample set; the sample's folder.
+fn checkout_with_sample(dir: &Path) -> std::path::PathBuf {
+    let repo = dir.join("checkout");
+    write(&repo, "crates/app/Cargo.toml", "[package]\nname = \"app\"\n\n[[bin]]\nname = \"mtg-ai-set-creator\"\n");
+    let root = repo.join("examples/sample-set");
+    sample(&root);
+    card::platform::canonical_or_same(&root)
+}
+
+#[test]
+fn a_checkouts_sample_is_told_apart_from_other_folders_named_so() {
+    use super::checkout::{is_checkout, is_checkout_sample, sample_of};
+    let dir = tempfile::tempdir().unwrap();
+    let ours = checkout_with_sample(dir.path());
+    let repo = ours.parent().unwrap().parent().unwrap();
+    assert!(is_checkout(repo) && is_checkout_sample(&ours));
+    // The sample, a folder in it, and the checkout or examples/ around it.
+    for asked in [ours.clone(), ours.join("card"), ours.join("card/../card art"), repo.join("examples"), repo.into()] {
+        assert_eq!(sample_of(&asked), Some(ours.clone()), "{asked:?}");
+    }
+    // Still told once deleted (a recent set or a Play Mode set may name it).
+    std::fs::remove_dir_all(&ours).unwrap();
+    assert!(is_checkout_sample(&ours));
+
+    // A set named sample-set elsewhere, or a Rust project that isn't this
+    // app, opens as it is.
+    let mine = dir.path().join("mine/examples/sample-set");
+    sample(&mine);
+    let other = dir.path().join("other");
+    write(&other, "crates/app/Cargo.toml", "[package]\nname = \"app\"\n\n[[bin]]\nname = \"something-else\"\n");
+    sample(&other.join("examples/sample-set"));
+    for folder in [mine.clone(), other.join("examples/sample-set"), dir.path().join("sample-set")] {
+        assert!(!is_checkout_sample(&folder) && sample_of(&folder).is_none(), "{folder:?}");
+    }
+    assert_eq!(sample_of(&other), None);
+}
+
+#[test]
+fn a_copy_from_a_checkout_holds_what_a_release_would_and_is_the_apps_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let sample = checkout_with_sample(dir.path());
+    let sets = dir.path().join("MTG Sets");
+    // A set of the person's own named so stays theirs.
+    write(&sets, "Sample Set/set.toml", "name = \"Mine\"\n");
+    let copy = checkout::copy(&sample, &sets).unwrap();
+    assert_eq!(copy, sets.join("Sample Set 2"));
+    assert_eq!(files(&copy).unwrap(), files(&sample).unwrap());
+    assert!(!copy.join("export").exists() && !copy.join(".mtg/history.git").exists());
+    let manifest = marked(&copy).unwrap();
+    assert_eq!((manifest.version, manifest.files), (checkout::FROM_CHECKOUT, 4));
+    assert_eq!((manifest.set_code.as_str(), manifest.set_name.as_str()), ("SMP", "Sample Set"));
+    assert_eq!(local_copy(&sets), Some(copy));
+    assert!(!sets.join("Sample Set 2.partial").exists());
+    // Nothing was written in the checkout.
+    assert!(!sample.join(".mtg/sample.json").exists());
+    // A folder that isn't a set (the sample deleted) makes no copy.
+    assert!(checkout::copy(&dir.path().join("nothing"), &sets).is_err());
+}

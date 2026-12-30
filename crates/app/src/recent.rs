@@ -2,7 +2,8 @@
 //! Open Recent: `~/Library/Application Support/mtg-ai-set-creator/recent.toml`.
 //! A set goes to the top each time it opens; its name and code are
 //! remembered from then, so sets whose folders are gone still show (grayed,
-//! removable).
+//! removable). A checkout's `examples/sample-set`, which never opens, shows
+//! as the app's copy of the Sample Set ([`crate::repo_sample`]), once.
 
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -51,8 +52,41 @@ pub fn file() -> Option<PathBuf> {
 }
 
 impl RecentSets {
+    /// The list on disk, a checkout's sample in it as the app's copy
+    /// ([`Self::fold_checkout_samples`]): what the set switcher, Open
+    /// Recent, Play Mode and the agent list.
     pub fn load() -> Self {
-        file().map(|path| Self::load_from(&path)).unwrap_or_default()
+        let mut recent = file().map(|path| Self::load_from(&path)).unwrap_or_default();
+        recent.fold_checkout_samples(crate::project::sample_copy);
+        recent
+    }
+
+    /// Shows a checkout's sample (which opens as the app's copy of the
+    /// Sample Set, [`crate::repo_sample`]) as that copy, `copy()`, once:
+    /// where the newest of them was, unless the copy is listed above it.
+    /// Without a copy yet, only the newest sample stays (opening it makes
+    /// the copy). Saved with the next change to the list.
+    pub fn fold_checkout_samples(&mut self, copy: impl FnOnce() -> Option<PathBuf>) {
+        let is_sample = |set: &RecentSet| sync::sample::checkout::is_checkout_sample(&set.path);
+        if !self.sets.iter().any(is_sample) {
+            return;
+        }
+        let copy = copy().map(|copy| card::platform::canonical_or_same(&copy));
+        let mut sample_kept = false;
+        let mut kept: Vec<RecentSet> = Vec::new();
+        for mut set in std::mem::take(&mut self.sets) {
+            if is_sample(&set) {
+                match &copy {
+                    Some(copy) => set.path = copy.clone(),
+                    None if sample_kept => continue,
+                    None => sample_kept = true,
+                }
+            }
+            if !kept.iter().any(|other| other.path == set.path) {
+                kept.push(set);
+            }
+        }
+        self.sets = kept;
     }
 
     pub fn load_from(path: &Path) -> Self {
@@ -170,5 +204,45 @@ mod tests {
         }
         assert_eq!(recent.sets.len(), MAX);
         assert_eq!(recent.sets[0].path, Path::new(&format!("/s{}", MAX + 4)));
+    }
+
+    #[test]
+    fn a_checkouts_sample_shows_once_as_the_apps_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let sample = crate::repo_sample::tests::fake_checkout(dir.path());
+        let other = crate::repo_sample::tests::fake_checkout(&dir.path().join("worktree"));
+        let copy = dir.path().join("MTG Sets/Sample Set");
+        std::fs::create_dir_all(&copy).unwrap();
+        let copy = card::platform::canonical_or_same(&copy);
+        let list = |paths: &[&Path]| RecentSets {
+            sets: paths
+                .iter()
+                .map(|path| RecentSet {
+                    path: path.to_path_buf(),
+                    name: "Sample Set".into(),
+                    code: "SMP".into(),
+                    last_opened: 1,
+                })
+                .collect(),
+        };
+        let paths = |recent: &RecentSets| recent.sets.iter().map(|set| set.path.clone()).collect::<Vec<_>>();
+        let mine = Path::new("/sets/Mine");
+
+        // Both the copy and the checkout's (as in Fredrik's list): the copy, once.
+        let mut recent = list(&[mine, &sample, &copy, &other]);
+        recent.fold_checkout_samples(|| Some(copy.clone()));
+        assert_eq!(paths(&recent), [mine.to_path_buf(), copy.clone()]);
+        // Only the checkout's: the copy in its place.
+        let mut recent = list(&[&sample, mine]);
+        recent.fold_checkout_samples(|| Some(copy.clone()));
+        assert_eq!(paths(&recent), [copy.clone(), mine.to_path_buf()]);
+        // No copy yet: the newest sample stays, once (opening it makes one).
+        let mut recent = list(&[mine, &other, &sample]);
+        recent.fold_checkout_samples(|| None);
+        assert_eq!(paths(&recent), [mine.to_path_buf(), other.clone()]);
+        // A list without one isn't looked at.
+        let mut recent = list(&[mine]);
+        recent.fold_checkout_samples(|| panic!("the copy isn't looked for"));
+        assert_eq!(paths(&recent), [mine.to_path_buf()]);
     }
 }

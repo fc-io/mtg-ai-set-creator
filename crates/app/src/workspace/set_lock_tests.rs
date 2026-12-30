@@ -180,3 +180,34 @@ fn a_set_whose_mtg_is_a_link_opens_in_a_folder_of_its_own(cx: &mut TestAppContex
     workspace.read_with(cx, |this, cx| this.save_session(cx));
     assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0, "nothing written through the link");
 }
+
+/// A checkout's `examples/sample-set` (asked for at launch, from Open Set
+/// Folder… or the recent sets) opens as the app's copy in the sets folder,
+/// which the status bar names; nothing is written in the checkout's
+/// (`crate::repo_sample`).
+#[gpui_kit::test]
+fn a_checkouts_sample_opens_as_the_apps_copy(cx: &mut TestAppContext) {
+    let dir = tempfile::tempdir().unwrap();
+    let sample = crate::repo_sample::tests::fake_checkout(dir.path());
+    let (workspace, cx) = window_on(sample.clone(), cx);
+    let copy = card::platform::canonical_or_same(&crate::project::sample_copy().unwrap());
+    assert_eq!(root(&workspace, cx), copy);
+    assert!(workspace.read_with(cx, |this, _| this.has_set_open()));
+    let notice = workspace.read_with(cx, |this, _| this.notice.clone().unwrap_or_default().to_string());
+    assert!(notice.contains(&crate::set_dialog::tilde(&copy)) && notice.contains("examples/sample-set"), "{notice}");
+    assert!(copy.join(".mtg/open.lock").is_file(), "the copy is the set open");
+
+    // Asked for again, as it is or by the checkout around it: the copy
+    // stays open, not opened again.
+    for asked in [sample.clone(), sample.parent().unwrap().parent().unwrap().to_path_buf()] {
+        workspace.update_in(cx, |this, window, cx| {
+            this.notice = None;
+            this.switch_to(asked, window, cx);
+        });
+        cx.run_until_parked();
+        assert_eq!(root(&workspace, cx), copy);
+        assert!(workspace.read_with(cx, |this, _| this.notice.is_some()));
+    }
+    workspace.read_with(cx, |this, cx| this.save_session(cx));
+    assert!(!sample.join(".mtg").exists(), "no lock, session or history in the checkout's sample");
+}

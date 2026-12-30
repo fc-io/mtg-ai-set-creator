@@ -459,6 +459,33 @@ impl Sets {
         Ok(Some(dropped.code))
     }
 
+    /// Makes the sets whose folders `moved` says are another's the set at
+    /// `to` (the app's copy of a folder it never opens): the first points
+    /// at `to` under its own code ([`Self::relink`]) when no set is known
+    /// there yet; any other is forgotten, the one at `to` taking its place
+    /// in Limited. Whether that changed anything, and the codes forgotten
+    /// (decks naming them show hints).
+    pub fn fold_into(&mut self, moved: &dyn Fn(&Path) -> bool, to: &Path) -> Result<(bool, Vec<String>)> {
+        let to = canonical(to).with_context(|| format!("{} isn't there", to.display()))?;
+        ensure!(!moved(&to), "{} can't take its own place", to.display());
+        let (mut changed, mut forgotten) = (false, Vec::new());
+        while let Some(code) = self.sets.iter().find(|set| moved(&set.path)).map(|set| set.code.clone()) {
+            changed = true;
+            let Some(kept) = self.sets.iter().find(|set| same_place(&set.path, &to)).map(|set| set.code.clone()) else {
+                self.relink(&code, &to)?;
+                continue;
+            };
+            let limited = self.limited.as_deref() == Some(code.as_str());
+            let gone = self.forget(&code).context("No such set")?;
+            self.get_mut(&kept).context("No such set")?.in_limited |= gone.in_limited;
+            if limited {
+                self.limited = Some(kept);
+            }
+            forgotten.push(code);
+        }
+        Ok((changed, forgotten))
+    }
+
     /// Forgets the set `code` (a person removing it): decks naming it show
     /// hints, and a later set may take the code.
     pub fn forget(&mut self, code: &str) -> Option<KnownSet> {
@@ -521,6 +548,29 @@ impl Library {
         self.save_sets(sets)?;
         self.record(message, &[SETS_FILE.to_owned()]);
         Ok(())
+    }
+
+    /// [`Sets::fold_into`] on `sets.toml` as it is now, committed with
+    /// `message` when it changed it. The codes forgotten.
+    pub fn fold_sets_into(&self, moved: &dyn Fn(&Path) -> bool, to: &Path, message: &str) -> Result<Vec<String>> {
+        let (mut changed, mut forgotten, mut failed) = (false, Vec::new(), None);
+        self.update_sets(|sets, _| match sets.fold_into(moved, to) {
+            Ok((did, codes)) => {
+                (changed, forgotten) = (did, codes);
+                did
+            }
+            Err(err) => {
+                failed = Some(err);
+                false
+            }
+        })?;
+        if let Some(err) = failed {
+            return Err(err);
+        }
+        if changed {
+            self.record(message, &[SETS_FILE.to_owned()]);
+        }
+        Ok(forgotten)
     }
 
     /// Registers `candidates` ([`Sets::register`]) in `sets.toml` as it is

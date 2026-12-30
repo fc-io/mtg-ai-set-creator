@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Builds the app and opens a set project in it: the sample set, or the
-# folder given as the first argument.
+# folder given as the first argument. examples/sample-set opens as the
+# app's copy of the Sample Set (made from it the first time), never itself
+# (docs/sample-set.md).
 #
-#   script/run                    # examples/sample-set
+#   script/run                    # the copy of examples/sample-set
 #   script/run ~/sets/my-set      # another set folder
 #   script/run --release          # an optimized build
 set -euo pipefail

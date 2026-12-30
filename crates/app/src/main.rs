@@ -1,6 +1,7 @@
 //! Card Set Creator (with AI integration): opens the set project given as the first argument,
-//! else the set used last ([`recent`]), else the sample set in
-//! `examples/sample-set` (or the downloaded copy), in a Zed-style window (see [`workspace`]).
+//! else the set used last ([`recent`]), else the sample set (the app's copy,
+//! made from `examples/sample-set` in a checkout: [`repo_sample`]), in a
+//! Zed-style window (see [`workspace`]).
 //!
 //! Subcommands work without the window:
 //! `mtg-ai-set-creator export-cockatrice <set-dir> [out.xml]` writes a
@@ -85,6 +86,7 @@ mod print_page;
 mod project;
 mod recent;
 mod render;
+mod repo_sample;
 mod reveal;
 mod runs_cli;
 mod sample_dialog;
@@ -143,24 +145,33 @@ fn kill_clis_on_quit(cx: &mut App) {
 }
 
 /// The project to open: the first argument, else the set used last
-/// (still there), else the sample set: `examples/sample-set` in a
-/// checkout, else the downloaded copy (`docs/sample-set.md`), else a new
-/// set, `~/Documents/MTG Sets/My Set`. Always an absolute path: an app
-/// started from Finder runs in `/`, where a relative folder isn't there
-/// (and the agent's CLI couldn't start in it).
+/// (still there), else the sample set: in a checkout, its
+/// `examples/sample-set`, which the window opens as the app's copy (made
+/// from it the first time, [`repo_sample`]); else the app's copy
+/// downloaded before (`docs/sample-set.md`); else a new set,
+/// `~/Documents/MTG Sets/My Set`. Always an absolute path: an app started
+/// from Finder runs in `/`, where a relative folder isn't there (and the
+/// agent's CLI couldn't start in it).
 fn project_root() -> PathBuf {
     let reopen = settings::get_bool(settings::Key::ReopenLast);
     let last = || reopen.then(|| recent::RecentSets::load().last_existing().map(|set| set.path.clone())).flatten();
     let root = std::env::args_os().nth(1).map(PathBuf::from).or_else(last).unwrap_or_else(|| {
-        // A developer's checkout; else the downloaded copy (File ▸ Open Sample Set).
+        // A developer's checkout; else the copy File ▸ Open Sample Set downloaded.
         let sample = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
         let downloaded = || sync::sample::local_copy(&project::sets_dir());
-        if sample.exists() { sample } else { downloaded().unwrap_or_else(|| project::sets_dir().join("My Set")) }
+        if sample.join(card::project::SET_FILE).is_file() {
+            sample
+        } else {
+            downloaded().unwrap_or_else(|| project::sets_dir().join("My Set"))
+        }
     });
     let root = std::path::absolute(&root).unwrap_or(root);
     // A new set starts with its card folder (and no print run until
-    // Print… asks for one).
-    card::links::create_dir_all(&card::folders::cards_dir(&root)).ok();
+    // Print… asks for one); not a checkout's sample, which the window
+    // opens a copy of ([`repo_sample`]).
+    if sync::sample::checkout::sample_of(&root).is_none() {
+        card::links::create_dir_all(&card::folders::cards_dir(&root)).ok();
+    }
     card::platform::canonical_or_same(&root)
 }
 

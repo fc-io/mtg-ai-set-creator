@@ -63,7 +63,9 @@ from before boosters were collated from print runs has its `print/*.toml`
 (and an older `pickorder.toml`) moved to `print runs/` and `boosters/`
 ([print-runs.md](print-runs.md#migration)). Without an argument it opens the set used
 last (the first in `recent.toml` whose folder is still there), else
-`examples/sample-set` from the checkout it was built in. A set another
+the sample set from the checkout it was built in. A checkout's
+`examples/sample-set`, here or from there, opens as the app's copy of
+the Sample Set ([sample-set.md](sample-set.md#a-checkouts-examplessample-set)). A set another
 copy of the app has open asks first
 ([development.md](development.md#a-set-open-in-two-apps)). More on
 running and switching sets: [development.md](development.md#running).

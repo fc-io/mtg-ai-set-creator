@@ -95,6 +95,43 @@ fn a_moved_set_is_new_until_relinked_and_its_old_code_comes_back() {
 }
 
 #[test]
+fn sets_folded_into_another_folder_leave_one_set_there() {
+    let (dir, library) = library();
+    let repo = make_set(&dir.path().join("repo/examples/sample-set"), "Sample Set", "SMP", "", &[]);
+    let other = make_set(&dir.path().join("other/examples/sample-set"), "Sample Set", "SMP", "", &[]);
+    let copy = make_set(&dir.path().join("MTG Sets/Sample Set"), "Sample Set", "SMP", "", &[]);
+    let moved = |path: &Path| path.ends_with("examples/sample-set");
+    let samples = [candidate(&repo, "Sample Set", "SMP"), candidate(&other, "Sample Set", "SMP")];
+
+    // No set at the copy yet: the first takes it under its own code, the
+    // other is folded in.
+    let (mut sets, ..) = library.register(&samples).unwrap();
+    sets.set_in_limited("SMP2", true);
+    sets.set_limited(Some("SMP2"));
+    assert_eq!(sets.fold_into(&moved, &copy).unwrap(), (true, vec!["SMP2".to_owned()]));
+    let smp = sets.get("SMP").unwrap();
+    assert_eq!((smp.path.as_path(), smp.in_limited), (canonical(&copy).as_path(), true));
+    assert_eq!(sets.limited().map(|set| set.code.as_str()), Some("SMP"));
+    assert_eq!(sets.list().len(), 1);
+    assert_eq!(sets.fold_into(&moved, &copy).unwrap(), (false, Vec::new()), "nothing left to fold");
+    assert!(sets.fold_into(&moved, &repo).is_err(), "not into a folder it would fold");
+
+    // The copy known already (as in a library that had both): the
+    // sample's entry goes, in sets.toml and its history.
+    let (dir, library) = super::library();
+    let repo = make_set(&dir.path().join("repo/examples/sample-set"), "Sample Set", "SMP", "", &[]);
+    let copy = make_set(&dir.path().join("MTG Sets/Sample Set"), "Sample Set", "SMP", "", &[]);
+    library.register(&[candidate(&copy, "Sample Set", "SMP"), candidate(&repo, "Sample Set", "SMP")]).unwrap();
+    assert_eq!(library.fold_sets_into(&moved, &copy, "Use the copy").unwrap(), ["SMP2"]);
+    let (sets, _) = library.sets();
+    let left: Vec<(&str, &Path)> = sets.list().iter().map(|set| (set.code.as_str(), set.path.as_path())).collect();
+    assert_eq!(left, [("SMP", canonical(&copy).as_path())]);
+    assert_eq!(messages(&library)[0], "Use the copy");
+    assert!(library.fold_sets_into(&moved, &copy, "Again").unwrap().is_empty());
+    assert_ne!(messages(&library)[0], "Again", "nothing to commit");
+}
+
+#[test]
 fn a_set_whose_own_code_changes_keeps_its_code_here() {
     let dir = tempfile::tempdir().unwrap();
     let path = make_set(&dir.path().join("s"), "Old Name", "SWE", "", &[]);

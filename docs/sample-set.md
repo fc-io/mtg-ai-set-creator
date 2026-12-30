@@ -46,16 +46,43 @@ the status bar) and says plainly what went wrong:
 - A damaged download (its SHA-256 doesn't match the manifest) is thrown
   away; **Try Again** downloads it again.
 
-Developers running from a checkout (`script/run`, or the binary with no
-folder and no recent set) still open `examples/sample-set` itself. The
-installed app with no recent set and no downloaded copy starts a new set
-in `~/Documents/MTG Sets/My Set`.
+### A checkout's `examples/sample-set`
+
+The app never opens `examples/sample-set` in a checkout of this
+repository (any checkout or worktree, not only the one it was built
+from: a folder named so whose checkout's `crates/app` builds
+`mtg-ai-set-creator`). It is what releases are packaged from and what
+the tests read, and an open set can be edited, renamed, deleted from the
+file tree, reset, and written in by Play Mode. Wherever it would open
+(`script/run`, the binary with no folder and no recent set, a folder on
+the command line, Open Recent and the set switcher, Open Set Folder…,
+Limited's Add Set…, a folder in it, or the checkout or its `examples/`
+around it), the app opens your copy of the Sample Set instead, and the
+status bar says so with the copy's path. With no copy yet, it makes one
+from the checkout, offline: the files a release would hold (no `.mtg/`,
+no `export/`), in `~/Documents/MTG Sets/Sample Set` (`Sample Set 2`, …
+as above). Its `.mtg/sample.json` says version 0, meaning "from a
+checkout", not a release: no newer sample is offered for it (the
+checkout may be newer than any release), and **Reset Sample Set…** puts
+the newest release in its place, keeping it beside as usual.
+
+Lists show it once, as the copy: a `recent.toml` entry for a checkout's
+sample shows as the copy (or goes, if the copy is listed), and so in
+Play Mode's and the agent's sets, which come from the recent sets; Play
+Mode's `sets.toml` entry for one is pointed at the copy as Play Mode
+opens (under its own code), or dropped when the copy has one
+(`crates/app/src/repo_sample.rs`). The subcommands (`render`,
+`generate-art`, …) still work on the folder named, so the sample's art
+can be made there.
+
+The installed app with no recent set and no downloaded copy starts a new
+set in `~/Documents/MTG Sets/My Set`.
 
 ## Where things are
 
 | What | Where |
 | --- | --- |
-| Your copy | `~/Documents/MTG Sets/Sample Set` (its `.mtg/sample.json` marks it as the app's copy and says which version it is) |
+| Your copy | `~/Documents/MTG Sets/Sample Set` (its `.mtg/sample.json` marks it as the app's copy and says which version it is: 0 when made from a checkout) |
 | Copies kept by Reset | `~/Documents/MTG Sets/Sample Set (before reset YYYY-MM-DD)` |
 | Downloaded zips | `~/Library/Caches/mtg-ai-set-creator/sample/mtg-sample-set-<N>.zip` and `.json` |
 | The source | the `sample-set-v<N>` releases of the `sample.repo` setting's repository |
@@ -134,8 +161,13 @@ to build on every sample change.
   `release.rs` (picking the newest sample release), `fetch.rs` (listing,
   downloading with progress through `curl`, the cache, offline fallback,
   installing), `mod.rs` (the manifest, the copy's marker, "Sample Set 2"
-  and "Sample Set (before reset …)" naming). Tested in `tests.rs`, the download against a local HTTP stub
+  and "Sample Set (before reset …)" naming), `checkout.rs` (telling a
+  checkout's `examples/sample-set`, the copy made from it). Tested in `tests.rs`, the download against a local HTTP stub
   standing in for the GitHub API (private and public).
 - `crates/app/src/workspace/sample.rs`: the commands, the background
   download and swapping the copy (the old one kept beside it); `crates/app/src/sample_dialog.rs`: the
   dialog.
+- `crates/app/src/repo_sample.rs`: a checkout's sample opened as the copy
+  (the guard in `Workspace::open_project`, which every way a set opens
+  goes through), and shown as the copy in the recent sets and Play Mode's
+  sets.
