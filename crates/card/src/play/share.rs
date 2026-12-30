@@ -89,7 +89,7 @@ impl Format {
 
     /// Lists the Magic set `scryfall`, called `name`, as its set `code`,
     /// before it is on this computer.
-    fn expect_magic_set(&mut self, code: &str, scryfall: &str, name: &str) {
+    pub fn expect_magic_set(&mut self, code: &str, scryfall: &str, name: &str) {
         for (table, value) in [(MAGIC, scryfall), (NAMES, name)] {
             let entry = self.extra.entry(table.to_owned()).or_insert_with(|| toml::Table::new().into());
             if let Some(table) = entry.as_table_mut() {

@@ -520,6 +520,22 @@ History…, `⌘Y`). The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
 
+### Updating Constructed formats
+
+Run `python3 script/update-formats.py` when refreshing the
+[format picker](magic-sets.md#add-format) for an app update. It reads
+Scryfall's set list and Default Cards bulk file and the per-section dates
+on Wizards' banned and restricted page. It writes just the set metadata,
+status lists and card name membership masks in `crates/card/src/play/official/`.
+Ship both files together: bit positions in `cards.tsv` follow the order of
+`formats` in `catalog.json`. Check the diff against Wizards' set lists,
+rotation and announcements, especially reprint sets and newly introduced
+formats. The updater compares against the previous two files to leave
+unchanged formats' dates alone. The set selection starts with main releases and covers missing
+cards with additional products; the list of printings isn't exhaustive.
+Run `cargo test -p card play::official` and
+`cargo test -p app workspace::constructed::magic_tests` offline afterward.
+
 ### The file tree
 
 Folders open and close with a click and stay as they were per set

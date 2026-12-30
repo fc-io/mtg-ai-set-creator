@@ -56,6 +56,7 @@ mod layout;
 mod merge;
 mod migrate;
 mod moved;
+pub mod official;
 mod pool;
 mod repos;
 mod reviews;

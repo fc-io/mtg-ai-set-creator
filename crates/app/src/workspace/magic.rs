@@ -175,8 +175,11 @@ impl Workspace {
             None => "New Deck Collection".to_owned(),
         };
         let named = editing.is_none().then(|| Collections { list: self.collections().to_vec() });
+        let official =
+            editing.as_deref().and_then(|folder| self.collection(folder)).and_then(|c| c.format.official.clone());
         let dialog = cx.new(|cx| {
             let mut dialog = MagicSets::choose(title, editing, yours, chosen, own, window, cx);
+            dialog.restore_format(official, window, cx);
             if let Some(others) = named {
                 dialog.ask_name(others, window, cx);
             }

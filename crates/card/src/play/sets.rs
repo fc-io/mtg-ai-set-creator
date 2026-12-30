@@ -61,7 +61,7 @@ use crate::project;
 /// The file, in the library.
 pub const SETS_FILE: &str = "sets.toml";
 pub(super) const MAX_BYTES: u64 = 1 << 20;
-const MAX_SETS: usize = 500;
+pub(super) const MAX_SETS: usize = 500;
 const MAX_NAME: usize = 200;
 
 const HEADER: &str = "# The sets Play Mode knows. A deck names a card of one as CODE:card, so a\n# code keeps naming its set: when a set moves, change its path (Play Mode can\n# relink it), not its code.\n";

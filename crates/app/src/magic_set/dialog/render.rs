@@ -108,7 +108,7 @@ impl MagicSets {
         div().flex().flex_row().items_center().gap_2().child(div().flex_1().min_w_0().child(say)).child(button)
     }
 
-    /// The picker's top: its two parts, and what is chosen as chips.
+    /// The picker's tabs and selected sets. Keep large picks scrollable.
     fn render_choice(&self, choose: &Choose, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
         let part = |id: &'static str, label: String, part: Part| {
@@ -126,7 +126,8 @@ impl MagicSets {
             .flex_row()
             .gap_1()
             .child(part("part-yours", format!("Your Sets ({})", choose.yours.len()), Part::Yours))
-            .child(part("part-magic", "Magic Sets".to_owned(), Part::Magic));
+            .child(part("part-magic", "Magic Sets".to_owned(), Part::Magic))
+            .child(part("part-formats", "Add Format".to_owned(), Part::Formats));
         let chip = |id: String, label: String| {
             let selector = format!("chip {id}");
             small_button(SharedString::from(format!("chip-{id}")), format!("{label} ×"), cx)
@@ -149,7 +150,11 @@ impl MagicSets {
                     .on_click(cx.listener(move |this, _, window, cx| this.toggle(&code, window, cx))),
             );
         }
-        div().flex().flex_col().gap_2().child(parts).child(chips)
+        let mut top = div().flex().flex_col().gap_2().child(parts);
+        if !choose.chosen.is_empty() || !self.picked.is_empty() {
+            top = top.child(div().id("selected-sets").max_h(px(64.)).overflow_y_scroll().child(chips));
+        }
+        top
     }
 
     /// The person's own sets, as rows to tick; those a format lists that
@@ -349,6 +354,7 @@ impl Render for MagicSets {
         let picker = self.choose.take();
         let choosing = picker.is_some();
         let on_yours = picker.as_ref().is_some_and(|choose| choose.part == Part::Yours);
+        let formats = picker.as_ref().is_some_and(|choose| choose.part == Part::Formats);
         let title = match (&self.cards, &picker) {
             (_, Some(choose)) => choose.title.clone(),
             (Some(cards), _) => match cards.wanted.as_slice() {
@@ -366,7 +372,8 @@ impl Render for MagicSets {
         };
         let editing = choice.as_ref().is_some_and(|choose| choose.editing.is_some());
         self.choose = choice;
-        let groups = (!on_yours && self.cards.is_none()).then(|| self.render_groups(cx));
+        let groups = (!on_yours && !formats && self.cards.is_none()).then(|| self.render_groups(cx));
+        let list = if formats { self.render_formats(cx) } else { yours.unwrap_or(list) };
         let total = self.to_download();
         let lines: Vec<(String, String, State)> =
             jobs(cx).read(cx).list.iter().map(|job| (job.info.code.clone(), job.say(), job.state.clone())).collect();
@@ -382,7 +389,11 @@ impl Render for MagicSets {
             },
             None => "The whole set is added to your sets, with its art.".to_owned(),
         };
-        let join = total.map_or(join.clone(), |total| format!("{total} {join}"));
+        let join = if self.download_later {
+            "Download later from format.toml. Your decks won’t change.".to_owned()
+        } else {
+            total.map_or(join.clone(), |total| format!("{total} {join}"))
+        };
         let button = match (choosing, editing) {
             (true, true) => "Save".to_owned(),
             (true, false) => "Create Collection".to_owned(),
@@ -462,6 +473,11 @@ impl Render for MagicSets {
                             }),
                     )
                     .children(top)
+                    .children(self.format_summary(cx))
+                    .when(formats, |el| {
+                        let day = &card::play::official::catalog().updated;
+                        el.child(note(format!("Catalog: {day}   ·   App: last format update   ·   Wizards B&R: last list edit"), cx))
+                    })
                     .child(Input::new(&self.query))
                     .children(groups)
                     .when_some(say, |el, say| {
@@ -473,9 +489,15 @@ impl Render for MagicSets {
                             ))
                         })
                     })
-                    .child(yours.unwrap_or(list))
-                    .child(running)
-                    .when(!on_yours, |el| el.child(note(HINT, cx)).child(note(from, cx)))
+                    .child(list)
+                    .when(!jobs(cx).read(cx).list.is_empty(), |el| {
+                        el.child(div().id("set-jobs").max_h(px(86.)).overflow_y_scroll().child(running))
+                    })
+                    .when(!on_yours && !formats, |el| el.child(note(HINT, cx)).child(note(from, cx)))
+                    .when(formats, |el| {
+                        let text = "Sets come from Scryfall. Switching replaces the previous format’s sets and keeps your other picks.";
+                        el.child(note(text, cx))
+                    })
                     .child(buttons),
             )
     }

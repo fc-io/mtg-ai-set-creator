@@ -421,7 +421,12 @@ impl Library {
     /// (else after its sets), numbered when another is; its folder made;
     /// committed as "Create collection …".
     pub fn new_collection(&self, codes: &[String], name: Option<&str>) -> Result<Collection> {
-        let collection = self.add_collection(codes, name)?;
+        self.new_collection_with_format(Format::of(codes), name)
+    }
+
+    /// Create with the picker’s complete format, including any pending downloads.
+    pub fn new_collection_with_format(&self, format: Format, name: Option<&str>) -> Result<Collection> {
+        let collection = self.add_with_format(format, name)?;
         let files = Self::own_rels(&collection.folder);
         self.record(&format!("Create collection {}", collection.name), &files);
         Ok(collection)
@@ -429,7 +434,13 @@ impl Library {
 
     /// [`Self::new_collection`] without its commit.
     pub(super) fn add_collection(&self, codes: &[String], name: Option<&str>) -> Result<Collection> {
-        let format = Format::of(codes);
+        self.add_with_format(Format::of(codes), name)
+    }
+
+    fn add_with_format(&self, mut format: Format, name: Option<&str>) -> Result<Collection> {
+        if format.official.is_some() {
+            format.name_magic_sets(&self.sets().0);
+        }
         let name = match name.map(str::trim).filter(|name| !name.is_empty()) {
             Some(name) => clean_name(name)?,
             None => auto_name(&format.sets),
@@ -500,12 +511,21 @@ impl Library {
     /// Committed as "Change the sets of collection …". The collection as it
     /// is now.
     pub fn set_format_sets(&self, folder: &str, codes: &[String]) -> Result<Collection> {
+        self.edit_format(folder, codes, |_| {})
+    }
+
+    /// Apply the sets and their rules in one file write and one history step.
+    pub fn edit_format(&self, folder: &str, codes: &[String], edit: impl FnOnce(&mut Format)) -> Result<Collection> {
         let old = self.collection(folder)?;
-        if old.format.sets == unique(codes) && old.format.error.is_none() {
+        let mut format = old.format.clone();
+        edit(&mut format);
+        format.sets = unique(codes);
+        format.error = None;
+        if old.format == format {
             return Ok(old);
         }
         let before = self.collection_files(folder);
-        let collection = self.set_format_sets_quietly(folder, codes)?;
+        let collection = self.write_format_change(old, format)?;
         let mut touched = before;
         touched.extend(self.collection_files(&collection.folder));
         self.record(&format!("Change the sets of collection {}", collection.name), &touched);
@@ -519,17 +539,25 @@ impl Library {
         if old.format.sets == codes && old.format.error.is_none() {
             return Ok(old);
         }
-        let mut new = old.clone();
-        (new.format.sets, new.format.error) = (codes.clone(), None);
+        let mut format = old.format.clone();
+        (format.sets, format.error) = (codes, None);
+        self.write_format_change(old, format)
+    }
+
+    fn write_format_change(&self, old: Collection, format: Format) -> Result<Collection> {
+        let folder = &old.folder;
+        let mut new = Collection { format, ..old.clone() };
         self.sets_changed(&mut new, &old.format.sets)?;
         // Its name may still be in the file about to be written.
         if !self.root.join(Self::collection_rel(folder)).exists() {
             self.save_collection(&new)?;
         }
         self.save_format(folder, &new.format)?;
-        match super::sets_rename(&old, &codes) {
-            true => self.rename_collection_quietly(new, &auto_name(&codes)),
-            false => Ok(new),
+        if super::sets_rename(&old, &new.format.sets) {
+            let name = new.format.preset().map_or_else(|| auto_name(&new.format.sets), |p| p.name.clone());
+            self.rename_collection_quietly(new, &name)
+        } else {
+            Ok(new)
         }
     }
 

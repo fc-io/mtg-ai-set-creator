@@ -82,6 +82,27 @@ impl Render for FormatPage {
         if let Some(error) = &format.error {
             page = page.child(div().text_color(c.error).child(error.clone()));
         }
+        let mut edit_label = "Edit Sets…";
+        if let Some(applied) = &format.official {
+            if let Some(preset) = applied.preset() {
+                let date = preset.wizards.as_deref().unwrap_or("not listed");
+                let app = &preset.updated;
+                let title = format!(
+                    "{} · Sets applied: {} · App data: {app} · Wizards B&R: {date}",
+                    preset.name, applied.updated
+                );
+                page = page.child(div().text_color(c.text_accent).child(title));
+                if applied.update_available() {
+                    edit_label = "Update Format…";
+                    page = page.child(crate::ui::note("New format data is available. Review its sets before saving. Card checks already use the latest data.",cx));
+                }
+            } else {
+                page = page.child(crate::ui::note(
+                    format!("Unknown format: {}. Update the app to check these cards.", applied.id),
+                    cx,
+                ));
+            }
+        }
         let mut chips = div().flex().flex_row().flex_wrap().gap_2();
         for code in &format.sets {
             let here = sets.get(code).filter(|set| !set.is_missing());
@@ -96,7 +117,7 @@ impl Render for FormatPage {
         if format.sets.is_empty() {
             chips = chips.child(div().text_color(c.text_placeholder).child("No sets yet."));
         }
-        let edit = crate::ui::small_button("format-edit-sets", "Edit Sets…", cx)
+        let edit = crate::ui::small_button("format-edit-sets", edit_label, cx)
             .debug_selector(|| "format-edit-sets".into())
             .on_click(cx.listener(|_, _, _, cx| cx.emit(FormatPageEvent::EditSets)));
         // Magic sets it lists that aren't here: shared by someone else, or
@@ -129,10 +150,10 @@ impl Render for FormatPage {
             missing = missing.child(div().flex().flex_row().child(all));
         }
         page = page
+            .child(div().flex().flex_row().child(edit))
             .child(div().text_color(c.text_muted).child("The format's sets: the cards the collection's decks may use"))
             .child(chips)
-            .child(missing)
-            .child(div().flex().flex_row().child(edit));
+            .child(missing);
         div().id("format-page").size_full().overflow_y_scroll().bg(c.editor_background).child(page)
     }
 }

@@ -86,14 +86,22 @@ impl Workspace {
                 codes.push(code);
             }
         }
-        let folder = match &chosen.editing {
-            None => self.new_collection(&codes, chosen.name.as_deref(), window, cx)?,
-            Some(folder) => self.set_format_sets(folder, &codes, window, cx)?,
+        let apply = |format: &mut card::play::Format| {
+            format.official = chosen.official.clone();
+            for (code, scryfall, name) in &coming {
+                format.expect_magic_set(code, scryfall, name);
+            }
         };
-        if !coming.is_empty() {
-            library.expect_magic_sets(&folder, &coming)?;
-            library.commit_collection(&folder, None, Some("List the sets being downloaded"), None).ok();
-            self.library_edited(cx);
+        if let Some(folder) = &chosen.editing {
+            self.save_collection(folder, cx);
+            let collection = library.edit_format(folder, &codes, apply)?;
+            self.collection_written(folder, &collection.folder, window, cx);
+        } else {
+            let mut format = card::play::Format::of(&codes);
+            apply(&mut format);
+            self.create_collection(format, chosen.name.as_deref(), window, cx)?;
+        }
+        if !coming.is_empty() && !chosen.download_later {
             let coming = coming.into_iter().map(|(code, scryfall, name)| (scryfall, code, name)).collect();
             self.download_magic_sets(coming, window, cx);
         }

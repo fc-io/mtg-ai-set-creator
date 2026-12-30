@@ -44,9 +44,10 @@ impl MagicSets {
         let magic = self.picked.iter().map(|code| self.local_code(code, cx));
         let codes: Vec<String> = choose.chosen.iter().cloned().chain(magic).collect();
         let Some(naming) = &mut self.name else { return };
-        let offer = match codes.is_empty() {
-            true => String::new(),
-            false => naming.others.free_name(&auto_name(&codes), None),
+        let offer = match self.official.as_ref().and_then(|applied| applied.preset()) {
+            Some(preset) => naming.others.free_name(&preset.name, None),
+            None if codes.is_empty() => String::new(),
+            None => naming.others.free_name(&auto_name(&codes), None),
         };
         if offer == naming.offered {
             return;

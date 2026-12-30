@@ -54,6 +54,47 @@ downloaded**, with **Download**, in Edit Format's Sets… and in the Preview of
 `format.toml`; so are the Magic sets of a format someone shared with you,
 with **Download All**.
 
+## Add Format
+
+In Constructed, choose **New collection +** or right-click a collection
+and choose **Edit Format's Sets…**. Under **Add Format**, search for a format,
+then **Add**. **View list** shows the set codes, bans and restrictions.
+Review the selection and estimated download before **Create Collection** or
+**Save**. **Download later** lists the sets without fetching them; use
+**Download All** in the Preview of `format.toml` when ready.
+
+The presets cover Standard, Pioneer, Modern, Legacy, Vintage, Pauper,
+Commander, Oathbreaker and Arena's Historic, Timeless, Alchemy, Brawl,
+Competitive Brawl and Standard Brawl. Extended is a retired snapshot from
+July 2013 (Zendikar through Magic 2014), not a rolling four-year format.
+For large formats the app picks sets that cover the cards, not every
+alternate printing. Whole sets can include cards outside the format.
+
+**Catalog** dates the bundled [Scryfall snapshot](https://scryfall.com/docs/api/bulk-data).
+Each row's **App** date is the last change to that preset in the app.
+**Wizards B&R** dates the last edit to that format's section of the
+[Wizards list](https://magic.wizards.com/en/banned-restricted-list), not
+the day a change took effect. Where there's no dated section, it says so.
+No network connection is needed to browse formats or check decks.
+
+Card checks use the installed data right away. When an app update brings a
+newer catalog, open **format.toml → Update Format…**, choose **Update** next
+to the format, review and **Save**. This changes the sets added by the
+preset, not separately chosen sets, downloaded files or deck lists.
+**Switch** changes to a different format. **Keep sets only** drops the
+official checks and leaves the selection. The optional `[official]` table
+in `format.toml` stores the preset `id`, the snapshot date last applied
+(`updated`) and the Scryfall codes it added (`managed`).
+
+Cards overview, Quick Add and the deck preview flag banned and restricted
+cards. Deck **Checks** count the main deck and sideboard together, by
+English card name across printings, including cards with only a name.
+A banned card triggers a warning at one copy, a restricted card at two.
+Cards of Interest don't count toward these limits. Commander-only bans are
+labeled separately. These are card checks, not a complete tournament
+validator: they don't check commander choice, color identity, or
+format-specific deck sizes. Unrecognized custom names have no official ruling.
+
 ## For the cards a deck lacks
 
 A card of a deck that none of the format's sets has is

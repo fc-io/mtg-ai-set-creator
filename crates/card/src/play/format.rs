@@ -1,6 +1,6 @@
 //! A deck collection's format: which cards its decks may use, by the sets
-//! they come from. There are no built-in formats and no rotation: it is the
-//! combination of sets the person picks. Several collections may have the
+//! they come from, optionally with a dated [preset](super::official)
+//! for card legality and set updates. Several collections may have the
 //! same one. It is a file of its own in the collection's folder, beside
 //! `collection.toml` ([`super::collections`]):
 //!
@@ -27,7 +27,6 @@ use crate::decks::{self as files, DeckFile, Part};
 
 /// A collection's format, in its folder.
 pub const FORMAT_FILE: &str = "format.toml";
-const MAX_SETS: usize = 100;
 
 const HEADER: &str =
     "# The format of the decks beside this file: the codes of the sets their cards\n# may come from.\n";
@@ -38,6 +37,9 @@ pub struct Format {
     /// The codes of its sets ([`super::Sets`]), in the order picked.
     #[serde(default)]
     pub sets: Vec<String>,
+    /// Omitted for a collection of hand-picked sets with no official card rules.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub official: Option<super::official::Applied>,
     /// The collection's name, where it was before `collection.toml`: read
     /// from there only while that isn't made, never written.
     #[serde(default, rename = "name", skip_serializing)]
@@ -55,6 +57,9 @@ pub struct Format {
 }
 
 impl Format {
+    /// The Play library's limit. Vintage alone needs more than 100 sets.
+    pub const MAX_SETS: usize = super::sets::MAX_SETS;
+
     /// A format of the sets with `codes`.
     pub fn of(codes: &[String]) -> Format {
         Format { sets: unique(codes), ..Format::default() }
@@ -72,7 +77,7 @@ impl Format {
             Ok(mut format) => {
                 format.sets = unique(&format.sets);
                 format.sets.retain(|code| super::sets::is_code(code));
-                format.sets.truncate(MAX_SETS);
+                format.sets.truncate(Self::MAX_SETS);
                 format
             }
             Err(err) => Format { error: Some(format!("{FORMAT_FILE} doesn't read: {err}")), ..Format::default() },
@@ -95,7 +100,7 @@ pub(super) fn unique(codes: &[String]) -> Vec<String> {
     out
 }
 
-/// A legality lint: a card a deck holds that isn't of its format's sets.
+/// A legality lint: outside the format, banned or over the restricted limit.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Illegal {
     pub part: Part,
@@ -109,7 +114,7 @@ pub struct Illegal {
 /// `names` gives a card's name by key, where known.
 pub fn legality(deck: &DeckFile, collection: &Collection, names: impl Fn(&str) -> Option<String>) -> Vec<Illegal> {
     let format = &collection.format;
-    let mut out = Vec::new();
+    let mut out = format.preset().map(|rules| rules.check(deck, &names)).unwrap_or_default();
     for part in Part::ALL {
         for line in deck.lines(part).0 {
             let key = line.key();

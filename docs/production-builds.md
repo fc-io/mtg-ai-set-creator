@@ -10,6 +10,9 @@ users: [install-linux.md](install-linux.md).
 
 ## Cutting a release
 
+Before a new build, [refresh and review the Constructed format data](development.md#updating-constructed-formats).
+Keep a beta promotion on the beta's data, like its code.
+
 1. Bump the version in the workspace `Cargo.toml` (`[workspace.package]
    version`, which every crate, the macOS `Info.plist`, the Windows
    version info and App ▸ About Card Set Creator (with AI integration)

@@ -342,6 +342,111 @@ fn picker(view: &Entity<Workspace>, cx: &mut VisualTestContext) {
 }
 
 #[gpui_kit::test]
+fn official_formats_are_offline_reviewable_and_optional(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let (view, cx) = window(cx, &world.library);
+    picker(&view, cx);
+    click(cx, "your-set BET");
+    click(cx, "part-formats");
+    click(cx, "format-add modern");
+    click(cx, "format-add standard");
+    assert!(world.library.collection("Standard").is_err(), "only staged");
+    click(cx, "format-list standard");
+    click(cx, "format-later");
+    click(cx, "magic-add");
+    settle(cx);
+    assert!(!dialog_open(&view, cx));
+    let format = world.library.collection("Standard").unwrap().format;
+    let standard = card::play::official::catalog().get("standard").unwrap();
+    assert_eq!(format.preset().unwrap().id, "standard");
+    assert_eq!(format.sets.len(), standard.sets.len() + 1);
+    assert!(format.sets.contains(&"BET".to_string()));
+    for code in &standard.sets {
+        assert_eq!(format.magic_set(&code.to_uppercase()), Some(code.as_str()));
+    }
+    assert!(world.scryfall.asked.lock().unwrap().is_empty(), "not one download");
+    view.update_in(cx, |this, window, cx| this.ask_format_sets("Standard", window, cx));
+    settle(cx);
+    click(cx, "format-detach");
+    click(cx, "magic-add");
+    settle(cx);
+    let detached = world.library.collection("Standard").unwrap().format;
+    assert!(detached.official.is_none());
+    assert_eq!(detached.sets, format.sets);
+}
+
+#[gpui_kit::test]
+fn an_official_set_never_replaces_a_custom_one_of_the_same_code(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let own = world.dir.path().join("Custom");
+    fs::create_dir_all(own.join("card")).unwrap();
+    fs::write(own.join("set.toml"), "name = 'Custom'\ncode = 'ZEN'\n").unwrap();
+    world.library.know_set(&own, "Custom", "ZEN").unwrap();
+    let (view, cx) = window(cx, &world.library);
+    picker(&view, cx);
+    click(cx, "your-set ZEN");
+    click(cx, "part-formats");
+    click(cx, "format-add extended");
+    click(cx, "format-later");
+    click(cx, "magic-add");
+    settle(cx);
+    let saved = world.library.collection("Extended").unwrap().format;
+    assert!(saved.sets.contains(&"ZEN".into()));
+    assert_eq!(saved.magic_set("ZEN"), None);
+    assert_eq!(saved.magic_set("ZEN2"), Some("zen"));
+    assert_eq!(saved.set_name("ZEN2"), Some("Zendikar"));
+    assert!(world.scryfall.asked.lock().unwrap().is_empty());
+}
+
+#[gpui_kit::test]
+fn format_update_rotates_just_its_own_sets_and_keeps_decks(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    let key = world.deck("'1 ALP:bolt'");
+    let before = world.library.deck(&key).unwrap();
+    let mut format = world.library.collection("Mixed").unwrap().format;
+    format.sets.push("OLD".into());
+    format.expect_magic_set("OLD", "zen", "Zendikar");
+    format.official = Some(card::play::official::Applied {
+        id: "standard".into(),
+        updated: "2011-01-01".into(),
+        managed: vec!["zen".into()],
+    });
+    world.library.save_format("Mixed", &format).unwrap();
+    let (view, cx) = window(cx, &world.library);
+    view.update_in(cx, |this, window, cx| this.open_format_file("Mixed", window, cx));
+    settle(cx);
+    click(cx, "format-edit-sets");
+    click(cx, "format-add standard");
+    click(cx, "format-later");
+    click(cx, "magic-add");
+    settle(cx);
+    let new = world.library.collection("Mixed").unwrap().format;
+    assert!(!new.official.as_ref().unwrap().update_available());
+    assert!(new.sets.contains(&"ALP".to_owned()));
+    assert!(!new.sets.contains(&"OLD".to_owned()));
+    assert_eq!(world.library.deck(&key).unwrap(), before);
+    assert!(world.scryfall.asked.lock().unwrap().is_empty());
+}
+
+#[gpui_kit::test]
+fn a_restricted_card_is_marked_even_when_one_copy_is_legal(cx: &mut TestAppContext) {
+    let world = World::new(cx);
+    fs::write(world.dir.path().join("Alpha/card/lotus.toml"), "name = 'Black Lotus'\ntype_line = 'Artifact'\n")
+        .unwrap();
+    let mut format = world.library.collection("Mixed").unwrap().format;
+    format.official = Some(card::play::official::catalog().get("vintage").unwrap().applied(vec![]));
+    world.library.save_format("Mixed", &format).unwrap();
+    let key = world.deck("'1 ALP:lotus'");
+    let (view, cx) = window(cx, &world.library);
+    view.update_in(cx, |this, window, cx| this.open_format_cards("Mixed", window, cx));
+    settle(cx);
+    assert!(drawn(cx, "format-status Restricted · 1 copy"));
+    open_deck(&view, &key, cx);
+    let deck = preview(&view, &key, cx);
+    assert!(deck.read_with(cx, |d, _| d.facts().unwrap().illegal.is_empty()));
+}
+
+#[gpui_kit::test]
 fn a_collection_is_made_at_once_of_ones_own_sets_and_magics(cx: &mut TestAppContext) {
     let world = World::new(cx);
     let (view, cx) = window(cx, &world.library);

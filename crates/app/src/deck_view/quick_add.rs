@@ -368,6 +368,13 @@ impl DeckView {
         let held = std::iter::once(part).chain(others);
         let held = held.map(|part| format!("{} in {}", of(part), named(part))).collect::<Vec<_>>().join(" · ");
         let mut out = vec![("quick-held", held), ("quick-place", format!("{} of {}", field.at + 1, field.found.len()))];
+        if let Slot::Card(key) = &found.slot
+            && let Some(card) = self.pool.get(key)
+            && let Some(preset) = self.collection.as_ref().and_then(|c| c.format.preset())
+            && let Some(status) = preset.status(&card.name)
+        {
+            out.push(("quick-legality", format!("{} · {}", preset.name, status.label())));
+        }
         out.extend(self.quick_set(field, found).map(|set| ("quick-set", set)));
         out.extend(match field.went {
             Some((1, to)) => Some(("quick-went", format!("Added to {}", named(to)))),
@@ -383,6 +390,7 @@ impl DeckView {
             let line = div().debug_selector(move || id.into()).child(text);
             match id {
                 "quick-held" => line.flex_1().min_w_0(),
+                "quick-legality" => line.text_color(c.error).font_weight(FontWeight::SEMIBOLD),
                 "quick-went" => line.text_color(c.text_accent).font_weight(FontWeight::SEMIBOLD),
                 "quick-adds" => line,
                 _ => line.text_color(c.text_muted),

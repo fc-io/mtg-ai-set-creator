@@ -1255,7 +1255,8 @@ In both deck builders, the active area has a blue border and title.
 (Ctrl instead of ⌘ on Windows and Linux).
 
 Its **Constructed** view is the set editor's window on your **deck collections**
-(combinations of sets you pick, named after them and renamable) and decks:
+and decks. Pick sets yourself or [add a format](magic-sets.md#add-format)
+such as Standard or Vintage, with dated card bans and restrictions. You get
 the same sidebar and search, tabs and split panes, Preview, TOML and
 History, commands beside the preview, agent panel (it builds, changes, lays out and moves decks
 here, with Undo: [Decks](agent.md#decks)) and View menu. Each

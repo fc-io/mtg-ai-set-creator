@@ -28,6 +28,7 @@ use card::play::Pool;
 use gpui_kit::component::Sizable as _;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::prelude::FluentBuilder as _;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
@@ -359,6 +360,7 @@ impl FormatCards {
                 cx,
             );
             let is_selected = self.selection.has(&key);
+            let status = self.collection.as_ref().and_then(|c| c.format.preset()).and_then(|p| p.status(&card.name));
             let drag = PoolDrag {
                 keys: if is_selected { selected.clone() } else { Rc::new([key.clone()]) },
                 cards: Vec::new(),
@@ -394,6 +396,26 @@ impl FormatCards {
                     }
                 }))
                 .child(image)
+                .when_some(status, |el, status| {
+                    let label = status.label();
+                    el.child(
+                        div()
+                            .absolute()
+                            .bottom(pt(12.))
+                            .left(pt(9.))
+                            .rounded(pt(4.))
+                            .px_2()
+                            .py_1()
+                            .debug_selector(move || format!("format-status {label}"))
+                            .bg(colors.panel_background)
+                            .border_1()
+                            .border_color(colors.error)
+                            .text_size(theme::TEXT_UI_SM_SIZE)
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colors.error)
+                            .child(label),
+                    )
+                })
                 .children(
                     is_selected.then(|| deck_sections::select::outline(crate::zoom::scaled(px(10.), cx), false, cx)),
                 )

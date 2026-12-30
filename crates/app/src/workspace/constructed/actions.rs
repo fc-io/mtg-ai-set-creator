@@ -346,6 +346,7 @@ impl Workspace {
 
     /// A new collection of `codes`, called `name` or after its sets, its cards
     /// opened.
+    #[cfg(any(test, feature = "screenshot"))]
     pub(crate) fn new_collection(
         &mut self,
         codes: &[String],
@@ -353,7 +354,17 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Result<String> {
-        let collection = self.library_or_err()?.new_collection(codes, name)?;
+        self.create_collection(card::play::Format::of(codes), name, window, cx)
+    }
+
+    pub(super) fn create_collection(
+        &mut self,
+        format: card::play::Format,
+        name: Option<&str>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Result<String> {
+        let collection = self.library_or_err()?.new_collection_with_format(format, name)?;
         self.expanded.extend(self.collection_folders(&collection.folder));
         self.library_edited(cx);
         self.open_format_cards(&collection.folder, window, cx);
@@ -362,7 +373,7 @@ impl Workspace {
 
     /// Writes what a collection's open decks and its `format.toml` tabs wait
     /// to write.
-    fn save_collection(&mut self, folder: &str, cx: &mut Context<Self>) {
+    pub(super) fn save_collection(&mut self, folder: &str, cx: &mut Context<Self>) {
         let dir = self.collection_path(folder);
         let tabs = self.all_items().filter_map(TabItem::as_card);
         let tabs: Vec<_> = tabs.filter(|tab| tab.read(cx).path().starts_with(&dir)).cloned().collect();

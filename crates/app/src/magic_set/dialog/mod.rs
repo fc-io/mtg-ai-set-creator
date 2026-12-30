@@ -27,6 +27,7 @@ use gpui_kit::*;
 use super::jobs::{Jobs, State, jobs};
 use super::{Own, code_problem, download, here};
 
+mod formats;
 mod naming;
 mod render;
 
@@ -51,6 +52,8 @@ pub struct Chosen {
     /// Magic sets: each its code at Scryfall, the one it is to have here,
     /// and its name.
     pub magic: Vec<(String, String, String)>,
+    pub official: Option<card::play::official::Applied>,
+    pub download_later: bool,
 }
 
 /// A set of the person's, in the picker.
@@ -65,11 +68,12 @@ pub struct Yours {
     pub there: bool,
 }
 
-/// The picker's two parts.
+/// The picker's tabs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     Yours,
     Magic,
+    Formats,
 }
 
 /// The dialog as the picker of a format's sets.
@@ -131,6 +135,9 @@ pub struct MagicSets {
     group: Option<Group>,
     /// The picker, when it is one.
     choose: Option<Choose>,
+    official: Option<card::play::official::Applied>,
+    download_later: bool,
+    details: Option<String>,
     /// A new collection's name.
     name: Option<naming::Naming>,
     /// When the list of sets came, and why it couldn't be asked for anew.
@@ -169,7 +176,9 @@ impl MagicSets {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Set name, code or year, or a card's name"));
         let on_query = cx.subscribe_in(&query, window, |this, _, event: &InputEvent, window, cx| match event {
             InputEvent::Change => cx.notify(),
-            InputEvent::PressEnter { .. } if this.listed(cx).is_empty() => this.find_typed(window, cx),
+            InputEvent::PressEnter { .. } if this.choose.is_none() && this.listed(cx).is_empty() => {
+                this.find_typed(window, cx)
+            }
             _ => {}
         });
         query.update(cx, |query, cx| query.focus(window, cx));
@@ -198,6 +207,9 @@ impl MagicSets {
             all_kinds: false,
             group: Some(Group::Regular),
             choose: None,
+            official: None,
+            download_later: false,
+            details: None,
             name: None,
             listed_at: None,
             stale: None,
@@ -232,6 +244,16 @@ impl MagicSets {
     /// Shows a part of the picker; Magic's sets are read when first shown.
     pub fn show_part(&mut self, part: Part, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(choose) = &mut self.choose {
+            if matches!(part, Part::Formats) != matches!(choose.part, Part::Formats) {
+                self.query.update(cx, |query, cx| {
+                    query.set_value("", window, cx);
+                    query.set_placeholder(
+                        if part == Part::Formats { "Find a format" } else { "Search by name, code or year" },
+                        window,
+                        cx,
+                    );
+                });
+            }
             choose.part = part;
         }
         if part == Part::Magic && self.sets.is_none() && self.busy.is_none() {
@@ -271,6 +293,8 @@ impl MagicSets {
             name: self.typed_name(cx),
             sets: choose.chosen.clone(),
             magic: magic.collect(),
+            official: self.official.clone(),
+            download_later: self.download_later,
         }));
     }
 
@@ -409,7 +433,11 @@ impl MagicSets {
     }
 
     fn info(&self, code: &str) -> Option<&SetInfo> {
-        self.sets.as_ref()?.iter().find(|set| set.code == code)
+        self.sets
+            .iter()
+            .flatten()
+            .find(|set| set.code == code)
+            .or_else(|| card::play::official::catalog().sets.get(code))
     }
 
     /// The sets the list has now, best first, with how many of the cards
@@ -501,7 +529,7 @@ impl MagicSets {
             None if self.picked.is_empty() => return Some("Tick the sets to add.".to_owned()),
             _ => {}
         }
-        let mut codes = BTreeSet::new();
+        let mut codes: BTreeSet<String> = self.choose.iter().flat_map(|choose| choose.chosen.iter().cloned()).collect();
         for code in self.picked.iter().filter(|code| here(&self.own, code).is_none()) {
             let local = self.local_code(code, cx);
             if let Some(problem) = code_problem(&self.own, &local) {
@@ -510,6 +538,9 @@ impl MagicSets {
             if !codes.insert(local.clone()) {
                 return Some(format!("Two of the sets would have the code {local}."));
             }
+        }
+        if codes.len() > card::play::Format::MAX_SETS {
+            return Some(format!("Choose at most {} sets.", card::play::Format::MAX_SETS));
         }
         None
     }

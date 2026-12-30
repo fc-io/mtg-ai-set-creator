@@ -391,7 +391,14 @@ impl DeckView {
                 cx,
             ));
         }
-        Some(images.debug_selector(|| "deck-preview-images".into()))
+        let images = images.debug_selector(|| "deck-preview-images".into());
+        if let Some(preset) = self.collection.as_ref().and_then(|c| c.format.preset())
+            && let Some(status) = preset.status(&card.name)
+        {
+            let label = format!("{} · {}", preset.name, status.label());
+            return Some(div().child(images).child(div().text_color(theme::colors(cx).error).child(label)));
+        }
+        Some(images)
     }
 
     /// Without the sidebar, the card under the pointer shows beside it,

@@ -740,8 +740,8 @@ bar's cloud are here too, for the collection of the open tab
 
 A **deck collection** is a folder of decks, with a history of its own; it
 is what you share. A collection has a **format**: the sets its decks may
-use. There are no built-in formats and no rotation, and several collections
-may have the same one, or share some of its sets. **New collection +** at
+use. Pick the sets yourself or [add an official format](magic-sets.md#add-format).
+Several collections can share a format or some of its sets. **New collection +** at
 the top of the sidebar, or **Decks ▸ New Deck Collection…**, asks for the
 sets, your own or [real Magic ones](magic-sets.md#sets-of-a-format), and
 offers a name after them ("SWE + NOR") to keep or type over. No two
@@ -1337,8 +1337,9 @@ The sidebar right of the preview (**◨ Commands**, as a card's) has, from the t
 
 - a large image of the last card hovered, showing both sides of double-faced cards;
 - the deck's flag and its last comments, if it is flagged for review;
-- **Checks**: a card that isn't **legal** in the collection (in red: its set
-  isn't one of its format's), more than four copies of a card, a main deck
+- **Checks**: a card that isn't **legal** in the collection (in red: outside
+  its sets or [format rules](magic-sets.md#add-format), banned, or over the
+  restricted limit), more than four copies of a card, a main deck
   under 60 cards, a sideboard over 15, a card no known set has. They never
   stop you saving or playing; a game draws on the format's sets and every
   set the decks name;
@@ -1507,7 +1508,8 @@ folder". Without git that waits, the decks usable meanwhile.
 
 `collection.toml` holds what is about the collection: its name (`name = "SWE
 + NOR"`). `format.toml` holds its format: the codes of the sets
-(`sets = ["SWE", "NOR"]`), and in a shared one what they are called
+(`sets = ["SWE", "NOR"]`), the optional [official preset](magic-sets.md#add-format),
+and in a shared one what they are called
 (`[set_names]`, `SWE = "Swedish Tales"`; never where they are). Play Mode
 finds the collections by these files, and keeps fields in both that it
 doesn't know. Deck files: [deck-format.md](deck-format.md). Nothing of the
