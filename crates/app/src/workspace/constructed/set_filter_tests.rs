@@ -263,3 +263,44 @@ fn another_filter_replaces_green_but_a_refinement_keeps_it(cx: &mut TestAppConte
     assert!(crate::workspace::load_card_filter(&library.collection_dir("Both")).is_empty());
     assert_eq!(view.read_with(cx, |w, cx| w.filter.read(cx).value().to_string()), "decks");
 }
+
+#[gpui_kit::test]
+fn recent_filters_follow_the_whole_format_even_before_opening_cards(cx: &mut TestAppContext) {
+    let (_dir, library) = library();
+    let cache = tempfile::tempdir().unwrap();
+    library.new_collection(&["BET".into(), "ALP".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    let filters = view.update(cx, |w, cx| {
+        let context = w.agent_context_without_cards(cx);
+        let filters = w.collection_filters("Both", cx).unwrap();
+        filters.update(cx, |s, cx| {
+            s.seed_history(cache.path(), &context, "creatures");
+            s.change(|f| f.toggle_set("BET"), cx);
+        });
+        filters
+    });
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    assert!(drawn("recent-filter-0-Ready · 2 matches", cx), "not just the matching card from BET");
+    click(cx, "recent-filter-pick-0".into());
+    assert_eq!(shown(&view, "Both", cx).1, (2, 3));
+    assert!(filters.read_with(cx, |s, _| s.with_search().is_empty()));
+    click(cx, "recent-filters".into());
+    settle(cx);
+    assert!(drawn("recent-filter-0-Ready · 2 matches", cx));
+    cx.simulate_keystrokes("escape");
+    settle(cx);
+    assert!(!drawn("recent-filter-list", cx));
+    cx.dispatch_action(OpenFilters);
+    settle(cx);
+    let format = library.collection_dir("Both").join("format.toml");
+    fs::write(&format, "sets = ['ALP']\n").unwrap();
+    view.update(cx, |w, cx| w.library_edited(cx));
+    settle(cx);
+    assert!(drawn("recent-filter-0-Ready · 1 match", cx));
+    fs::write(&format, "sets = ['ALP', 'GONE']\n").unwrap();
+    view.update(cx, |w, cx| w.library_edited(cx));
+    settle(cx);
+    assert!(drawn("recent-filter-0-Needs refresh", cx));
+    assert!(!drawn("recent-filter-0-Ready · 1 match", cx));
+}

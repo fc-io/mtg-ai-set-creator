@@ -1,28 +1,14 @@
 //! The AI chip is separate from ordinary criteria. It never writes a
 //! result list into the project's session file or changes the cards.
-use super::{
-    FilterState,
-    cache::{Matches, Store},
-};
+use super::{FilterState, cache::Matches, history::Changed};
 use crate::{theme, zoom::pt};
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::*;
 use std::sync::Arc;
 
-struct SavedChanged;
-impl Global for SavedChanged {}
-
 impl FilterState {
-    /// A filter saved in one window is immediately available in the others.
-    pub(crate) fn follow_saved(&mut self, cx: &mut Context<Self>) {
-        cx.observe_global::<SavedChanged>(|s, cx| {
-            s.saved = Store::local().saved();
-            cx.notify();
-        })
-        .detach();
-    }
-
     pub(crate) fn collection_sources(&mut self, codes: &[String], sets: &card::play::Sets, cx: &mut Context<Self>) {
+        self.history_scope(codes, sets, cx);
         let Some(ai) = &mut self.ai else { return };
         let removed = ai
             .portions
@@ -71,9 +57,11 @@ impl FilterState {
             self.set_search(String::new(), false, cx);
         }
         self.checking = None;
+        let identity = crate::agent::card_filter::reuse::canonical(&found.query);
+        self.pinned = self.store.saved().iter().any(|q| crate::agent::card_filter::reuse::canonical(q) == identity);
         self.ai = Some(Arc::new(found));
         self.notice = None;
-        self.saved = Store::local().saved();
+        cx.set_global(Changed::Searched);
         cx.notify();
     }
 
@@ -88,6 +76,7 @@ impl FilterState {
     }
 
     pub(crate) fn validate(&mut self, cx: &mut Context<Self>) {
+        self.history_changed(cx);
         let Some(ai) = self.ai.clone() else { return };
         let check = ai.clone();
         let task = cx.background_spawn(async move { check.invalid() });
@@ -105,24 +94,30 @@ impl FilterState {
         }));
     }
 
-    fn keep(&mut self, query: &str, keep: bool, cx: &mut Context<Self>) {
-        let store = Store::local();
-        self.notice = store.save(query, keep).err().map(|e| format!("Couldn't save filter: {e}"));
-        cx.set_global(SavedChanged);
+    pub(super) fn keep(&mut self, query: &str, keep: bool, cx: &mut Context<Self>) {
+        self.notice = match self.store.save(query, keep) {
+            Ok(()) => {
+                cx.set_global(Changed::Pinned(query.to_owned(), keep));
+                None
+            }
+            Err(e) => Some(format!("Couldn't save filter: {e}")),
+        };
         cx.notify();
     }
+}
 
-    fn ask(&mut self, query: &str, refresh: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(agent) = self.agent.as_ref().and_then(WeakEntity::upgrade) else { return };
-        if agent.read(cx).is_busy() {
-            self.notice = Some("Wait for the current agent request to finish.".into());
+pub(super) fn ask(state: &Entity<FilterState>, message: String, window: &mut Window, cx: &mut App) -> bool {
+    let Some(agent) = state.read(cx).agent.as_ref().and_then(WeakEntity::upgrade) else { return false };
+    if agent.read(cx).is_busy() {
+        state.update(cx, |s, cx| {
+            s.notice = Some("Wait for the current agent request to finish.".into());
             cx.notify();
-            return;
-        }
-        let command = if refresh { "/refresh-filter" } else { "/filter" };
-        // AI prompt: card-filter
-        agent.update(cx, |agent, cx| agent.ask(&format!("{command} {query}"), window, cx));
+        });
+        return false;
     }
+    // AI prompt: card-filter
+    agent.update(cx, |agent, cx| agent.ask(&message, window, cx));
+    true
 }
 
 fn action(
@@ -180,10 +175,10 @@ pub(crate) fn search_bar(
     .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx));
     row = row.child(chip);
     if !narrow {
-        let saved = s.saved.contains(&label);
+        let saved = s.pinned;
         let shared = state.clone();
         row = row.child(
-            action((id, 781), if saved { "Unsave" } else { "Save" }.into(), cx, move |_, cx| {
+            action((id, 781), if saved { "Unpin" } else { "Pin" }.into(), cx, move |_, cx| {
                 shared.update(cx, |s, cx| s.keep(&label, !saved, cx));
             })
             .debug_selector(|| "ai-filter-save".into()),
@@ -192,7 +187,8 @@ pub(crate) fn search_bar(
         let label = ai.query.clone();
         let stale = !ai.stale.is_empty();
         row = row.child(action((id, 782), "Refresh".into(), cx, move |w, cx| {
-            shared.update(cx, |s, cx| s.ask(&label, !stale, w, cx));
+            let command = if stale { "/filter" } else { "/refresh-filter" };
+            ask(&shared, format!("{command} {label}"), w, cx);
         }));
     }
     if id == "set-filter" {
@@ -225,24 +221,13 @@ pub(super) fn section(state: &Entity<FilterState>, cx: &App) -> Div {
     {
         panel = panel.child(message.clone());
     }
-    for (ix, q) in s.saved.iter().enumerate() {
-        if s.ai.as_ref().is_some_and(|active| &active.query == q) {
-            continue;
-        }
-        let (shared, query) = (state.clone(), q.clone());
-        let apply = action(("ai-apply", ix), q.clone(), cx, move |w, cx| {
-            shared.update(cx, |s, cx| s.ask(&query, false, w, cx))
-        });
-        let (shared, query) = (state.clone(), q.clone());
-        let remove = action(("ai-remove", ix), "Unsave".into(), cx, move |_, cx| {
-            shared.update(cx, |s, cx| s.keep(&query, false, cx))
-        });
-        panel = panel.child(div().flex().flex_wrap().items_center().gap_2().child(apply).child(remove));
-    }
-    if let Some(ai) = &s.ai {
+    panel = panel.child(super::history::List { state: state.clone(), menu: None });
+    if let Some(ai) = &s.ai
+        && ai.stale.is_empty()
+    {
         let mut hits = ai.paths.values().collect::<Vec<_>>();
         hits.sort_by_key(|h| &h.name);
-        panel = panel.child(format!("{} matches before other filters", hits.len()));
+        panel = panel.child(format!("{} before other filters", crate::ui::count(hits.len(), "match", "matches")));
         if !hits.is_empty() {
             panel = panel.child(
                 div()

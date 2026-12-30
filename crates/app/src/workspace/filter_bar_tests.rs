@@ -571,3 +571,58 @@ fn a_red_zero_cost_creature_is_found_under_red_and_counted_for_the_goals(cx: &mu
         assert_eq!((report.skeleton[3][0], report.common_curve[3][0]), (1, 1));
     });
 }
+
+#[gpui_kit::test]
+fn recent_filters_pin_replay_and_recheck_without_the_agent_sidebar(cx: &mut gpui_kit::TestAppContext) {
+    let dir = set_folder("name = 'Test'\ncode = 'TST'\n", &[("alpha", ALPHA), ("bears", BEARS)]);
+    let cache = tempfile::tempdir().unwrap();
+    let (workspace, cx) = open_on(dir.path(), cx);
+    let filters = workspace.update_in(cx, |w, window, cx| {
+        w.right_open = false;
+        let context = w.agent_context_without_cards(cx);
+        w.filters.update(cx, |s, cx| {
+            s.seed_history(cache.path(), &context, "creatures");
+            s.change(|f| f.colors = "R".into(), cx);
+        });
+        w.filter.update(cx, |input, cx| input.set_value("alpha", window, cx));
+        w.search_changed(cx);
+        w.filters.clone()
+    });
+    let settle = |cx: &mut VisualTestContext| {
+        for _ in 0..3 {
+            draw(cx);
+        }
+    };
+    settle(cx);
+    click("recent-filters", cx);
+    settle(cx);
+    assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_some());
+    click("recent-filter-pin-0", cx);
+    settle(cx);
+    assert!(bounds("recent-filter-unpin-0", cx).is_some());
+    assert_eq!(crate::filters::cache::Store(Some(cache.path().into())).saved(), ["creatures"]);
+    assert_eq!(filters.read_with(cx, |s, _| s.with_search().text), "alpha");
+    click("recent-filter-pick-0", cx);
+    settle(cx);
+    assert!(bounds("recent-filter-list", cx).is_none());
+    filters.read_with(cx, |s, _| {
+        assert_eq!(s.ai.as_ref().unwrap().query, "creatures");
+        assert!(s.with_search().is_empty());
+    });
+    assert!(workspace.read_with(cx, |w, cx| w.filter.read(cx).value().is_empty()));
+    workspace.update_in(cx, |w, window, cx| {
+        w.left_open = false;
+        w.open_filters(window, cx);
+    });
+    settle(cx);
+    assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_some());
+    click("recent-filter-unpin-0", cx);
+    settle(cx);
+    assert!(bounds("recent-filter-pin-0", cx).is_some());
+    let path = dir.path().join("card/alpha.toml");
+    std::fs::write(&path, "name = 'Alpha'\ntype_line = 'Instant'\n").unwrap();
+    workspace.update_in(cx, |w, window, cx| w.files_changed([path].into(), window, cx));
+    settle(cx);
+    assert!(bounds("recent-filter-0-Needs refresh", cx).is_some());
+    assert!(bounds("recent-filter-0-Ready · 2 matches", cx).is_none());
+}

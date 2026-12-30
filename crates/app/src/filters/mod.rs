@@ -9,9 +9,11 @@
 
 pub(crate) mod cache;
 pub mod criteria;
+mod history;
 mod kept;
 mod semantic;
 mod view;
+pub(crate) use history::recent_filters;
 pub(crate) use semantic::search_bar;
 
 use std::path::{Path, PathBuf};
@@ -33,7 +35,10 @@ pub struct FilterState {
     pub(crate) generation: u64,
     /// Only a replacement could discard edits made while a search runs.
     replacing: bool,
-    saved: Vec<String>,
+    store: cache::Store,
+    /// A collection's full format, even if it has no Set picker or open Cards tab.
+    collection: Option<history::Scope>,
+    pinned: bool,
     notice: Option<String>,
     checking: Option<Task<()>>,
     root: PathBuf,
@@ -71,7 +76,9 @@ impl FilterState {
             agent: None,
             generation: 0,
             replacing: false,
-            saved: cache::Store::local().saved(),
+            store: cache::Store::local(),
+            collection: None,
+            pinned: false,
             notice: None,
             checking: None,
             root: root.to_path_buf(),
@@ -96,7 +103,9 @@ impl FilterState {
             agent: None,
             generation: 0,
             replacing: false,
-            saved: Vec::new(),
+            store: cache::Store(None),
+            collection: None,
+            pinned: false,
             notice: None,
             checking: None,
             root: PathBuf::new(),

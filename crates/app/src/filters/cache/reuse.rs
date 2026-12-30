@@ -1,0 +1,169 @@
+//! One file per (set folder, evaluator, base question). An absent key is
+//! unchecked; `null` is a checked nonmatch. Never encode a locally excluded
+//! card as a negative answer to the broader question.
+use super::*;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
+
+#[derive(Serialize, Deserialize)]
+struct Stored {
+    rules: String,
+    decisions: HashMap<String, Option<String>>,
+}
+
+/// Keep original positions through the single approval and classification
+/// queue, including when a batch straddles the boundary between two sets.
+pub(super) struct Prepared {
+    pub source: Source,
+    pub data: Input,
+    pub pending: Vec<usize>,
+    pub reused: bool,
+    selected: Vec<usize>,
+    keys: Vec<String>,
+    stored: Stored,
+    write: Option<PathBuf>,
+}
+
+impl Store {
+    pub(super) fn prepare(
+        &self,
+        source: Source,
+        request: &Request,
+        choice: &Choice,
+        query: &Query,
+    ) -> Result<Prepared> {
+        let data = source.read()?;
+        let local = query.plan.local();
+        let offline = !local && choice.engine == Engine::Stub;
+        let version = if local { "local-v3" } else { "v3" };
+        let path = self.path(&source, version, &query.base, offline);
+        let mut keys = Vec::with_capacity(data.cards.len());
+        for card in &data.cards {
+            // File paths, order and design notes are not classifier inputs.
+            // Local evaluators can use fields beyond those sent to AI.
+            keys.push(if local || offline {
+                blake3::hash(&serde_json::to_vec(card)?).to_hex().to_string()
+            } else {
+                key(&card_filter::input("", std::slice::from_ref(card)))
+            });
+        }
+        let cached = path.as_ref().and_then(|path| std::fs::read(path).ok());
+        let mut stored = cached.as_deref().and_then(|b| serde_json::from_slice::<Stored>(b).ok());
+        let migrate = cached.is_none() && !request.refresh;
+        if migrate {
+            stored = self.legacy(&source, &data, query, &request.query, offline, &keys);
+        }
+        let current = stored.filter(|s| s.rules == data.rules);
+        let mut reused = current.is_some() && !request.refresh;
+        let mut stored = current.unwrap_or_else(|| Stored { rules: data.rules.clone(), decisions: HashMap::new() });
+        let mut selected = Vec::new();
+        let mut pending = Vec::new();
+        for (i, card) in data.cards.iter().enumerate() {
+            if (source.code.is_some() && card::game::setup::is_token(card))
+                || !query.accepts(card)
+                || (!local && !query.plan.matches(card))
+            {
+                continue;
+            }
+            selected.push(i);
+            if !request.refresh && stored.decisions.contains_key(&keys[i]) {
+                continue;
+            }
+            reused = false;
+            let why = if local {
+                query.plan.matches(card).then(|| format!("Matches {}.", query.base).chars().take(180).collect())
+            } else if offline {
+                card_filter::offline(&query.base, card)?
+            } else {
+                pending.push(i);
+                continue;
+            };
+            stored.decisions.insert(keys[i].clone(), why);
+        }
+        let write = if reused && !migrate { None } else { path };
+        Ok(Prepared { source, data, pending, reused, selected, keys, stored, write })
+    }
+
+    /// Older snapshots indexed answers by position. Import only with an
+    /// exact snapshot and question, and only for cards actually evaluated.
+    fn legacy(
+        &self,
+        source: &Source,
+        data: &Input,
+        query: &Query,
+        text: &str,
+        offline: bool,
+        keys: &[String],
+    ) -> Option<Stored> {
+        #[derive(Deserialize)]
+        struct Legacy {
+            stamp: String,
+            decisions: Vec<Option<String>>,
+        }
+        let stamp = data.legacy_stamp.as_ref()?;
+        let version = if query.plan.local() { "local-v2" } else { "v1" };
+        let (base, filters) = card_filter::refinements(text);
+        let mut paths = vec![(version, query.base.as_str())];
+        if base != query.base && card_filter::reuse::canonical(base) == query.base {
+            paths.push((version, base));
+        }
+        if !offline && !query.plan.local() {
+            paths.push(("play-v2", &query.base));
+            if base == query.base && !filters.is_empty() {
+                paths.extend([("play-v2", text), ("subset-v2", text)]);
+            }
+        }
+        for (version, q) in paths {
+            let path = self.path(source, version, q, offline)?;
+            let Ok(bytes) = std::fs::read(path) else { continue };
+            let Ok(old) = serde_json::from_slice::<Legacy>(&bytes) else { continue };
+            if *stamp != old.stamp || old.decisions.len() != keys.len() {
+                continue;
+            }
+            let mut decisions = HashMap::new();
+            for ((card, k), row) in data.cards.iter().zip(keys).zip(old.decisions) {
+                if (version == "play-v2" && card::game::setup::is_token(card))
+                    || (q == text && !filters.iter().all(|f| f.matches(card, Default::default())))
+                    || (!query.plan.local() && !query.plan.matches(card))
+                {
+                    continue;
+                }
+                decisions.insert(k.clone(), row);
+            }
+            return Some(Stored { rules: data.rules.clone(), decisions });
+        }
+        None
+    }
+}
+
+impl Prepared {
+    pub(super) fn complete(&mut self, answers: &mut impl Iterator<Item = Option<String>>) {
+        for (&i, answer) in self.pending.iter().zip(answers) {
+            self.stored.decisions.insert(self.keys[i].clone(), answer);
+        }
+    }
+
+    pub(super) fn finish(self) -> Result<Portion> {
+        let Self { source, data, keys, selected, mut stored, write, .. } = self;
+        let mut hits = BTreeMap::new();
+        for i in selected {
+            let Some(why) = stored.decisions.get(&keys[i]).context("Incomplete card search.")? else { continue };
+            let id = &data.ids[i];
+            let card = &data.cards[i];
+            let path = match &source.code {
+                Some(code) => PathBuf::from(format!("{code}:{}", id.id)),
+                None => id.path.clone(),
+            };
+            hits.insert(
+                path,
+                Hit { name: card.name.clone(), why: why.clone(), creature: card::stats::is_creature(card) },
+            );
+        }
+        if let Some(path) = write {
+            let current: HashSet<_> = keys.into_iter().collect();
+            stored.decisions.retain(|k, _| current.contains(k));
+            card::project::atomic_write_bytes(&path, &serde_json::to_vec(&stored)?)?;
+        }
+        Ok(Portion { source, stamp: data.stamp, hits })
+    }
+}

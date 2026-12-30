@@ -3,22 +3,59 @@
 //! lives in a shared set, a play collection, or a chat session.
 use crate::agent::{
     AgentContext,
-    card_filter::{self, Request, local::Plan},
+    card_filter::{self, Request, reuse::Query},
     linked,
     models::{Choice, Engine},
 };
 use anyhow::{Context as _, Result, ensure};
 use card::{Card, card_ids::CardId};
 use futures::channel::{mpsc, oneshot};
-use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
+
+mod history;
+pub(crate) use history::Recent;
+mod reuse;
+#[cfg(test)]
+mod reuse_tests;
 
 const ASK_AT: usize = 5;
 
 pub(crate) enum Event {
-    Confirm { cards: usize, messages: usize, reply: oneshot::Sender<bool> },
-    Progress { completed: usize, total: usize },
+    /// A small search doesn't need a prompt, but it does need its originating
+    /// view. Check after reading the cards, before starting an external CLI.
+    Check(oneshot::Sender<bool>),
+    Confirm {
+        cards: usize,
+        messages: usize,
+        reply: oneshot::Sender<bool>,
+    },
+    Progress {
+        completed: usize,
+        total: usize,
+    },
+}
+
+struct Progress {
+    events: mpsc::UnboundedSender<Event>,
+    total: usize,
+    completed: std::sync::atomic::AtomicUsize,
+}
+
+#[derive(Debug)]
+struct InactiveSearch;
+impl std::fmt::Display for InactiveSearch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Search canceled.")
+    }
+}
+impl std::error::Error for InactiveSearch {}
+
+impl Progress {
+    fn complete(&self) {
+        let completed = self.completed.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1;
+        let _ = self.events.unbounded_send(Event::Progress { completed, total: self.total });
+    }
 }
 
 /// No provider work may start before this gate. A dropped dialog, a
@@ -35,17 +72,6 @@ async fn approved(cards: usize, events: &mpsc::UnboundedSender<Event>) -> Option
     Some(total)
 }
 
-/// A snapshot and its original card positions. The estimate and the
-/// eventual requests use exactly the same candidates, even across sets.
-struct Prepared {
-    source: Source,
-    data: Input,
-    decisions: Vec<Option<String>>,
-    pending: Vec<usize>,
-    write: Option<PathBuf>,
-    reused: bool,
-}
-
 #[derive(Clone, Debug)]
 pub(crate) struct Source {
     /// Resolved ([`Source::new`]); compare folders with [`Source::is`].
@@ -55,6 +81,8 @@ pub(crate) struct Source {
 
 struct Input {
     stamp: String,
+    legacy_stamp: Option<String>,
+    rules: String,
     ids: Vec<CardId>,
     cards: Vec<Card>,
 }
@@ -82,6 +110,9 @@ impl Source {
         let mut hash = blake3::Hasher::new();
         hash.update(&serde_json::to_vec(&set)?);
         hash.update(&serde_json::to_vec(&set.keywords)?);
+        // Neither the merged dictionary nor custom card types serialize with the set.
+        let extra = serde_json::to_vec(&(&set.locale.fingerprint, set.card_types.source()))?;
+        let rules = hash.clone().update(&extra).finalize().to_hex().to_string();
         // Keep the search aware of keyword meaning even when reminder text is hidden for space.
         for keyword in &mut set.keywords {
             keyword.auto_reminder = true;
@@ -98,14 +129,12 @@ impl Source {
             let card = card::keywords::with_reminders(&shown, &set.keywords);
             cards.push(card.into_owned());
         }
-        Ok(Input { stamp: hash.finalize().to_hex().to_string(), ids, cards })
+        // Older files could not detect dictionary or custom type edits.
+        let legacy_stamp = (set.locale.is_english() && set.card_types == Default::default())
+            .then(|| hash.finalize().to_hex().to_string());
+        let stamp = hash.update(&extra).finalize().to_hex().to_string();
+        Ok(Input { stamp, legacy_stamp, rules, ids, cards })
     }
-}
-
-#[derive(Serialize, Deserialize)]
-struct Stored {
-    stamp: String,
-    decisions: Vec<Option<String>>,
 }
 
 #[derive(Clone, Debug)]
@@ -176,7 +205,8 @@ impl Store {
         for file in std::fs::read_dir(dir).into_iter().flatten().flatten() {
             if file.path().extension().is_some_and(|ext| ext == "filter")
                 && let Ok(q) = std::fs::read_to_string(file.path())
-                && !q.is_empty()
+                && !q.trim().is_empty()
+                && !q.contains(['\n', '\r'])
                 && q.len() <= 1024
                 && file.path() == dir.join(format!("{}.filter", key(&q)))
             {
@@ -190,11 +220,17 @@ impl Store {
     pub fn save(&self, query: &str, keep: bool) -> Result<()> {
         let dir = self.0.as_ref().context("No local filter folder is available.")?;
         std::fs::create_dir_all(dir)?;
-        let path = dir.join(format!("{}.filter", key(query)));
+        let identity = card_filter::reuse::canonical(query);
+        let existing = self.saved().into_iter().filter(|q| card_filter::reuse::canonical(q) == identity);
         if keep {
+            let path = dir.join(format!("{}.filter", key(query)));
             card::project::atomic_write(&path, query)?;
-        } else if path.exists() {
-            std::fs::remove_file(path)?;
+        }
+        // Previous releases stored the exact label; unpin its equivalents too.
+        for previous in existing {
+            if !keep || previous != query {
+                std::fs::remove_file(dir.join(format!("{}.filter", key(&previous))))?;
+            }
         }
         Ok(())
     }
@@ -205,91 +241,47 @@ impl Store {
         Some(self.0.as_ref()?.join("results").join(definition).join(format!("{folder}.json")))
     }
 
-    fn prepare(&self, source: Source, request: &Request, choice: &Choice, plan: &Plan) -> Result<Prepared> {
-        let data = source.read()?;
-        let (base, filters) = card_filter::refinements(&request.query);
-        let stub = choice.engine == Engine::Stub;
-        // Never reuse an older AI interpretation of a now-exact local
-        // query. Other saved semantic results remain usable across modes.
-        let version = if plan.local() { "local-v2" } else { "v1" };
-        let mut write = self.path(&source, version, base, stub && !plan.local());
-        let cached = |path: &Option<PathBuf>| {
-            path.as_ref()
-                .filter(|_| !request.refresh)
-                .and_then(|p| std::fs::read(p).ok())
-                .and_then(|bytes| serde_json::from_slice::<Stored>(&bytes).ok())
-                .filter(|s| s.stamp == data.stamp && s.decisions.len() == data.cards.len())
-        };
-        let mut stored = cached(&write);
-        // Prefer a complete cached base. On a miss, narrowing a semantic
-        // search must not poison the cache of its broader question.
-        let narrow = !plan.local()
-            && !stub
-            && (!filters.is_empty() || (source.code.is_some() && data.cards.iter().any(card::game::setup::is_token)));
-        if stored.is_none() && narrow {
-            write =
-                self.path(&source, if source.code.is_some() { "play-v2" } else { "subset-v2" }, &request.query, false);
-            stored = cached(&write);
-        }
-        if let Some(stored) = stored {
-            return Ok(Prepared {
-                source,
-                data,
-                decisions: stored.decisions,
-                pending: vec![],
-                write: None,
-                reused: true,
-            });
-        }
-        let mut decisions = vec![None; data.cards.len()];
-        let mut pending = Vec::new();
-        for (i, card) in data.cards.iter().enumerate() {
-            if !plan.matches(card) {
-                continue;
-            }
-            if plan.local() {
-                decisions[i] = Some(format!("Matches {base}.").chars().take(180).collect());
-            } else if stub {
-                decisions[i] = card_filter::offline(base, card)?;
-            } else if !(source.code.is_some() && card::game::setup::is_token(card))
-                && filters.iter().all(|f| f.matches(card, card::filter::Facts::default()))
-            {
-                pending.push(i);
-            }
-        }
-        Ok(Prepared { source, data, decisions, pending, write, reused: false })
-    }
-
-    fn finish(part: Prepared, filters: &[card::filter::CardFilter]) -> Result<Portion> {
-        let Prepared { source, data, decisions, write, .. } = part;
-        if let Some(path) = write {
-            let stored = Stored { stamp: data.stamp.clone(), decisions: decisions.clone() };
-            std::fs::create_dir_all(path.parent().unwrap())?;
-            card::project::atomic_write_bytes(&path, &serde_json::to_vec(&stored)?)?;
-        }
-        let mut hits = BTreeMap::new();
-        for ((id, card), why) in data.ids.into_iter().zip(data.cards).zip(decisions) {
-            let Some(why) = why else { continue };
-            if !filters.iter().all(|f| f.matches(&card, card::filter::Facts::default())) {
-                continue;
-            }
-            let path = match &source.code {
-                Some(_) if card::game::setup::is_token(&card) => continue,
-                Some(code) => PathBuf::from(format!("{code}:{}", id.id)),
-                None => id.path,
-            };
-            let creature = card::stats::is_creature(&card);
-            hits.insert(path, Hit { name: card.name, why, creature });
-        }
-        Ok(Portion { source, stamp: data.stamp, hits })
-    }
-
     pub async fn search(
         &self,
         context: &AgentContext,
         request: Request,
         choice: &Choice,
         events: mpsc::UnboundedSender<Event>,
+    ) -> Result<Option<(Matches, String)>> {
+        let result = self
+            .search_with(context, request, choice, events, async |query, cards, progress| {
+                // Larger searches already checked the view when it approved them.
+                if progress.total < ASK_AT {
+                    let (reply, current) = oneshot::channel();
+                    if progress.events.unbounded_send(Event::Check(reply)).is_err() {
+                        return Err(InactiveSearch.into());
+                    }
+                    // A sender can outlive its listener. Fail closed if nobody
+                    // handles the check; never hold up the foreground thread.
+                    let timeout = crate::art::batch::sleep(std::time::Duration::from_secs(3));
+                    if !matches!(
+                        futures::future::select(current, timeout).await,
+                        futures::future::Either::Left((Ok(true), _))
+                    ) {
+                        return Err(InactiveSearch.into());
+                    }
+                }
+                card_filter::classify(choice, query, cards, || progress.complete()).await
+            })
+            .await;
+        match result {
+            Err(e) if e.is::<InactiveSearch>() => Ok(None),
+            other => other,
+        }
+    }
+
+    async fn search_with(
+        &self,
+        context: &AgentContext,
+        request: Request,
+        choice: &Choice,
+        events: mpsc::UnboundedSender<Event>,
+        classify: impl AsyncFnOnce(&str, &[&Card], Progress) -> Result<Vec<Option<String>>>,
     ) -> Result<Option<(Matches, String)>> {
         ensure!(
             request.query.len() <= 1024 && !request.query.contains(['\n', '\r']),
@@ -310,29 +302,23 @@ impl Store {
             None => vec![Source::new(&context.root, None)],
         };
         ensure!(!sources.is_empty(), "No sets to search.");
-        let (base, filters) = card_filter::refinements(&request.query);
-        let plan = Plan::parse(base);
+        let query = Query::parse(&request.query);
         let mut parts = sources
             .into_iter()
-            .map(|source| self.prepare(source, &request, choice, &plan))
+            .map(|source| self.prepare(source, &request, choice, &query))
             .collect::<Result<Vec<_>>>()?;
         let cards: Vec<_> = parts.iter().flat_map(|part| part.pending.iter().map(|&i| &part.data.cards[i])).collect();
         let Some(total) = approved(cards.len(), &events).await else { return Ok(None) };
         if total > 0 {
-            let progress = |completed| events.unbounded_send(Event::Progress { completed, total }).is_ok();
-            if !progress(0) {
+            if events.unbounded_send(Event::Progress { completed: 0, total }).is_err() {
                 return Ok(None);
             }
-            let done = std::sync::atomic::AtomicUsize::new(0);
-            let answers = card_filter::classify(choice, base, &cards, || {
-                progress(done.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1);
-            })
-            .await?;
+            let progress = Progress { events: events.clone(), total, completed: Default::default() };
+            let answers = classify(&query.base, &cards, progress).await?;
+            ensure!(answers.len() == cards.len(), "Incomplete card search.");
             let mut answers = answers.into_iter();
             for part in &mut parts {
-                for &index in &part.pending {
-                    part.decisions[index] = answers.next().context("Incomplete card search.")?;
-                }
+                part.complete(&mut answers);
             }
         }
         // Validate every snapshot before writing any result or changing the view.
@@ -342,11 +328,18 @@ impl Store {
                 "The cards changed during the search. Run the filter again."
             );
         }
+        if total > 0 && events.is_closed() {
+            return Ok(None);
+        }
         let reused = parts.iter().filter(|p| p.reused).count();
-        let portions = parts.into_iter().map(|part| Self::finish(part, &filters)).collect::<Result<Vec<_>>>()?;
+        let portions = parts.into_iter().map(reuse::Prepared::finish).collect::<Result<Vec<_>>>()?;
         let paths = portions.iter().flat_map(|part| part.hits.clone()).collect();
         let found = Matches { replace: request.replace, query: request.query, portions, paths, stale: vec![] };
-        let mut report = format!("{} · {} matches before other filters.", found.query, found.paths.len());
+        let mut report = format!(
+            "{} · {} before other filters.",
+            found.query,
+            crate::ui::count(found.paths.len(), "match", "matches")
+        );
         if reused == 1 && found.portions.len() == 1 {
             report.push_str(" Used the cached result.");
         } else if reused > 0 {
@@ -357,7 +350,10 @@ impl Store {
                 " Instants or sorceries that can deal direct damage to an opponent, including Adventure spells.",
             );
         }
-        report.push_str(" Open Filters for match details or to save this filter.");
+        report.push_str(" Open Filters for match details or to pin this filter.");
+        if let Err(error) = self.record(&found) {
+            report.push_str(&format!(" Couldn’t save filter history: {error}"));
+        }
         Ok(Some((found, report)))
     }
 }

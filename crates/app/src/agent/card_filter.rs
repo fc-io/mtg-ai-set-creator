@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 
 pub(crate) mod local;
+pub(crate) mod reuse;
 pub(crate) const BATCH_SIZE: usize = 32;
 
 #[derive(Clone, Debug)]
@@ -19,6 +20,16 @@ pub(crate) struct Request {
 
 impl Request {
     pub fn parse(message: &str, previous: Option<&str>) -> Option<Self> {
+        // A history pick replays the stored criteria verbatim (not another
+        // instruction), clearing other criteria only when the reply lands.
+        if let Some(q) = message.trim().strip_prefix("/recent-filter ") {
+            let q = q.trim();
+            return (!q.is_empty() && !q.contains(['\n', '\r']) && q.len() <= 1024).then(|| Self {
+                query: q.to_owned(),
+                refresh: false,
+                replace: true,
+            });
+        }
         let text = message.trim().trim_end_matches(['.', '?']).trim();
         let lower = text.to_ascii_lowercase();
         let mut replace = false;
@@ -108,8 +119,8 @@ impl Request {
     }
 }
 
-/// Keep inexpensive refinements separate from the semantic question so
-/// changing color or mana value never needs another model call.
+/// Reconstruct the exact subset checked by an older cache. In particular,
+/// its color test was *exact*, not including multicolor cards.
 pub(crate) fn refinements(query: &str) -> (&str, Vec<card::filter::CardFilter>) {
     let mut base = query;
     let mut filters = Vec::new();
@@ -273,6 +284,9 @@ pub(crate) async fn classify(
     cards: &[&Card],
     completed: impl Fn() + Sync,
 ) -> Result<Vec<Option<String>>> {
+    // A test can explicitly construct a Codex choice, bypassing the stub
+    // default. Only injected classifiers may be used in a test process.
+    ensure!(!cfg!(test), "Card filter tests cannot launch a live AI provider.");
     let resolved =
         crate::draft_view::bots::picked_with(choice.engine, &choice.model, Some(&choice.effort), choice.speed)
             .context("Connect an AI to run this filter.")?;

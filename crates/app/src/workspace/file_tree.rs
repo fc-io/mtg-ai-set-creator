@@ -530,7 +530,13 @@ impl Workspace {
                                     .when(self.is_set_editor(), |el| el.child(self.filter_button(cx))),
                             ),
                         ),
-                    ),
+                    )
+                    .when(self.is_set_editor(), |el| {
+                        el.child(crate::filters::recent_filters(
+                            &self.filters,
+                            self.widths.left < 230. * crate::zoom::get(cx),
+                        ))
+                    }),
             )
             .when(self.tree_filters_open, |el| {
                 el.child(

@@ -446,12 +446,14 @@ impl Workspace {
             return Some(filters.clone());
         }
         let dir = constructed.library.collection_dir(folder);
+        let codes = &constructed.collections.iter().find(|c| c.folder == folder)?.format.sets;
         let sets = constructed.set_choices.get(folder).cloned();
         let agent = self.agent.downgrade();
         let filters = cx.new(|cx| {
             let mut filters = FilterState::load(&dir);
             filters.agent = Some(agent);
             filters.follow_saved(cx);
+            filters.history_scope(codes, &constructed.sets, cx);
             if let Some(sets) = sets {
                 filters.set_sets(sets, cx);
             }
@@ -577,8 +579,13 @@ impl Workspace {
         (constructed.sets, constructed.collections, constructed.decks) = (sets, collections, decks);
         for (folder, filters) in &constructed.filters {
             // One renamed or deleted is on its way to its new name, or out.
-            if let Some(sets) = choices.get(folder) {
-                filters.update(cx, |filters, cx| filters.set_sets(sets.clone(), cx));
+            if let Some(sets) = choices.get(folder)
+                && let Some(collection) = constructed.collections.iter().find(|c| &c.folder == folder)
+            {
+                filters.update(cx, |filters, cx| {
+                    filters.history_scope(&collection.format.sets, &constructed.sets, cx);
+                    filters.set_sets(sets.clone(), cx);
+                });
             }
         }
         constructed.set_choices = choices;

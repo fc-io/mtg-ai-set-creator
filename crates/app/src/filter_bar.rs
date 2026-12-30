@@ -326,6 +326,7 @@ fn bar<V: 'static>(
         .child(colours)
         .child(rarities)
         .child(toggle)
+        .when(id == "format-cards-filter", |el| el.child(crate::filters::recent_filters(filters, false)))
         .when(filtered, |el| el.child(row::clear_button(id, filters)))
         .child(row::count(shown, total, filters, cx));
     // A row per criterion, on an inset panel as the Filters tab's sections

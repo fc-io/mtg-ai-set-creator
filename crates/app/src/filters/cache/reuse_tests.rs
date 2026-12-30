@@ -1,0 +1,260 @@
+//! Exercise the real search path, replacing only the external classifier.
+use super::*;
+use crate::agent::play::PlayContext;
+use card::play::{Candidate, Library};
+use futures::{StreamExt, executor::block_on};
+use std::fs;
+
+fn project(root: &Path, code: &str) -> AgentContext {
+    fs::create_dir_all(root.join("card")).unwrap();
+    fs::write(root.join("set.toml"), format!("name='{code}'\ncode='{code}'")).unwrap();
+    AgentContext { root: root.into(), ..Default::default() }
+}
+
+fn card(set: &AgentContext, file: &str, name: &str, kind: &str, mana: &str) {
+    fs::write(
+        set.root.join(format!("card/{file}.toml")),
+        format!("name='{name}'\ntype_line='{kind}'\nmana_cost='{mana}'"),
+    )
+    .unwrap();
+}
+
+fn request(query: &str) -> Request {
+    Request::parse(query, None).unwrap()
+}
+
+/// Reopen the store every time. Assert the exact provider inputs, including
+/// *no calls* on a hit (not even a call with an empty list).
+fn search(store: &Store, context: &AgentContext, query: &str, expected: &[&str]) -> Matches {
+    let (send, mut recv) = mpsc::unbounded();
+    let mut calls = 0;
+    let (result, _) = block_on(Store(store.0.clone()).search_with(
+        context,
+        request(query),
+        &Choice::new(Engine::Codex, ""),
+        send,
+        async |base, cards, progress| {
+            calls += 1;
+            assert_eq!(cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), expected, "{base}");
+            for _ in cards.chunks(card_filter::BATCH_SIZE) {
+                progress.complete();
+            }
+            Ok(cards.iter().map(|c| (!c.name.starts_with("Miss")).then(|| format!("{}: {base}", c.name))).collect())
+        },
+    ))
+    .unwrap()
+    .unwrap();
+    assert_eq!(calls, usize::from(!expected.is_empty()), "{query}");
+    if expected.is_empty() {
+        assert!(block_on(recv.next()).is_none());
+    }
+    result
+}
+
+#[test]
+fn broad_search_answers_red_burn_including_multicolor_and_negatives_without_sending() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = project(dir.path(), "ONE");
+    let store = Store(Some(dir.path().join("filters")));
+    card(&set, "a", "Red", "Sorcery", "{2}{R}");
+    card(&set, "b", "Both", "Instant", "{U}{R}");
+    card(&set, "c", "Blue", "Instant", "{U}");
+    card(&set, "d", "Miss", "Instant", "{R}");
+    let names = ["Red", "Both", "Blue", "Miss"];
+    let broad = search(&store, &set, "Show all burn spells", &names);
+    assert_eq!(broad.paths.len(), 3);
+    assert_eq!(search(&store, &set, "/filter ALL  Burn  Spells?", &[]).paths.len(), 3);
+    let red = search(&store, &set, "show me all red burn spells", &[]);
+    assert_eq!(red.query, "red burn spells");
+    assert_eq!(red.paths.len(), 2);
+    for (path, hit) in red.paths {
+        assert_eq!(hit.why, broad.paths[&path].why);
+        assert!(matches!(hit.name.as_str(), "Red" | "Both"));
+    }
+    for query in [
+        "show all red burn spells under three mana",
+        "/filter burn spells; only red ones under three mana",
+        "/filter burn spells; only red instants",
+        "/filter burn spells; only red; only cards with mana value 2",
+    ] {
+        let hits = search(&store, &set, query, &[]).paths;
+        assert_eq!(hits.len(), 1, "{query}");
+        assert_eq!(hits.values().next().unwrap().why, "Both: burn spells");
+    }
+    search(&store, &set, "/refresh-filter red burn spells", &["Red", "Both", "Miss"]);
+    search(&store, &set, "/filter burn spells", &[]);
+    search(&store, &set, "/refresh-filter burn spells", &names);
+}
+
+#[test]
+fn narrow_first_checks_only_the_rest_then_only_changed_inputs() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let set = project(&dir.path().join("ONE"), "TST");
+    card(&set, "a", "One", "Instant", "{R}");
+    card(&set, "b", "Miss", "Sorcery", "{R}");
+    card(&set, "c", "Three", "Instant", "{U}");
+    search(&store, &set, "show me red burn spells", &["One", "Miss"]);
+    let old = search(&store, &set, "/filter burn spells", &["Three"]);
+    assert_eq!(old.paths.len(), 2);
+    fs::rename(set.root.join("card/a.toml"), set.root.join("card/z.toml")).unwrap();
+    card(&set, "c", "Three", "Instant", "{1}{U}");
+    card(&set, "a", "Added", "Sorcery", "{W}");
+    let new = search(&store, &set, "/filter burn spells", &["Added", "Three"]);
+    assert_eq!(old.invalid().len(), 1);
+    assert_eq!(new.paths.len(), 3);
+    assert!(new.paths.iter().any(|(path, hit)| path.ends_with("z.toml") && hit.why == "One: burn spells"));
+    fs::remove_file(set.root.join("card/a.toml")).unwrap();
+    let deleted = search(&store, &set, "/filter burn spells", &[]);
+    assert_eq!(deleted.paths.len(), 2);
+    let other = project(&dir.path().join("TWO"), "TST");
+    card(&other, "z", "One", "Instant", "{R}");
+    search(&store, &other, "/filter burn spells", &["One"]);
+    for reminder in ["Draw a card.", "Discard a card."] {
+        fs::write(
+            set.root.join("set.toml"),
+            format!("name='TST'\ncode='TST'\n[[keywords]]\nname='Study'\nreminder='{reminder}'"),
+        )
+        .unwrap();
+        search(&store, &set, "/filter burn spells", &["Miss", "Three", "One"]);
+    }
+}
+
+#[test]
+fn exact_local_and_offline_results_never_supply_ai_answers_or_vice_versa() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let set = project(dir.path(), "TST");
+    card(&set, "a", "Red", "Creature", "{R}{G}");
+    card(&set, "b", "Blue", "Instant", "{U}");
+    let offline = || {
+        block_on(store.search(
+            &set,
+            request("/filter burn spells"),
+            &Choice::new(Engine::Stub, ""),
+            mpsc::unbounded().0,
+        ))
+        .unwrap()
+        .unwrap()
+        .0
+    };
+    assert!(offline().paths.is_empty());
+    assert_eq!(search(&store, &set, "/filter burn spells", &["Red", "Blue"]).paths.len(), 2);
+    assert!(offline().paths.is_empty());
+    let grant = "/filter cards that grant flying";
+    search(&store, &set, grant, &["Red", "Blue"]);
+    assert_eq!(search(&store, &set, "show me red creatures that grant flying", &[]).paths.len(), 1);
+    assert!(search(&store, &set, "show me cards that have flying", &[]).paths.is_empty());
+    search(&store, &set, "/filter cards that prevent flying", &["Red", "Blue"]);
+    search(&store, &set, "/filter red burn spells or creatures", &["Red", "Blue"]);
+}
+
+#[test]
+fn cancellation_failure_or_a_changed_snapshot_commits_no_new_answers() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let set = project(dir.path(), "TST");
+    let q = "/filter burn spells";
+    search(&store, &set, q, &[]);
+    let choice = Choice::new(Engine::Codex, "");
+    card(&set, "a", "One", "Instant", "{R}");
+    search(&store, &set, q, &["One"]);
+    card(&set, "b", "Two", "Instant", "{R}");
+    for case in ["failed", "incomplete", "cancel", "stale"] {
+        let (send, mut recv) = mpsc::unbounded();
+        let result = block_on(store.search_with(&set, request(q), &choice, send, async |_, cards, progress| {
+            assert_eq!(cards.len(), 1);
+            assert_eq!(cards[0].name, "Two");
+            match case {
+                "failed" => anyhow::bail!("provider error"),
+                "incomplete" => return Ok(vec![]),
+                "cancel" => recv.close(),
+                _ => card(&set, "c", "Three", "Instant", "{R}"),
+            }
+            progress.complete();
+            Ok(vec![None])
+        }));
+        if case == "cancel" {
+            assert!(result.unwrap().is_none());
+        } else {
+            assert!(result.is_err(), "{case}");
+        }
+    }
+    let final_result = search(&store, &set, q, &["Two", "Three"]);
+    assert_eq!(final_result.paths.len(), 3);
+}
+
+#[test]
+fn mixed_collection_gates_just_the_misses_and_editor_adds_only_tokens() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    let sets = ["ONE", "TWO"].map(|code| project(&dir.path().join(code), code));
+    let q = "/filter burn spells";
+    for (set, code) in sets.iter().zip(["ONE", "TWO"]) {
+        library.register(&[Candidate { name: code.into(), code: code.into(), path: set.root.clone() }]).unwrap();
+        card(set, "known", "Known", "Instant", "{U}");
+        search(&store, set, q, &["Known"]);
+        for i in 0..if code == "ONE" { 64 } else { 65 } {
+            card(set, &format!("c{i}"), &format!("{code} {i}"), "Instant", "{R}");
+        }
+        card(set, "token", "Token", "Token Creature", "");
+    }
+    library.new_collection(&["ONE".into(), "TWO".into()], Some("Both")).unwrap();
+    let context = AgentContext {
+        play: Some(Box::new(PlayContext::of_library(&library, Some("Both")).unwrap())),
+        ..Default::default()
+    };
+    let choice = Choice::new(Engine::Codex, "");
+    for allow in [false, true] {
+        block_on(async {
+            let (send, mut recv) = mpsc::unbounded();
+            let run = store.search_with(&context, request(q), &choice, send, async |_, cards, progress| {
+                assert!(allow);
+                assert_eq!(cards.len(), 129);
+                assert!(cards.iter().all(|c| c.name.starts_with("ONE ") || c.name.starts_with("TWO ")));
+                for _ in cards.chunks(card_filter::BATCH_SIZE) {
+                    progress.complete();
+                }
+                Ok(cards.iter().map(|c| Some(c.name.clone())).collect())
+            });
+            let listen = async {
+                let Some(Event::Confirm { cards, messages, reply }) = recv.next().await else { panic!() };
+                assert_eq!((cards, messages), (129, 5));
+                reply.send(allow).unwrap();
+                if allow {
+                    for i in 0..=5 {
+                        let Some(Event::Progress { completed, total }) = recv.next().await else { panic!() };
+                        assert_eq!((completed, total), (i, 5));
+                    }
+                }
+                assert!(recv.next().await.is_none());
+            };
+            let (answer, _) = futures::join!(run, listen);
+            assert_eq!(answer.unwrap().map(|(m, _)| m.paths.len()), allow.then_some(131));
+        });
+    }
+    assert_eq!(search(&store, &context, q, &[]).paths.len(), 131);
+    assert_eq!(search(&store, &sets[0], q, &["Token"]).paths.len(), 66);
+    assert_eq!(search(&store, &context, q, &[]).paths.len(), 131);
+}
+
+#[test]
+fn imports_complete_legacy_answers_but_not_unchecked_multicolor_negatives() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = project(dir.path(), "ONE");
+    let store = Store(Some(dir.path().join("filters")));
+    card(&set, "a", "Red", "Sorcery", "{R}");
+    card(&set, "b", "Both", "Instant", "{R}{G}");
+    let source = Source::new(&set.root, None);
+    let stamp = source.read().unwrap().legacy_stamp;
+    for (version, q) in [("v1", "burn spells"), ("subset-v2", "ramp; only red")] {
+        let path = store.path(&source, version, q, false).unwrap();
+        let old = serde_json::json!({"stamp":stamp,"decisions":["Previous", null]});
+        card::project::atomic_write(&path, &old.to_string()).unwrap();
+    }
+    let broad = search(&store, &set, "show me red burn spells", &[]);
+    assert_eq!(broad.paths.len(), 1);
+    assert_eq!(broad.paths.values().next().unwrap().why, "Previous");
+    assert_eq!(search(&store, &set, "/filter ramp; only red", &["Both"]).paths.len(), 2);
+}

@@ -56,6 +56,9 @@ pub(super) fn listen(
         };
         while let Some(event) = events.next().await {
             match event {
+                Event::Check(reply) => {
+                    let _ = reply.send(current(cx));
+                }
                 Event::Confirm { cards, messages, reply } => {
                     if reply.is_canceled() || !current(cx) {
                         let _ = reply.send(false);

@@ -12,6 +12,7 @@ gpui_kit::assets::icon_assets!(
     Extra,
     [
         Funnel,
+        Clock,
         Pin,
         Lock,
         Columns2,

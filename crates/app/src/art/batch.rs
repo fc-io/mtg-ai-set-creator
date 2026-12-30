@@ -559,7 +559,7 @@ pub async fn run_all<F, Fut>(
 
 /// Ready after `after`, from a thread of its own: the CLI's batch runs on
 /// a plain executor, with no timer.
-fn sleep(after: Duration) -> futures::channel::oneshot::Receiver<()> {
+pub(crate) fn sleep(after: Duration) -> futures::channel::oneshot::Receiver<()> {
     let (done, wait) = futures::channel::oneshot::channel();
     std::thread::spawn(move || {
         std::thread::sleep(after);

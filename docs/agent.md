@@ -82,14 +82,29 @@ criteria are cleared only when the new results are ready. **Only red
 ones under three mana** refines the open search locally. Remove the chip
 with **×** to keep the other criteria.
 
-**Filters** lists matching cards and reasons. **Save** keeps a search
-on this computer for use in either mode, even after restarting.
-**Unsave** removes the shortcut. Each set's results are cached separately
-by filter and set contents. **Refresh** forces a new search; when a change
-is flagged, it refreshes only the invalidated sets.
+**Recent filters** lists successful searches automatically, including
+searches with no matches. Look beside Search in the set editor or the
+compact filters in a Constructed collection, or open **Filters** in either
+mode. Pick a search to start fresh. The current filter stays in place if
+you cancel or the search fails. **Filters** also shows why each card
+matched. Pin a favorite to keep it at the top and use it in other sets.
+Unpinning removes the shortcut, not the search from its original history.
+History stays on this computer across restarts, not in the set or deck.
 
-For a search that needs AI, the app checks the cache and rules out
-cards locally where possible. If it would send **five or more messages**
+A current count covers all the sets being searched, before other filters.
+**Needs refresh** means a result is missing or out of date. Rerunning the
+search reuses unchanged decisions where possible, including cards that
+didn't match. New or edited cards may need another check. Changes to shared
+rules can require checking a whole set again. **Refresh** on a current
+result deliberately asks for a fresh answer.
+
+For example, after **Show all burn spells**, ask **Show all red burn
+spells**. The app can narrow the earlier answer by color without sending
+any more messages. It doesn't assume two questions mean the same thing
+just because they share words.
+
+Only cards that still need AI count toward the warning. If a search
+would send **five or more messages**
 to AI, the agent sidebar opens and shows the card and message counts
 under your search before sending any. Click **Cancel**, **Allow Once**,
 or **Always Allow** for card searches. Pressing Return doesn't approve it.
