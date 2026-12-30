@@ -954,3 +954,6 @@ fn replacing_a_set_filter_waits_for_success_and_respects_newer_edits(cx: &mut Te
     assert!(ws.read_with(cx, |w, cx| w.filter.read(cx).value().is_empty()));
     assert_eq!(ws.update(cx, |w, cx| w.shown_cards(cx).read(cx).counts()), (1, 2));
 }
+
+#[path = "navigation_tests.rs"]
+mod navigation_tests;

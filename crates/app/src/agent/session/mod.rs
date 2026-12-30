@@ -198,6 +198,12 @@ fn goes_on(session: &ChatSession, new: &ChatSession) -> bool {
 /// as every request was before sessions.
 pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Result<AgentReply> {
     let AgentRequest { context, message, history, stream, chat } = request;
+    // Include the live view state in new, resumed and compacted turns alike.
+    // Do not change the stored user text or the deck edit authorization.
+    let with_controls = |input: String| match &context.navigation {
+        Some(review) => format!("{}\n\n{input}", review.prompt(context.play.is_some())),
+        None => input,
+    };
     let chat = match chat {
         Some(chat) if context.fresh.is_none() => chat,
         _ => {
@@ -210,7 +216,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
                     (input, Some(std::sync::Arc::new(plan)))
                 }
             };
-            let turn = cli.run(&context.root, Mode::OneShot, input, stream).await?;
+            let turn = cli.run(&context.root, Mode::OneShot, with_controls(input), stream).await?;
             let mut reply = actions::parse_reply(&context, &turn.answer);
             reply.ran = turn.ran;
             reply.usage = turn.usage;
@@ -234,7 +240,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     if let Some(session) = chat.session.as_ref().filter(|session| goes_on(session, &new)) {
         let resumed = diff::resumed_with(sections.clone(), &history, &message, session);
         let mode = Mode::Resume(session.id.clone());
-        match cli.run(&context.root, mode, resumed.input, stream.clone()).await {
+        match cli.run(&context.root, mode, with_controls(resumed.input), stream.clone()).await {
             Ok(turn) => {
                 let session = ChatSession {
                     id: turn.session.unwrap_or_else(|| session.id.clone()),
@@ -260,7 +266,7 @@ pub async fn reply<C: SessionCli>(cli: &C, request: AgentRequest) -> anyhow::Res
     let seed = compaction::seed(cli, &context.root, &history, chat.compaction.as_ref()).await;
     let chat_file = cli.reads_files().then(|| compaction::chat_file(&chat.id));
     let input = compaction::seed_prompt_with(&sections, &seed, &message, chat_file.as_deref());
-    let turn = cli.run(&context.root, Mode::New, input, stream).await?;
+    let turn = cli.run(&context.root, Mode::New, with_controls(input), stream).await?;
     let mut reply = actions::parse_reply(&context, &turn.answer);
     reply.ran = turn.ran;
     reply.usage = turn.usage;

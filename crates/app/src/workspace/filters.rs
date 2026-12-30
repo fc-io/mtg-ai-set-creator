@@ -8,6 +8,9 @@ use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 
 use super::*;
+use crate::agent::card_filter::shortcut::View;
+use crate::agent::navigation::Review;
+use crate::compare_view::Kind;
 use crate::filters::{FilterState, FiltersView};
 use crate::theme;
 
@@ -28,21 +31,44 @@ impl Workspace {
         }
     }
 
+    /// Snapshot the original target before a round trip, including when
+    /// no local shortcut recognizes the message. An ordinary conversation
+    /// must not cancel an in-flight search in another chat.
+    pub(crate) fn view_review(&mut self, message: &str, cx: &mut Context<Self>) -> (Review, Option<FilterTicket>) {
+        let target = self.ai_target(cx);
+        let previous = target.as_ref().and_then(|state| state.read(cx).ai.as_ref()).map(|ai| ai.query.clone());
+        let current = match self.active_item() {
+            Some(TabItem::Compare(view)) if view.read(cx).kind() == Kind::Creatures => View::Creatures,
+            Some(TabItem::Compare(_)) => View::ManaCosts,
+            Some(TabItem::Filters(_)) => View::Filters,
+            Some(TabItem::Issues(_)) => View::Issues,
+            Some(TabItem::Overview(_)) => View::Set,
+            Some(TabItem::Decks(_)) => View::Collection,
+            _ => View::Cards,
+        };
+        let review = Review::new(message, previous, current);
+        let ticket = target.map(|state| {
+            let generation = if review.proposal.is_some() {
+                state.update(cx, |s, _| s.begin_ai(true))
+            } else {
+                state.read(cx).generation
+            };
+            (state, generation)
+        });
+        (review, ticket)
+    }
+
+    #[cfg(test)]
     pub(crate) fn begin_filter(
         &mut self,
         message: &str,
         cx: &mut Context<Self>,
     ) -> Option<(crate::agent::card_filter::Request, Option<FilterTicket>)> {
-        let target = self.ai_target(cx);
-        let previous = target.as_ref().and_then(|state| state.read(cx).ai.as_ref()).map(|ai| ai.query.as_str());
-        let request = crate::agent::card_filter::Request::parse(message, previous)?;
-        let ticket = target.map(|state| {
-            let generation = state.update(cx, |s, _| s.begin_ai(request.replace));
-            (state, generation)
-        });
-        Some((request, ticket))
+        let (review, ticket) = self.view_review(message, cx);
+        Some((review.proposal?.search?, ticket))
     }
 
+    #[cfg(test)]
     pub(crate) fn show_filter(
         &mut self,
         ticket: Option<FilterTicket>,
@@ -50,42 +76,89 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        self.show_navigation(ticket, View::Cards, Some(matches), false, window, cx)
+    }
+
+    pub(crate) fn show_navigation(
+        &mut self,
+        ticket: Option<FilterTicket>,
+        view: View,
+        found: Option<crate::filters::cache::Matches>,
+        clear: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         let Some((state, generation)) = ticket else { return false };
-        if !matches.stale.is_empty()
+        if found.as_ref().is_some_and(|matches| !matches.stale.is_empty())
             || state.read(cx).generation != generation
             || self.ai_target(cx).as_ref() != Some(&state)
         {
             return false;
         }
-        if let Some(folder) = self.active_collection(cx) {
-            let Some(collection) = self.collection(&folder) else { return false };
-            let codes = &collection.format.sets;
-            let Some(play) = &self.constructed else { return false };
-            if codes.len() != matches.portions.len()
-                || !matches.portions.iter().all(|p| {
-                    p.source.code.as_ref().is_some_and(|code| {
-                        codes.contains(code) && play.sets.get(code).is_some_and(|set| p.source.is(&set.path))
+        let folder = self.active_collection(cx);
+        if let Some(matches) = &found {
+            if let Some(folder) = &folder {
+                let Some(collection) = self.collection(folder) else { return false };
+                let codes = &collection.format.sets;
+                let Some(play) = &self.constructed else { return false };
+                if codes.len() != matches.portions.len()
+                    || !matches.portions.iter().all(|p| {
+                        p.source.code.as_ref().is_some_and(|code| {
+                            codes.contains(code) && play.sets.get(code).is_some_and(|set| p.source.is(&set.path))
+                        })
                     })
-                })
-            {
-                return false;
-            }
-            self.open_format_cards(&folder, window, cx);
-            if !matches!(self.active_item(), Some(TabItem::FormatCards(view)) if view.read(cx).filters == state) {
-                return false;
-            }
-        } else {
-            if !self.is_set_editor() || matches.portions.first().is_none_or(|p| !p.source.is(&self.root(cx))) {
-                return false;
-            }
-            self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx);
-            if !matches!(self.active_item(), Some(TabItem::Cards(_))) {
+                {
+                    return false;
+                }
+            } else if !self.is_set_editor() || matches.portions.first().is_none_or(|p| !p.source.is(&self.root(cx))) {
                 return false;
             }
         }
-        let replace = matches.replace;
-        state.update(cx, |s, cx| s.activate(matches, cx));
-        if replace {
+        match (view, folder.as_deref()) {
+            (View::Cards, Some(folder)) => self.open_format_cards(folder, window, cx),
+            (View::Cards, None) => self.open_cards(crate::set_overview::CardsFocus::Filter, window, cx),
+            (View::Creatures | View::ManaCosts, folder) => {
+                let kind = if view == View::Creatures { Kind::Creatures } else { Kind::ManaCosts };
+                if let Some(folder) = folder {
+                    self.open_collection_compare(Path::new(folder), kind, window, cx);
+                } else {
+                    self.open_compare(kind, window, cx);
+                }
+            }
+            (View::Filters, _) => self.open_filters(window, cx),
+            (View::Set, None) => self.open_overview(window, cx),
+            (View::Issues, None) => self.open_issues(window, cx),
+            (View::Collection, Some(folder)) => self.open_decks_overview(folder, window, cx),
+            _ => return false,
+        }
+        let opened = match (view, self.active_item()) {
+            (View::Cards, Some(TabItem::FormatCards(v))) => v.read(cx).filters == state,
+            (View::Cards, Some(TabItem::Cards(_)))
+            | (View::Set, Some(TabItem::Overview(_)))
+            | (View::Issues, Some(TabItem::Issues(_)))
+            | (View::Filters, Some(TabItem::Filters(_)))
+            | (View::Collection, Some(TabItem::Decks(_))) => true,
+            (View::Creatures, Some(TabItem::Compare(v))) => v.read(cx).kind() == Kind::Creatures,
+            (View::ManaCosts, Some(TabItem::Compare(v))) => v.read(cx).kind() == Kind::ManaCosts,
+            _ => false,
+        };
+        if !opened || self.ai_target(cx).as_ref() != Some(&state) {
+            return false;
+        }
+        let reset = clear || found.as_ref().is_some_and(|m| m.replace);
+        state.update(cx, |s, cx| {
+            if let Some(matches) = found {
+                s.activate(matches, cx);
+            } else if clear {
+                s.clear(cx);
+                s.set_search(String::new(), false, cx);
+            }
+            if view == View::Creatures && s.ai.is_some() && !s.creature_subset {
+                s.creature_subset = true;
+                cx.notify();
+            }
+        });
+        if reset {
             self.reset_filter_search(&state, window, cx);
         }
         true

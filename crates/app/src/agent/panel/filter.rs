@@ -32,6 +32,7 @@ pub(super) fn listen(
     cx: &Context<AgentPanel>,
 ) -> (mpsc::UnboundedSender<Event>, Task<()>) {
     let id = id.to_owned();
+    let submitted = std::time::Instant::now();
     let target = ticket.map(|(state, generation)| (state.clone(), *generation, state.read(cx).with_search()));
     let sources = collection(context);
     let (sender, mut events) = mpsc::unbounded();
@@ -41,7 +42,11 @@ pub(super) fn listen(
             this.update_in(cx, |panel, _, cx| {
                 let Some((state, generation, criteria)) = &target else { return false };
                 let filter = state.read(cx);
-                if !panel.is_running(&id) || filter.generation != *generation || filter.with_search() != *criteria {
+                if !panel.is_running(&id)
+                    || filter.last_navigation.is_some_and(|last| last > submitted)
+                    || filter.generation != *generation
+                    || filter.with_search() != *criteria
+                {
                     return false;
                 }
                 panel

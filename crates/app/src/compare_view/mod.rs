@@ -24,6 +24,7 @@ use gpui_kit::component::button::Button;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::constructed_view::CollectionCards;
 use crate::filters::FilterState;
 use crate::set_cards::SetCards;
 use crate::set_overview::OverviewEvent;
@@ -60,18 +61,24 @@ impl Kind {
     }
 }
 
-/// A set card the page can list: its file and name (as the app lists it,
-/// [`crate::card_names`]).
+/// A card the page can list: its file (in a collection, its deck key
+/// until someone opens it) and name.
 pub(crate) struct Listed {
     pub path: PathBuf,
     pub name: String,
 }
 
+enum Source {
+    Set(Entity<SetCards>, Entity<ShownCards>),
+    Collection(Entity<CollectionCards>),
+}
+
 pub struct CompareView {
     kind: Kind,
-    set_cards: Entity<SetCards>,
-    /// The cards the shared filter and search let through.
-    shown_cards: Entity<ShownCards>,
+    source: Source,
+    collection_name: Option<String>,
+    /// The denominator before narrowing a collection to just its creatures.
+    creature_base: Option<f32>,
     filters: Entity<FilterState>,
     path: PathBuf,
     /// The filter (and search) as last applied.
@@ -108,16 +115,35 @@ impl CompareView {
         cx: &mut Context<Self>,
     ) -> Self {
         let root = set_cards.read(cx).project().read(cx).root.clone();
+        Self::from_source(kind, root, Source::Set(set_cards, shown_cards), filters, cx)
+    }
+
+    pub(crate) fn collection(kind: Kind, cards: Entity<CollectionCards>, cx: &mut Context<Self>) -> Self {
+        let root = cards.read(cx).dir().to_owned();
+        let filters = cards.read(cx).filters.clone();
+        Self::from_source(kind, root, Source::Collection(cards), filters, cx)
+    }
+
+    fn from_source(
+        kind: Kind,
+        root: PathBuf,
+        source: Source,
+        filters: Entity<FilterState>,
+        cx: &mut Context<Self>,
+    ) -> Self {
         let subscriptions = vec![
-            // The cards or the filter changed.
-            cx.observe(&shown_cards, |this: &mut Self, _, cx| this.recompute(cx)),
+            match &source {
+                Source::Set(_, shown) => cx.observe(shown, |this, _, cx| this.recompute(cx)),
+                Source::Collection(cards) => cx.observe(cards, |this, _, cx| this.recompute(cx)),
+            },
             // The shared bar expanded or its available types changed.
             cx.observe(&filters, |_, _, cx| cx.notify()),
         ];
         let mut view = Self {
             kind,
-            set_cards,
-            shown_cards,
+            source,
+            collection_name: None,
+            creature_base: None,
             filters,
             path: root.join(kind.tab_file()),
             applied: CardFilter::default(),
@@ -139,6 +165,14 @@ impl CompareView {
 
     pub fn path(&self) -> &Path {
         &self.path
+    }
+
+    pub(crate) fn title(&self) -> String {
+        let title = self.kind().title();
+        match &self.collection_name {
+            Some(name) => format!("{name} · {title}"),
+            None => title.to_owned(),
+        }
     }
 
     pub fn kind(&self) -> Kind {
@@ -164,10 +198,12 @@ impl CompareView {
 
     /// Compares the cards the filter lets through with the goal's.
     fn recompute(&mut self, cx: &mut Context<Self>) {
-        let shown_cards = self.shown_cards.read(cx);
+        let (set_cards, shown_cards) = match &self.source {
+            Source::Set(cards, shown) => (cards.read(cx), shown.read(cx)),
+            Source::Collection(cards) => return self.recompute_collection(cards.clone(), cx),
+        };
         self.applied = shown_cards.filter().clone();
         self.total = shown_cards.counts().1;
-        let set_cards = self.set_cards.read(cx);
         let report = set_cards.report();
         self.has_goals = report.has_targets;
         let preset = report.targets.preset;
@@ -177,7 +213,10 @@ impl CompareView {
         // Never narrow a mixed AI result to its creature subset silently.
         // On this page, apply the ordinary filter alone instead.
         let ai = self.filters.read(cx).ai.as_ref();
-        let inactive = self.kind == Kind::Creatures && ai.is_some_and(|hits| !hits.compatible());
+        let subset = self.kind == Kind::Creatures
+            && self.filters.read(cx).creature_subset
+            && ai.is_some_and(|hits| hits.stale.is_empty() && !hits.compatible());
+        let inactive = self.kind == Kind::Creatures && !subset && ai.is_some_and(|hits| !hits.compatible());
         let visible = |path: &Path| inactive || ai.is_none_or(|hits| hits.paths.contains_key(path));
         for (path, cached) in set_cards
             .in_order()
@@ -204,10 +243,59 @@ impl CompareView {
         if ai.is_some() && !inactive {
             comparison.unfiltered.push("the AI filter".to_owned());
         }
+        self.creature_base = None;
+        if subset {
+            self.only_creatures(&mut comparison);
+        }
         self.comparison = Some(comparison);
         self.untyped = summarised.then(|| Comparison::new(untyped, &untyped_filter, preset));
         self.listed = listed;
         cx.notify();
+    }
+
+    /// A collection has no set goals. Use the same typical-set reference
+    /// as the editor's default, without offering to edit another set.
+    fn recompute_collection(&mut self, cards: Entity<CollectionCards>, cx: &mut Context<Self>) {
+        let source = cards.read(cx);
+        self.path = source.dir().join(self.kind.tab_file());
+        self.collection_name = Some(source.name());
+        self.applied = self.filters.read(cx).with_search();
+        self.total = source.total;
+        self.shown = source.shown.len();
+        self.listed.clear();
+        self.comparison = None;
+        self.creature_base = None;
+        self.untyped = None;
+        if !source.loaded() {
+            cx.notify();
+            return;
+        }
+        let preset = card::presets::default_preset();
+        let cards = source.shown.iter().filter_map(|key| {
+            let card = source.pool().get(key)?;
+            let id = self.listed.len();
+            self.listed.push(Listed { path: key.into(), name: card.name.clone() });
+            Some((id, card))
+        });
+        let mut comparison = Comparison::new(cards, &self.applied, preset);
+        if self.filters.read(cx).ai.is_some() {
+            comparison.unfiltered.push("the AI filter".to_owned());
+        }
+        if self.kind == Kind::Creatures {
+            self.only_creatures(&mut comparison);
+        } else if !self.applied.types.is_empty() {
+            let filter = self.applied.untyped();
+            let all_types = source.matching(&filter, cx).enumerate().map(|(id, item)| (id, item.card));
+            self.untyped = Some(Comparison::new(all_types, &filter, preset));
+        }
+        self.comparison = Some(comparison);
+        cx.notify();
+    }
+
+    fn only_creatures(&mut self, comparison: &mut Comparison) {
+        self.creature_base = Some(comparison.count(|_| true).ours);
+        comparison.ours.retain(card::compare::Sample::is_creature);
+        self.shown = comparison.ours.iter().filter_map(|s| s.id).collect::<std::collections::HashSet<_>>().len();
     }
 
     /// Lists `selection`'s cards, or stops listing them when it was.
@@ -256,11 +344,20 @@ impl CompareView {
                             .text_size(rems(1.25))
                             .font_weight(FontWeight::SEMIBOLD)
                             .text_color(colors.text)
-                            .child(self.kind.title()),
+                            .child(self.title()),
                     )
                     .child(div().text_color(colors.text_muted).child(comparison.heading())),
             )
             .child(charts::legend(&colors))
+            .when_some(self.creature_base, |el, _| {
+                el.child(note(format!(
+                    "Showing only creatures from {} matching cards.",
+                    self.filters.read(cx).counts().0
+                )))
+            })
+            .when(self.collection_name.is_some() && !self.applied.text.is_empty(), |el| {
+                el.child(note(format!("Cards overview search: {}", self.applied.text)))
+            })
             .children(card::compare::counting_note(&self.applied).map(|text| note(text.into())))
             .when(!self.has_goals, |el| {
                 el.child(
@@ -309,7 +406,16 @@ impl CompareView {
                 .text_color(colors.text)
                 .cursor_pointer()
                 .hover(|el| el.bg(colors.ghost_element_hover))
-                .on_click(cx.listener(move |_, _, _, cx| cx.emit(OverviewEvent::Open(path.clone()))))
+                .debug_selector(move || format!("compare-card-{ix}"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    let file = match &this.source {
+                        Source::Set(..) => Some(path.clone()),
+                        Source::Collection(cards) => path.to_str().and_then(|key| cards.read(cx).card_file(key)),
+                    };
+                    if let Some(file) = file {
+                        cx.emit(OverviewEvent::Open(file));
+                    }
+                }))
                 .child(listed.name.clone())
         });
         let title = match ids.len() {
@@ -362,11 +468,27 @@ impl Render for CompareView {
             self.renders += 1;
         }
         let colors = theme::colors(cx);
+        if let Source::Collection(cards) = &self.source {
+            cards.update(cx, |cards, cx| cards.drawn(cx));
+        }
         let Some(comparison) = self.comparison.clone() else {
-            return div().id("compare-view").size_full().bg(colors.editor_background);
+            return div()
+                .id("compare-view")
+                .size_full()
+                .bg(colors.editor_background)
+                .child(self.render_empty("Reading cards…", cx));
         };
         let row = crate::filter_bar::render("compare-filter", &self.filters, self.shown, self.total, cx);
         let body = match self.kind {
+            _ if self.collection_name.is_some() && self.total == 0 => {
+                self.render_empty("No cards in this collection's sets.", cx)
+            }
+            Kind::Creatures if self.creature_base.is_some() && self.shown == 0 => {
+                self.render_empty("No creatures match the filter.", cx)
+            }
+            Kind::ManaCosts if self.collection_name.is_some() && self.shown == 0 => {
+                self.render_empty("No cards match the filter.", cx)
+            }
             Kind::Creatures => self.render_creatures(&comparison, cx),
             Kind::ManaCosts => self.render_mana_costs(&comparison, cx),
         };
@@ -381,7 +503,9 @@ impl Render for CompareView {
                     .child(self.render_heading(&comparison, cx))
                     .child(row)
                     .when(
-                        self.kind == Kind::Creatures
+                        self.collection_name.is_none()
+                            && self.kind == Kind::Creatures
+                            && self.creature_base.is_none()
                             && self.filters.read(cx).ai.as_ref().is_some_and(|ai| !ai.compatible()),
                         |el| {
                             el.child(

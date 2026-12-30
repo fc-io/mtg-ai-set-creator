@@ -124,8 +124,8 @@ impl FormatCards {
         let cards: Vec<_> =
             self.selection.in_order.iter().map(|key| (Part::Main, card::decks::Slot::Card(key.clone()))).collect();
         if !cards.is_empty() {
-            let metas = self.looks.iter().map(|(code, (_, meta))| (code.clone(), meta.clone())).collect();
-            cx.write_to_clipboard(crate::deck_view::clipboard::item(&cards, &self.pool.cards, &metas));
+            let metas = self.data.looks.iter().map(|(code, (_, meta))| (code.clone(), meta.clone())).collect();
+            cx.write_to_clipboard(crate::deck_view::clipboard::item(&cards, &self.data.pool.cards, &metas));
         }
     }
 
@@ -179,8 +179,8 @@ impl FormatCards {
     pub(super) fn drag_looks(&self, key: &str, keys: &[String]) -> Vec<Look> {
         let others = keys.iter().map(String::as_str).filter(|other| *other != key);
         let look = |key: &str| {
-            let (root, meta) = self.looks.get(key.split_once(':')?.0).cloned().unwrap_or_default();
-            Some((self.pool.get(key)?.clone(), meta, root))
+            let (root, meta) = self.data.looks.get(key.split_once(':')?.0).cloned().unwrap_or_default();
+            Some((self.data.pool.get(key)?.clone(), meta, root))
         };
         std::iter::once(key).chain(others).take(ghost::STACK).filter_map(look).collect()
     }

@@ -457,6 +457,11 @@ pub fn cached() -> Option<Available> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// A named CLI becoming unavailable isn't an opt-in to offline shortcuts.
+pub(super) fn needs_provider() -> bool {
+    matches!(Engine::from_id(&settings::get(Key::AgentBackend)), Some(Engine::Claude | Engine::Codex))
+}
+
 /// The default choice, from Settings ▸ Agent: the backend setting (on
 /// Automatic, the first installed of Codex and Claude), its model and the
 /// reasoning effort.

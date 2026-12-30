@@ -85,7 +85,7 @@ fn tab_label(item: &TabItem, cx: &App) -> TabLabel {
         TabItem::Overview(_) => plain("Set Overview".into()),
         TabItem::Cards(view) => plain(view.read(cx).title().into()),
         TabItem::Issues(_) => plain("Issues".into()),
-        TabItem::Compare(view) => plain(view.read(cx).kind().title().into()),
+        TabItem::Compare(view) => plain(view.read(cx).title().into()),
         TabItem::Archive(_) => plain("Archive".into()),
         TabItem::News(_) => plain("Set News".into()),
         TabItem::SetSymbol(_) => plain("Set symbol overview".into()),

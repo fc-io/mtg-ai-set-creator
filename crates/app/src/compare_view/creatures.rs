@@ -74,7 +74,10 @@ impl CompareView {
 
     fn render_creature_summary(&self, comparison: &Comparison, stats: &CreatureStats, cx: &mut Context<Self>) -> Div {
         let colors = theme::colors(cx);
-        let total = comparison.count(|_| true);
+        let mut total = comparison.count(|_| true);
+        if let Some(base) = self.creature_base {
+            total.ours = base;
+        }
         let share = stats.creatures.shares(total);
         let figure = |label, ours, goal, tint| charts::figure(label, ours, goal, tint, &colors);
         let avg = &stats.average;

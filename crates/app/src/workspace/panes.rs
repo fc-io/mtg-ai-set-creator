@@ -455,7 +455,10 @@ impl Workspace {
             TabItem::Overview(_) => self.new_overview(window, cx),
             TabItem::Cards(_) => self.new_cards_view(window, cx),
             TabItem::Issues(_) => self.new_issues_view(window, cx),
-            TabItem::Compare(view) => self.new_compare_view(view.read(cx).kind(), window, cx),
+            TabItem::Compare(view) => {
+                let path = view.read(cx).path().to_owned();
+                self.new_virtual_item(&path, window, cx)?
+            }
             TabItem::Archive(_) => self.new_archive(window, cx),
             TabItem::News(_) => self.new_news(window, cx),
             TabItem::SetSymbol(_) => self.new_set_symbol(window, cx),

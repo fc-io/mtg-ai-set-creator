@@ -67,13 +67,25 @@ theirs where its first answer did.
 
 ## AI card filters
 
-In the set editor or Constructed, try **Show me all green cards with
-hexproof**. The Swedish shortcuts **Visa gröna hexproof** and **Visa gröna
-hexproof i filter** open the same Cards overview. The app handles simple
-colors, card types, common keywords
-and mana values locally. Green includes multicolor cards. A card with
-hexproof can have it conditionally; a spell that gives another card
-hexproof doesn't count.
+In the set editor or Constructed, try **Show green hexproof** or **Visa
+gröna hexproof i filter**. Both open **Cards overview**. You can also ask
+**Show green hexproof in Creature overview**, then **Show the same cards
+in Mana cost overview**. Switching views keeps the results. **Clear
+filters** starts over. Ask for **Issues** or **Set overview** in the
+editor, or **Collection overview** in Constructed.
+
+With AI on, the selected chat agent reviews every request, even a recognized
+shortcut or a repeat with cached results. Ask in your own language. The
+app suggests a shortcut when it knows one. The agent can confirm it,
+correct the criteria or destination, request a view with no suggestion,
+or just answer a question. A view action cannot edit cards or decks. If
+the agent fails, the shortcut doesn't run behind its back. With AI off,
+the built-in helper handles the shortcuts it recognizes locally.
+
+After review, simple colors, card types, common keywords and mana values
+are checked locally. Green includes multicolor cards. A card with hexproof
+can have it conditionally; a spell that gives another card hexproof doesn't
+count.
 
 In Constructed, the **Collection** line in the agent sidebar shows which
 collection a card search will use. It follows the active tab. A deck tab
@@ -106,11 +118,12 @@ filters and reuses unchanged answers, including cards that didn't match.
 Changes to shared rules can require checking a whole set again.
 
 For example, after **Show all burn spells**, ask **Show all red burn
-spells**. The app can narrow the earlier answer by color without sending
-any more messages. It doesn't assume two questions mean the same thing
+spells**. After the chat agent reviews the request, the app can narrow
+the earlier answer by color without another round of card checks. It doesn't assume two questions mean the same thing
 just because they share words.
 
-Only cards that still need AI count toward the warning. If a search
+The chat turn itself is separate from checking individual cards. Only
+cards that still need AI count toward the warning. If a search
 would send **five or more messages**
 to AI, the agent sidebar opens and shows the card and message counts
 under your search before sending any. Click **Cancel**, **Allow Once**,
@@ -119,7 +132,8 @@ To ask again, turn on **Settings ▸ Agent ▸ Ask before large card searches**.
 The agent shows progress. **Stop** cancels the search and keeps the previous
 filter; it can't take back messages already sent.
 
-The selected chat model checks up to 32 cards per message, up to three
+For those additional checks the selected model sees up to 32 cards per
+message, up to three
 messages at a time, without tools or chat history. It receives the filter,
 card faces, costs, rules and reminders, not decks or design notes. Its
 answers can only select cards, never edit them. The built-in helper also
@@ -127,9 +141,10 @@ recognizes burn spells and common card roles locally. It treats burn as
 instants or sorceries that can deal direct damage to an opponent, including
 Adventure spells.
 
-Creature overview applies a custom filter only for a complete, nonempty
-result of creatures alone. Other results stay available in Cards and
-Mana cost overview. An AI filter applies only to your cards, never to
+If you ask to show results in **Creature overview**, the view shows only
+matching creatures, including when none match. The full result is still
+available in Cards and Mana cost overview. Opening Creature overview by
+hand in the editor keeps an unrelated mixed filter inactive. An AI filter applies only to your cards, never to
 the goal set. There is no inferred goal for a category such as burn.
 Set overview's statistics still count the whole set.
 

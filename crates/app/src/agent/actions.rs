@@ -92,6 +92,9 @@ pub fn parse_reply(context: &AgentContext, answer: &str) -> AgentReply {
         reply.more = more_note(&value);
         reply.remaining = remaining(&value);
     }
+    if super::navigation::read(context, &actions, &mut reply) {
+        return reply;
+    }
     // A fresh value for one field may set only that field.
     if let Some(request) = context.fresh {
         match super::fresh::check(context, request, &actions) {

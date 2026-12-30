@@ -3,12 +3,14 @@
 //! ([`overview`]), its table of decks ([`decks_overview`]) and the Preview of its `format.toml` ([`format_page`]).
 //! Everything around them is the editor's workspace.
 
+mod collection_cards;
 mod collection_page;
 pub(crate) mod deck_menu;
 mod decks_overview;
 mod format_page;
 mod overview;
 
+pub(crate) use collection_cards::CollectionCards;
 pub(crate) use collection_page::{CollectionPage, RenameTo, ShowOverview};
 #[cfg(test)]
 pub(crate) use deck_menu::menu_rows;

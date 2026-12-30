@@ -21,14 +21,15 @@ pub(crate) fn canonical(query: &str) -> String {
         query.trim_end_matches(['.', '?']).split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
     // A replay, a refresh and an “only …” follow-up must all resolve
     // the same local criteria as the original chat message.
-    let base = words.split_once("; only ").map_or(words.as_str(), |(base, _)| base);
-    if let Some(english) = super::local::swedish_keyword(base) {
-        return format!("{english}{}", &words[base.len()..]);
-    }
     let text = ["show me all ", "show all ", "show me ", "find all "]
         .iter()
         .find_map(|prefix| words.strip_prefix(prefix))
         .unwrap_or(&words);
+    let base = text.split_once("; only ").map_or(text, |(base, _)| base);
+    let short = base.strip_prefix("show ").or_else(|| base.strip_prefix("all ")).unwrap_or(base);
+    if let Some(english) = super::local::swedish_keyword(short).or_else(|| super::local::english_keyword(short)) {
+        return format!("{english}{}", &text[base.len()..]);
+    }
     // A standalone “all” can also be part of a description or a name.
     if let Some(rest) = text.strip_prefix("all ")
         && (Plan::parse(rest).local() || narrower(rest).is_some())
@@ -45,6 +46,14 @@ impl Query {
         let mut refinements = Vec::new();
         // Follow-ups have an explicit boundary even for free-form questions.
         while let Some((before, phrase)) = base.rsplit_once("; only ") {
+            let colors = phrase.strip_suffix(" ones").or_else(|| phrase.strip_suffix(" cards")).unwrap_or(phrase);
+            if !before.is_empty()
+                && let Some(plan) = Plan::any_color(colors)
+            {
+                refinements.push(plan);
+                base = before;
+                continue;
+            }
             let mut phrase =
                 phrase.split_whitespace().map(|w| if w == "ones" { "cards" } else { w }).collect::<Vec<_>>();
             if matches!(phrase.as_slice(), [.., "under", _]) {
@@ -73,7 +82,7 @@ impl Query {
 }
 
 fn color(word: &str) -> bool {
-    matches!(word, "white" | "blue" | "black" | "red" | "green" | "multicolor" | "multicolored" | "colorless")
+    super::local::color(word).is_some() || matches!(word, "multicolor" | "multicolored" | "colorless")
 }
 
 fn narrower(query: &str) -> Option<(String, Plan)> {
@@ -147,6 +156,39 @@ fn narrower(query: &str) -> Option<(String, Plan)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keyword_shorthand_and_expanded_criteria_share_the_local_key() {
+        let key = "green cards with hexproof";
+        for query in [
+            "green hexproof",
+            "Green hexproof cards",
+            "show green hexproof",
+            "green cards that have hexproof",
+            "green cards with the hexproof keyword",
+            "green cards with keyword hexproof",
+            "cards with hexproof that are green",
+            "cards that are green and have hexproof",
+            "gröna kort med hexproof",
+            "all green cards with hexproof",
+        ] {
+            assert_eq!(canonical(query), key, "{query}");
+            let parsed = Query::parse(query);
+            assert!(parsed.plan.local() && parsed.base == key, "{query}");
+            assert_eq!(Query::parse(&format!("{query}; only creatures")).base, key);
+        }
+        assert_eq!(canonical("hexproof"), "cards with hexproof");
+        assert_eq!(canonical("green double strike"), "green cards with double strike");
+        for query in [
+            "green creatures with hexproof",
+            "green cards that grant hexproof",
+            "green cards without hexproof",
+            "green cards with hexproof from blue",
+            r#"green cards named "Hexproof""#,
+        ] {
+            assert_eq!(canonical(query), query);
+        }
+    }
 
     #[test]
     fn keeps_literals_targets_and_ambiguous_descriptions_distinct() {

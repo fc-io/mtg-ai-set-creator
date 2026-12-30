@@ -762,6 +762,10 @@ The sidebar mirrors the files. Each collection is a folder holding:
   and a search box for names, type lines and rules text. Tokens are left
   out. Each collection has its own, with its own filter; **View ▸ Filters…**
   opens it as a tab.
+- **Creature overview** and **Mana cost overview** use the same cards and
+  filters as Cards overview. They summarize this collection, not an open
+  deck or a set editor's goals. To move the results, ask the agent
+  **Show the same cards in Mana cost overview**.
 - **Collection overview**: a table of the collection's decks
   ([below](#the-collection-overview)).
 - **collection.toml**: what is about the collection. Its **Preview** has the

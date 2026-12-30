@@ -43,6 +43,7 @@ pub mod mana_text;
 pub mod memory;
 pub mod model_options;
 pub mod models;
+pub(crate) mod navigation;
 pub mod new_cards;
 pub mod numbers;
 pub mod other_sets;
@@ -181,6 +182,7 @@ impl Applied {
 /// on disk, and the card in the active tab.
 #[derive(Clone, Debug, Default)]
 pub struct AgentContext {
+    pub(crate) navigation: Option<navigation::Review>,
     pub root: PathBuf,
     pub set: SetMeta,
     /// Every card that parses, with its file.
@@ -301,6 +303,7 @@ pub enum AgentAction {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct AgentReply {
+    pub(crate) navigation: Option<navigation::Navigation>,
     pub text: String,
     pub actions: Vec<AgentAction>,
     /// Problems with what the backend asked for (an action whose TOML

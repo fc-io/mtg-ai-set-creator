@@ -33,6 +33,12 @@ pub struct FilterState {
     pub(crate) ai: Option<std::sync::Arc<cache::Matches>>,
     pub(crate) agent: Option<WeakEntity<crate::agent::panel::AgentPanel>>,
     pub(crate) generation: u64,
+    /// A later confirmed request wins even when neither message matched
+    /// a shortcut and the AI replies arrive out of order.
+    pub(crate) last_navigation: Option<std::time::Instant>,
+    /// Explicitly showing the creature subset is distinct from merely
+    /// visiting a comparison while an incompatible search is active.
+    pub(crate) creature_subset: bool,
     /// Only a replacement could discard edits made while a search runs.
     replacing: bool,
     store: cache::Store,
@@ -74,6 +80,8 @@ impl FilterState {
             ai: None,
             agent: None,
             generation: 0,
+            last_navigation: None,
+            creature_subset: false,
             replacing: false,
             store: cache::Store::local(),
             collection: None,
@@ -100,6 +108,8 @@ impl FilterState {
             ai: None,
             agent: None,
             generation: 0,
+            last_navigation: None,
+            creature_subset: false,
             replacing: false,
             store: cache::Store(None),
             collection: None,

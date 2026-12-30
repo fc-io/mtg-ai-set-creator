@@ -120,7 +120,7 @@ pub(super) fn collection_view(root: &Path, path: &Path) -> Option<(String, Virtu
     let dir = path.strip_prefix(root.join(card::play::COLLECTIONS_DIR)).ok()?;
     let mut parts = dir.components();
     let folder = parts.next()?.as_os_str().to_str()?;
-    let views = [Virtual::FormatCards, Virtual::Decks].into_iter();
+    let views = [Virtual::FormatCards, Virtual::Decks, Virtual::Creatures, Virtual::ManaCosts].into_iter();
     views.filter(|v| parts.as_path() == Path::new(v.rel())).map(|v| (folder.to_owned(), v)).next()
 }
 
@@ -211,6 +211,15 @@ impl Workspace {
         if self.is_game_path(path) {
             return self.new_games_item(path, window, cx);
         }
+        if let Some((folder, view)) = collection_view(&self.root(cx), path) {
+            return match view {
+                Virtual::Creatures => self.new_collection_compare(&folder, Kind::Creatures, window, cx),
+                Virtual::ManaCosts => self.new_collection_compare(&folder, Kind::ManaCosts, window, cx),
+                Virtual::FormatCards => self.new_format_cards(&folder, window, cx),
+                Virtual::Decks => self.new_decks_overview(&folder, window, cx),
+                _ => None,
+            };
+        }
         Some(match Virtual::of(&self.root(cx), path)? {
             Virtual::Overview => self.new_overview(window, cx),
             Virtual::Cards => self.new_cards_view(window, cx),
@@ -220,14 +229,7 @@ impl Workspace {
             Virtual::Issues => self.new_issues_view(window, cx),
             Virtual::News => self.new_news(window, cx),
             Virtual::SetSymbol => self.new_set_symbol(window, cx),
-            Virtual::FormatCards => {
-                let (folder, _) = collection_view(&self.root(cx), path)?;
-                self.new_format_cards(&folder, window, cx)?
-            }
-            Virtual::Decks => {
-                let (folder, _) = collection_view(&self.root(cx), path)?;
-                self.new_decks_overview(&folder, window, cx)?
-            }
+            Virtual::FormatCards | Virtual::Decks => return None,
         })
     }
 

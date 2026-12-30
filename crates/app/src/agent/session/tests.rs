@@ -685,3 +685,36 @@ fn a_turn_sends_plans_and_keeps_what_each_part_gives_alone() {
 fn request_for(context: &AgentContext, history: &[(Role, String)], message: &str, chat: ChatState) -> AgentRequest {
     request(context.clone(), history, message, chat)
 }
+
+#[test]
+fn navigation_review_and_correction_are_in_the_normal_turn_even_on_resume() {
+    use crate::agent::{card_filter::shortcut::View, navigation::Review};
+    let accept = "```actions\n{\"actions\":[{\"type\":\"use_shortcut\"}]}\n```";
+    let switch = "```actions\n{\"actions\":[{\"type\":\"show_view\",\"view\":\"creatures\"}]}\n```";
+    for kind in ["codex", "claude"] {
+        let cli = Fake::new(kind, [answer(accept, Some("views")), answer(switch, Some("views"))]);
+        let mut ctx = context("2");
+        let first = "show green hexproof";
+        ctx.navigation = Some(Review::new(first, None, View::Cards));
+        let initial = ask(&cli, request(ctx.clone(), &[], first, chat(None, None))).unwrap();
+        let nav = initial.navigation.unwrap();
+        assert_eq!(nav.view, View::Cards);
+        let query = nav.search.unwrap().query;
+        let second = "Ahora muéstralas en el resumen de criaturas";
+        ctx.navigation = Some(Review::new(second, Some(query.clone()), View::Cards));
+        let history = [(Role::User, first.to_owned()), (Role::Agent, "2 matches".to_owned())];
+        let session = ChatSession { seen: 2, ..initial.session.unwrap().session };
+        let next = ask(&cli, request(ctx, &history, second, chat(Some(session), None))).unwrap();
+        let nav = next.navigation.unwrap();
+        assert_eq!(nav.view, View::Creatures);
+        assert!(nav.search.is_none());
+        let runs = cli.runs();
+        assert_eq!(runs.len(), 2, "one conversation turn per message");
+        assert_eq!(runs[0].0, Mode::New);
+        assert!(matches!(runs[1].0, Mode::Resume(_)));
+        for (i, text) in [first, second].iter().enumerate() {
+            assert!(runs[i].1.contains(text) && runs[i].1.contains("use_shortcut") && runs[i].1.contains("show_view"));
+        }
+        assert!(runs[1].1.contains(&query));
+    }
+}

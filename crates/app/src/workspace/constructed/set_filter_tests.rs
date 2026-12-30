@@ -440,3 +440,86 @@ fn swedish_with_i_filter_opens_cards_instead_of_answering_in_chat(cx: &mut TestA
     assert!(drawn("ai-filter-chip", cx));
     assert_eq!(shown(&view, &collection.folder, cx), (vec!["ALP:bear".to_owned()], (1, 3)));
 }
+
+/// The ordinary conversation backend, not a local-parser test. It can
+/// approve an exact shortcut, replace it, refuse it or fail entirely.
+#[derive(Default)]
+struct ReviewingAgent(std::sync::Mutex<Vec<(String, bool, Option<String>)>>);
+
+impl crate::agent::AgentBackend for ReviewingAgent {
+    fn name(&self) -> &str {
+        "Reviewing agent"
+    }
+    fn reply(
+        &self,
+        request: crate::agent::AgentRequest,
+    ) -> futures::future::BoxFuture<'static, anyhow::Result<crate::agent::AgentReply>> {
+        let review = request.context.navigation.as_ref().expect("ordinary chat has view controls");
+        self.0.lock().unwrap().push((request.message.clone(), review.proposal.is_some(), review.previous.clone()));
+        Box::pin(async move {
+            let action = match request.message.as_str() {
+                "show green hexproof" | "visa gröna hexproof i filter" => serde_json::json!({"type":"use_shortcut"}),
+                "Montre-moi les cartes vertes avec la défense talismanique" => {
+                    serde_json::json!({"type":"show_view","view":"cards","query":"green cards with hexproof"})
+                }
+                "show all creatures" => serde_json::json!({"type":"show_view","view":"filters"}),
+                "show red hexproof" => anyhow::bail!("Agent unavailable"),
+                "Ta bort filtret" => serde_json::json!({"type":"show_view","view":"cards","clear":true}),
+                _ => return Ok(crate::agent::AgentReply::text("No action requested.")),
+            };
+            let answer = format!("Reviewed.\n```actions\n{}\n```", serde_json::json!({"actions":[action]}));
+            Ok(crate::agent::actions::parse_reply(&request.context, &answer))
+        })
+    }
+}
+
+#[gpui_kit::test]
+fn reviewed_navigation_never_runs_a_suggestion_before_the_agent_or_instead_of_it(cx: &mut TestAppContext) {
+    use super::agent_read_tests::say;
+    let (dir, library) = library();
+    fs::write(
+        dir.path().join("Alpha/card/bear.toml"),
+        "name='Bear'\ntype_line='Creature — Bear'\nmana_cost='{G}'\nrules_text='Hexproof'",
+    )
+    .unwrap();
+    let collection = library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    library.new_collection(&["BET".into()], Some("Other")).unwrap();
+    let (view, cx) = window(cx, &library);
+    let backend = std::sync::Arc::new(ReviewingAgent::default());
+    view.update_in(cx, |w, window, cx| {
+        w.open_decks_overview(&collection.folder, window, cx);
+        w.agent.update(cx, |a, cx| a.set_backend(backend.clone(), None, cx));
+    });
+    settle(cx);
+    for (i, message) in [
+        "show green hexproof",
+        "show green hexproof",
+        "visa gröna hexproof i filter",
+        "Montre-moi les cartes vertes avec la défense talismanique",
+    ]
+    .iter()
+    .enumerate()
+    {
+        say(&view, message, cx);
+        let calls = backend.0.lock().unwrap();
+        assert_eq!(calls.len(), i + 1, "every message, even a cache hit, is reviewed");
+        assert_eq!(calls[i].0, *message);
+        assert_eq!(calls[i].1, i != 3);
+        assert_eq!(calls[i].2.is_some(), i > 0);
+        assert!(view.read_with(
+            cx,
+            |w, cx| matches!(w.active_item(),Some(TabItem::FormatCards(v)) if v.read(cx).folder()==collection.folder)
+        ));
+        assert_eq!(shown(&view, &collection.folder, cx), (vec!["ALP:bear".to_owned()], (1, 3)));
+    }
+    say(&view, "show all creatures", cx);
+    assert!(view.read_with(cx, |w, _| matches!(w.active_item(), Some(TabItem::Filters(_)))));
+    for message in ["show all burn spells", "show red hexproof", "what does hexproof mean?"] {
+        say(&view, message, cx);
+        assert!(view.read_with(cx, |w, _| matches!(w.active_item(), Some(TabItem::Filters(_)))));
+        assert_eq!(shown(&view, &collection.folder, cx).1, (1, 3));
+    }
+    say(&view, "Ta bort filtret", cx);
+    assert_eq!(shown(&view, &collection.folder, cx).1, (3, 3));
+    assert_eq!(backend.0.lock().unwrap().len(), 9);
+}

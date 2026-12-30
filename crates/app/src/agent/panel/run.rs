@@ -244,19 +244,37 @@ impl AgentPanel {
             None => self.chat.choice.clone(),
         };
         let backend = choice.as_ref().map_or_else(|| self.backend.clone(), crate::agent::models::backend_for);
-        let filter = (!request.round
+        let eligible = !request.round
             && !request.track
             && !request.translation_review
             && request.repair.is_none()
             && request.fresh.is_none()
             && request.shown.is_none()
-            && request.references.is_empty()
-            && context.limited.is_none())
-        .then(|| self.workspace.update(cx, |workspace, cx| workspace.begin_filter(&request.message, cx)).ok().flatten())
-        .flatten();
-        let (search, ticket) = filter.unzip();
+            && context.limited.is_none();
+        let (navigation, ticket) = if eligible {
+            self.workspace.update(cx, |workspace, cx| workspace.view_review(&request.message, cx)).ok().unzip()
+        } else {
+            (None, None)
+        };
         let ticket = ticket.flatten();
         let filter_choice = choice.clone().or_else(|| self.default_choice.clone());
+        let offline = backend.name() == crate::agent::stub::NAME;
+        let unavailable = offline
+            && match &choice {
+                Some(explicit) => explicit.engine != Engine::Stub,
+                None => {
+                    filter_choice.as_ref().is_some_and(|c| c.engine != Engine::Stub)
+                        || crate::agent::models::needs_provider()
+                }
+            };
+        let shortcut = if offline && request.references.is_empty() {
+            navigation.as_ref().and_then(|r| r.proposal.clone())
+        } else {
+            None
+        };
+        if !offline {
+            context.navigation = navigation;
+        }
         let examples = backend.wants_examples();
         let mark = self.answer_mark(id.as_deref(), choice, backend.name(), &request, cx);
         // Reviewed before it is written: an answer to a message, not a
@@ -321,13 +339,18 @@ impl AgentPanel {
         });
 
         let (stream, mut chunks) = futures::channel::mpsc::unbounded();
-        // A search streams confirmations and progress instead of answer text.
-        let (search, filter_task) = search
-            .map(|request| {
+        // A reviewed request streams normal chat first and may then ask
+        // for approval or report card-search progress on the same run.
+        let (target, filter_task) = (shortcut.is_some() || context.navigation.is_some())
+            .then(|| {
                 let (events, task) = super::filter::listen(&id, &context, ticket.as_ref(), window, cx);
-                ((request, events), task)
+                let choice = filter_choice.unwrap_or_else(|| {
+                    if examples { crate::agent::models::default_choice() } else { Choice::new(Engine::Stub, "") }
+                });
+                (super::navigation::Target { context: context.clone(), choice, events }, task)
             })
             .unzip();
+        let criteria = ticket.as_ref().map(|(state, _)| state.read(cx).with_search());
         let name = backend.name().to_string();
         // AI prompt: agent-request (the backend adds the system prompt).
         // The cards' earlier versions are read from the history first (git).
@@ -336,16 +359,12 @@ impl AgentPanel {
             if let Some(delay) = delay {
                 delay.await;
             }
-            if let Some((search, events)) = search {
-                let choice = filter_choice.unwrap_or_else(|| {
-                    if examples { crate::agent::models::default_choice() } else { Choice::new(Engine::Stub, "") }
-                });
-                return Ok(
-                    match crate::filters::cache::Store::local().search(&context, search, &choice, events).await? {
-                        Some((found, text)) => (AgentReply::text(text), Some(found)),
-                        None => (AgentReply::text("Search canceled."), None),
-                    },
-                );
+            anyhow::ensure!(
+                !unavailable,
+                "The selected AI is unavailable. Reconnect it or select the built-in helper."
+            );
+            if let Some(shortcut) = shortcut {
+                return target.expect("shortcut has a target").execute(AgentReply::default(), shortcut).await;
             }
             // Constructed's says it all itself, with its format's cards.
             if let Some(play) = context.play.as_mut() {
@@ -380,7 +399,16 @@ impl AgentPanel {
                 context.memory = crate::agent::memory::collect(&context, &message);
             }
             let request = AgentRequest { context, message, history, stream: Some(stream), chat: session };
-            crate::agent::self_review::reply(&*backend, request, review).await.map(|reply| (reply, None))
+            let reply = crate::agent::self_review::reply(&*backend, request, review).await?;
+            if let Some(nav) = reply.navigation.clone() {
+                anyhow::ensure!(
+                    reply.actions.is_empty() && reply.errors.is_empty(),
+                    "A view action can't be combined with edits."
+                );
+                let Some(target) = target else { anyhow::bail!("This request cannot open a view.") };
+                return target.execute(reply, nav).await;
+            }
+            Ok((reply, None))
         });
         let landing = Landing {
             backend: name,
@@ -395,10 +423,31 @@ impl AgentPanel {
         let task = cx.spawn_in(window, {
             let id = id.clone();
             async move |this, cx| {
-                let reply = reply.await.map(|(mut reply, found)| {
-                    if let Some(found) = found
+                let _filter_task = filter_task;
+                let reply = reply.await.map(|(mut reply, outcome)| {
+                    if let Some(outcome) = outcome
                         && !workspace
-                            .update_in(cx, |workspace, window, cx| workspace.show_filter(ticket, found, window, cx))
+                            .update_in(cx, |workspace, window, cx| {
+                                let Some((state, _)) = &ticket else { return false };
+                                let state = state.clone();
+                                if state.read(cx).last_navigation.is_some_and(|last| last > started)
+                                    || Some(state.read(cx).with_search()) != criteria
+                                {
+                                    return false;
+                                }
+                                if !workspace.show_navigation(
+                                    ticket,
+                                    outcome.view,
+                                    outcome.found,
+                                    outcome.clear,
+                                    window,
+                                    cx,
+                                ) {
+                                    return false;
+                                }
+                                state.update(cx, |s, _| s.last_navigation = Some(started));
+                                true
+                            })
                             .unwrap_or(false)
                     {
                         reply.text =
@@ -409,7 +458,7 @@ impl AgentPanel {
                 this.update_in(cx, |this, window, cx| this.receive(&id, reply, landing, window, cx)).ok();
             }
         });
-        let stream_task = filter_task.unwrap_or_else(|| {
+        let stream_task = {
             cx.spawn({
                 let id = id.clone();
                 async move |this, cx| {
@@ -441,7 +490,7 @@ impl AgentPanel {
                     }
                 }
             })
-        });
+        };
         chat.run = Some(Run {
             _stream_task: Some(stream_task),
             round: round_status,
@@ -669,7 +718,11 @@ impl AgentPanel {
         });
         // The session has seen its answer, when it lands right after the
         // message (the greeting is no message of the chat's file).
-        if let Some(session) = chat.session.as_mut().filter(|_| carried && at == Some(landing.sent + 1)) {
+        // The CLI saw its own action, not the app's count, cancellation or
+        // stale-result notice. Let the next turn pick up that outcome.
+        if let Some(session) =
+            chat.session.as_mut().filter(|_| carried && reply.navigation.is_none() && at == Some(landing.sent + 1))
+        {
             session.seen = landing.sent + 1;
         }
         let mut extra = delivered.extra;

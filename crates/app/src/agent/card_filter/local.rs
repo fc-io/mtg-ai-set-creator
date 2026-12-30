@@ -9,6 +9,7 @@ pub(crate) struct Plan {
     local: bool,
     filter: CardFilter,
     creature: bool,
+    spell: bool,
     keywords: Vec<&'static str>,
 }
 
@@ -21,14 +22,9 @@ impl Plan {
         let mut plan = Plan::default();
         let filter = &mut plan.filter;
         match first {
-            "white" => filter.colors.push('W'),
-            "blue" => filter.colors.push('U'),
-            "black" => filter.colors.push('B'),
-            "red" => filter.colors.push('R'),
-            "green" => filter.colors.push('G'),
             "colorless" => filter.colorless = true,
             "multicolor" | "multicolored" => filter.multicolor = true,
-            _ => {}
+            _ => filter.colors.extend(color(first)),
         }
         if !filter.is_empty() {
             filter.color_mode = ColorMode::Including;
@@ -41,11 +37,11 @@ impl Plan {
         let mut subject = false;
         if let Some((&word, tail)) = rest.split_first() {
             let kind = if word == "sorceries" { "sorcery" } else { word.strip_suffix('s').unwrap_or(word) };
-            if MAIN_TYPES.contains(&kind) || matches!(kind, "battle" | "aura" | "equipment") {
-                if kind == "creature" {
-                    plan.creature = true;
-                } else {
-                    filter.types.push(kind.to_owned());
+            if MAIN_TYPES.contains(&kind) || matches!(kind, "battle" | "aura" | "equipment" | "spell") {
+                match kind {
+                    "creature" => plan.creature = true,
+                    "spell" => plan.spell = true,
+                    _ => filter.types.push(kind.to_owned()),
                 }
                 rest = tail;
                 subject = true;
@@ -93,6 +89,14 @@ impl Plan {
         self.local
     }
 
+    /// Only a complete list of colors is a disjunction. Do not generalize
+    /// this to arbitrary subjects, predicates, or combinations of the two.
+    pub(super) fn any_color(phrase: &str) -> Option<Self> {
+        let colors = phrase.split(" or ").map(color).collect::<Option<String>>()?;
+        let filter = CardFilter { colors, color_mode: ColorMode::Including, ..Default::default() };
+        Some(Self { filter, local: true, ..Default::default() })
+    }
+
     pub(crate) fn matches(&self, card: &Card) -> bool {
         // The AI considers every face, even when the ordinary card filter
         // would only count the front. Don't rule out an alternate face here.
@@ -100,12 +104,24 @@ impl Plan {
             return true;
         }
         (!self.creature || card::stats::is_creature(card))
+            && (!self.spell || !(card::stats::is_land(card) || card::game::setup::is_token(card)))
             && (self.filter.is_empty() || self.filter.matches(card, Default::default()))
             && self.keywords.iter().all(|word| {
                 has(&card.name, card.rules_text.as_deref(), word)
                     || card.faces.iter().any(|f| has(&f.name, f.rules_text.as_deref(), word))
             })
     }
+}
+
+pub(super) fn color(word: &str) -> Option<char> {
+    Some(match word {
+        "white" => 'W',
+        "blue" => 'U',
+        "black" => 'B',
+        "red" => 'R',
+        "green" => 'G',
+        _ => return None,
+    })
 }
 
 fn unambiguous(words: &[&str]) -> bool {
@@ -139,6 +155,33 @@ fn keyword<'a>(words: &'a [&'a str]) -> Option<(&'static str, &'a [&'a str])> {
         [word, tail @ ..] => SINGLE.iter().copied().find(|k| k == word).map(|k| (k, tail)),
         [] => None,
     }
+}
+
+/// A complete keyword noun phrase, whether shorthand or expanded into
+/// criteria by the model. Never strip a type, object, modifier or negation.
+pub(super) fn english_keyword(query: &str) -> Option<String> {
+    let words: Vec<_> = query.split_whitespace().collect();
+    let (prefix, rest) = match words.as_slice() {
+        [c, rest @ ..] if color(c).is_some() => (Some(*c), rest),
+        ["cards", "that" | "which", "are", c, "and", "have", rest @ ..] if color(c).is_some() => (Some(*c), rest),
+        [rest @ .., "that" | "which", "are", c] if color(c).is_some() => (Some(*c), rest),
+        rest => (None, rest),
+    };
+    let ability = match rest {
+        ["cards" | "card", "with", tail @ ..]
+        | ["cards" | "card", "that" | "which", "have" | "has", tail @ ..]
+        | ["with", tail @ ..] => tail,
+        [head @ .., "card" | "cards"] => head,
+        _ => rest,
+    };
+    let ability = match ability {
+        ["the", "keyword" | "ability", tail @ ..] | ["keyword" | "ability", tail @ ..] => tail,
+        ["the", head @ .., "keyword" | "ability"] | [head @ .., "keyword" | "ability"] => head,
+        _ => ability,
+    };
+    let (word, []) = keyword(ability)? else { return None };
+    let prefix = prefix.map_or_else(String::new, |c| format!("{c} "));
+    Some(format!("{prefix}cards with {word}"))
 }
 
 /// Swedish color + optional card kind + one whole keyword. Keep the

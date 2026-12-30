@@ -57,6 +57,7 @@ impl FilterState {
             self.set_search(String::new(), false, cx);
         }
         self.checking = None;
+        self.creature_subset = false;
         self.ai = Some(Arc::new(found));
         self.notice = None;
         cx.set_global(Changed::Searched);
@@ -68,6 +69,7 @@ impl FilterState {
         self.replacing = false;
         self.checking = None;
         self.notice = None;
+        self.creature_subset = false;
         if self.ai.take().is_some() {
             cx.notify();
         }

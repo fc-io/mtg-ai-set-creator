@@ -40,6 +40,8 @@ mod card_select_tests;
 #[cfg(test)]
 mod card_steps_tests;
 #[cfg(test)]
+mod compare_tests;
+#[cfg(test)]
 mod deck_names_tests;
 mod dialog;
 mod expand;
@@ -83,9 +85,10 @@ use gpui_kit::*;
 
 use super::*;
 use crate::card_tab::PlayTab;
+use crate::compare_view::{CompareView, Kind};
 use crate::constructed_view::{
-    CollectionPage, DecksOverview, FormatCards, FormatPage, FormatPageEvent, OpenDeck, OverviewEvent, RenameTo,
-    ShowOverview,
+    CollectionCards, CollectionPage, DecksOverview, FormatCards, FormatPage, FormatPageEvent, OpenDeck, OverviewEvent,
+    RenameTo, ShowOverview,
 };
 use crate::deck_view::{DeckEvent, DeckSteps, DeckView, Told};
 use crate::filters::{FilterState, FiltersView};
@@ -137,6 +140,8 @@ pub(super) struct Constructed {
     /// Each collection's card filter, shared by its overviews and Filters
     /// tabs.
     filters: HashMap<String, Entity<FilterState>>,
+    /// One shared pool until the collection's last card or chart tab closes.
+    pools: HashMap<String, WeakEntity<CollectionCards>>,
     /// The sets each collection's filter offers, by its folder.
     set_choices: HashMap<String, Vec<SetChoice>>,
     /// Where each collection stands with GitHub, by its folder.
@@ -194,6 +199,7 @@ impl Workspace {
             views: HashMap::new(),
             steps: HashMap::new(),
             filters: HashMap::new(),
+            pools: HashMap::new(),
             set_choices,
             syncs: Default::default(),
             import: None,
@@ -349,6 +355,25 @@ impl Workspace {
         self.open_path(self.collection_path(folder).join(crate::cards_view::TAB_FILE), window, cx);
     }
 
+    /// Opens one of this collection's comparison tabs. Accept the active
+    /// collection's folder name or its absolute directory, never a set path.
+    pub(super) fn open_collection_compare(
+        &mut self,
+        folder: &Path,
+        kind: Kind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(collection) = self
+            .collections()
+            .iter()
+            .find(|c| Path::new(&c.folder) == folder || self.collection_path(&c.folder) == folder)
+        else {
+            return;
+        };
+        self.open_path(self.collection_path(&collection.folder).join(kind.tab_file()), window, cx);
+    }
+
     /// Opens a collection's Collection overview.
     pub(crate) fn open_decks_overview(&mut self, folder: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.open_path(self.collection_path(folder).join(crate::constructed_view::DECKS_TAB_FILE), window, cx);
@@ -495,6 +520,35 @@ impl Workspace {
         Some(TabItem::Filters(cx.new(|cx| FiltersView::new(&dir, Some(name), filters, cx))))
     }
 
+    fn collection_cards(&mut self, folder: &str, cx: &mut Context<Self>) -> Option<Entity<CollectionCards>> {
+        if let Some(cards) = self.constructed.as_ref()?.pools.get(folder).and_then(WeakEntity::upgrade) {
+            return Some(cards);
+        }
+        let library = self.library()?.clone();
+        let filters = self.collection_filters(folder, cx)?;
+        let cards = cx.new(|cx| CollectionCards::new(library, folder, filters, cx));
+        self.constructed.as_mut()?.pools.insert(folder.to_owned(), cards.downgrade());
+        Some(cards)
+    }
+
+    pub(super) fn new_collection_compare(
+        &mut self,
+        folder: &str,
+        kind: Kind,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<TabItem> {
+        self.collection(folder)?;
+        let cards = self.collection_cards(folder, cx)?;
+        let view = cx.new(|cx| CompareView::collection(kind, cards, cx));
+        self._subscriptions.push(cx.subscribe_in(&view, window, |_, _, event, _, cx| {
+            if let crate::set_overview::OverviewEvent::Open(path) = event {
+                cx.emit(ConstructedEvent::Open(path.clone()));
+            }
+        }));
+        Some(TabItem::Compare(view))
+    }
+
     /// A tab on the card overview of the collection in `folder`.
     pub(super) fn new_format_cards(
         &mut self,
@@ -503,15 +557,21 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) -> Option<TabItem> {
         let library = self.library()?.clone();
-        let filters = self.collection_filters(folder, cx)?;
-        let view = cx.new(|cx| FormatCards::new(library, folder, filters, cx));
-        self._subscriptions.push(cx.subscribe_in(&view, window, |this, _, event: &OverviewEvent, _, cx| match event {
-            OverviewEvent::AddTo { deck, keys, part } => {
-                let cards: Vec<_> = keys.iter().map(|key| (*part, card::decks::Slot::Card(key.clone()))).collect();
-                let result = this.add_to_deck(deck, &cards, cx);
-                this.say_error(result, cx);
+        let cards = self.collection_cards(folder, cx)?;
+        let view = cx.new(|cx| FormatCards::new(library, cards, cx));
+        self._subscriptions.push(cx.subscribe_in(&view, window, |this, view, event: &OverviewEvent, window, cx| {
+            match event {
+                OverviewEvent::Compare(kind) => {
+                    let folder = view.read(cx).folder().to_owned();
+                    this.open_collection_compare(Path::new(&folder), *kind, window, cx);
+                }
+                OverviewEvent::AddTo { deck, keys, part } => {
+                    let cards: Vec<_> = keys.iter().map(|key| (*part, card::decks::Slot::Card(key.clone()))).collect();
+                    let result = this.add_to_deck(deck, &cards, cx);
+                    this.say_error(result, cx);
+                }
+                OverviewEvent::Open(path) => cx.emit(ConstructedEvent::Open(path.clone())),
             }
-            OverviewEvent::Open(path) => cx.emit(ConstructedEvent::Open(path.clone())),
         }));
         Some(TabItem::FormatCards(view))
     }
@@ -648,10 +708,12 @@ impl Workspace {
     /// After a collection changed: its overviews and its decks read its sets
     /// again.
     fn collections_changed(&mut self, cx: &mut Context<Self>) {
-        for item in self.all_items() {
-            if let TabItem::FormatCards(view) = item {
-                view.update(cx, |view, cx| view.collection_changed(cx));
+        for (folder, cards) in self.constructed.iter().flat_map(|c| &c.pools) {
+            if let Some(cards) = cards.upgrade() {
+                cards.update(cx, |cards, cx| cards.collection_changed(folder, cx));
             }
+        }
+        for item in self.all_items() {
             // Its name, in the tab's title.
             if let TabItem::Filters(view) = item
                 && let Some(folder) = self.collection_of_filters(view.read(cx).path())
@@ -724,11 +786,13 @@ impl Workspace {
                     self.deck_moved(&key, &deck_key(new, stem), cx);
                 }
             }
+            if let Some(constructed) = self.constructed.as_mut()
+                && let Some(cards) = constructed.pools.remove(old)
+            {
+                constructed.pools.insert(new.to_owned(), cards);
+            }
             for item in self.panes.iter().flat_map(|pane| pane.items()) {
                 match item {
-                    TabItem::FormatCards(view) if view.read(cx).folder() == old => {
-                        view.update(cx, |view, cx| view.refolder(new, cx))
-                    }
                     TabItem::Decks(view) if view.read(cx).folder() == old => {
                         view.update(cx, |view, cx| view.refolder(new, cx))
                     }
@@ -758,6 +822,12 @@ impl Workspace {
         }
         self.library_edited(cx);
         self.collections_changed(cx);
+        // Card and chart tabs take their new paths from the shared pool's
+        // notification, after tabs_moved saved the file tabs' new paths.
+        if old != new {
+            let workspace = cx.entity();
+            cx.defer(move |cx| workspace.read(cx).save_session(cx));
+        }
     }
 
     // ---- Closing ----

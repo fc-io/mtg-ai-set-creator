@@ -9,9 +9,10 @@ use std::time::Duration;
 
 pub(crate) mod local;
 pub(crate) mod reuse;
+pub(crate) mod shortcut;
 pub(crate) const BATCH_SIZE: usize = 32;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Request {
     pub query: String,
     pub refresh: bool,
@@ -30,15 +31,19 @@ impl Request {
                 replace: true,
             });
         }
-        let text = message.trim().trim_end_matches(['.', '?']).trim();
+        let text = message.trim().trim_end_matches(['.', '?', '!']).trim();
         let lower = text.to_lowercase();
         let mut replace = false;
         let (query, refresh) = if let Some(q) = text.strip_prefix("/filter ") {
             (q.trim().to_owned(), false)
         } else if let Some(q) = text.strip_prefix("/refresh-filter ") {
             (q.trim().to_owned(), true)
+        } else if not_a_search(&lower) {
+            return None;
         } else if let Some(q) = lower.strip_prefix("only ").or_else(|| lower.strip_prefix("just ")) {
             (format!("{}; only {q}", previous?), false)
+        } else if let Some(q) = lower.strip_prefix("include ") {
+            (shortcut::include(previous?, q)?, false)
         } else {
             // Don't steal ordinary questions about the deck or editing requests.
             let words = lower.strip_prefix("please ").unwrap_or(&lower);
@@ -67,6 +72,7 @@ impl Request {
                 "filter cards by ",
                 "filter for ",
                 "find all ",
+                "find ",
                 "show ",
                 "visa alla ",
                 "visa mig alla ",
@@ -91,13 +97,6 @@ impl Request {
                 }
                 None => q,
             };
-            if q.contains('\n')
-                || [" and add ", " and remove ", " and change ", " and create ", " and edit "]
-                    .iter()
-                    .any(|word| q.contains(word))
-            {
-                return None;
-            }
             let cards = q.split_whitespace().any(|word| {
                 matches!(
                     word,
@@ -124,7 +123,12 @@ impl Request {
                         | "besvärjelser"
                 )
             });
-            if !(replace || cards || words.starts_with("filter ") || role(q).is_some())
+            if !(replace
+                || cards
+                || words.starts_with("filter ")
+                || role(q).is_some()
+                || local::english_keyword(q).is_some()
+                || local::Plan::parse(q).local())
                 || q.split_whitespace().any(|word| {
                     matches!(word, "deck" | "decks" | "sideboard" | "history" | "draft" | "drafts" | "changes")
                 })
@@ -135,6 +139,40 @@ impl Request {
         };
         (!query.is_empty()).then_some(Self { query, refresh, replace })
     }
+}
+
+/// An explicit /filter is a description, but a conversational search must
+/// not swallow an explanation or a second instruction to edit the set.
+fn not_a_search(text: &str) -> bool {
+    if text.contains(['\n', '\r']) {
+        return true;
+    }
+    let mut previous = "";
+    for word in text.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()) {
+        if matches!(word, "how" | "what" | "why" | "explain" | "explanation" | "define" | "means" | "describe")
+            || (matches!(previous, "and" | "then" | "also" | "please" | "to" | "och")
+                && matches!(
+                    word,
+                    "add"
+                        | "change"
+                        | "create"
+                        | "delete"
+                        | "edit"
+                        | "make"
+                        | "modify"
+                        | "remove"
+                        | "rename"
+                        | "update"
+                        | "lägg"
+                        | "ta"
+                        | "ändra"
+                ))
+        {
+            return true;
+        }
+        previous = word;
+    }
+    false
 }
 
 /// Reconstruct the exact subset checked by an older cache. In particular,
@@ -455,6 +493,27 @@ mod tests {
             assert!(!Request::parse(text, previous).unwrap().replace);
         }
         assert!(Request::parse("show me another filter with all creatures and add one", previous).is_none());
+    }
+
+    #[test]
+    fn english_shorthand_does_not_capture_edits_or_explanations() {
+        for (message, key) in [
+            ("show green hexproof", "green cards with hexproof"),
+            ("Show hexproof!", "cards with hexproof"),
+            ("find green cards with the hexproof keyword", "green cards with hexproof"),
+        ] {
+            let request = Request::parse(message, Some("burn spells")).unwrap();
+            assert_eq!(reuse::canonical(&request.query), key);
+            assert!(!request.replace && !request.refresh);
+        }
+        for message in [
+            "show me how hexproof works on cards",
+            "show green cards with hexproof and explain why",
+            "show all creatures, then delete them",
+            "show me green hexproof and edit the cards",
+        ] {
+            assert!(Request::parse(message, None).is_none(), "{message}");
+        }
     }
 
     #[test]

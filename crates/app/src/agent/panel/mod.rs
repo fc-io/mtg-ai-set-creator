@@ -39,6 +39,7 @@ mod memory_tests;
 mod mention;
 mod messages_list;
 mod model_menu;
+mod navigation;
 mod play_asks;
 #[cfg(test)]
 mod prompt_keys_tests;
