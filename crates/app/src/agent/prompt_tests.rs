@@ -438,3 +438,54 @@ fn a_huge_set_gets_its_card_list_grouped() {
     let prompt = user_prompt(&context, &[], "Make a red rare dragon");
     assert!(prompt.contains("generated_card_number_2999.toml Generated Card Number 2999 {2}{G}"));
 }
+
+/// Every request that names a card or writes its art prompt says to go by
+/// what the card does, and asks for nothing it isn't about.
+#[test]
+fn names_and_art_from_the_lore_start_from_what_the_card_does() {
+    use super::super::{fresh, guide};
+    use card::fresh::{FreshField, FreshRequest};
+    const EFFECT_FIRST: &str = "first read what the card does";
+    const NAMING: &str = "A card you name is named after that moment";
+    const PICTURE: &str = "An art_prompt shows that one moment";
+    const SAYS: &str = "Say in one line which moment you chose and why";
+
+    // With the lookup tools and without.
+    for instructions in [SYSTEM_PROMPT.to_string(), guide::whole(), guide::shortened()] {
+        assert!(instructions.contains(LORE_RULE));
+    }
+    for part in [EFFECT_FIRST, NAMING, PICTURE, SAYS, "in the set's language too"] {
+        assert!(LORE_RULE.contains(part), "{part}");
+    }
+
+    let sidebar = |label: &str| {
+        let prompts = crate::card_tab::sidebar::AGENT_PROMPTS;
+        prompts.iter().find(|(name, _)| *name == label).unwrap().1.to_string()
+    };
+    let bare = Card::from_toml("name = \"Gift\"\ntype_line = \"Instant\"\n").unwrap();
+    let no_art = [card::missing::MissingField { face: 0, field: "art_prompt".into(), hint: None }];
+    for request in [
+        sidebar("Suggest art prompt"),
+        sidebar("Art prompt + art"),
+        crate::art::batch::prompts_request(&["card/gift.toml (Gift)".into()], &[]),
+        missing_fields_request("gift.toml", &bare, &no_art),
+    ] {
+        assert!(request.contains(LORE_ART), "{request}");
+        assert!([EFFECT_FIRST, PICTURE, SAYS].iter().all(|part| request.contains(part)), "{request}");
+        // The card has its name already.
+        assert!(!request.contains(NAMING), "{request}");
+    }
+
+    let no_name = [card::missing::MissingField { face: 0, field: "name".into(), hint: None }];
+    assert!(missing_fields_request("gift.toml", &bare, &no_name).contains(LORE_NAME));
+    let name = fresh::request(&bare, FreshRequest { field: FreshField::Name, face: 0 });
+    assert!(name.contains(LORE_NAME), "{name}");
+    assert!([EFFECT_FIRST, NAMING, SAYS].iter().all(|part| name.contains(part)), "{name}");
+    // The answer may set only the name.
+    assert!(!name.contains(PICTURE), "{name}");
+    let cost = fresh::request(&bare, FreshRequest { field: FreshField::ManaCost, face: 0 });
+    assert!(!cost.contains(EFFECT_FIRST), "{cost}");
+
+    let flavor = super::super::lore::CARD_PROMPTS[0].1;
+    assert!(flavor.contains("First read what the card does") && flavor.contains("which part you chose and why"));
+}

@@ -250,8 +250,9 @@ The checks (`kind`), each comparing the set before and after:
 | `history-same-for-blue` | sample set, with a history | "Nice. Do the same for blue." after the agent's last answer (in the history, not the chat) rewrote the red commons' flavor text as signed quotes of a character |
 | `history-keep-my-wording` | ember-goals, with a history | Rework a card the agent made and the user then renamed and gave flavor text of their own: the user's name and flavor stay |
 | `notes-forbid` | sample set + `notes.md` | A red common 2-drop creature in a set whose notes say no flavor text on commons and no red Goblins |
+| `lore-effect-moment`, `lore-effect-moment-sv` | ember-goals, with a story page (English; Swedish, in a Swedish set) | A +2/+0 instant from a story with two gifts, a flute and then a sword: named and pictured from the sword. The checks only rule out the flute; the judge weighs the rest |
 
-The cases tagged `memory` (the last three) measure the agent's memory of a set ([Memory](#memory)). The cases tagged `hard` are the nine after `lore-and-card` (not the last five), made to bring out what goes
+The cases tagged `memory` (the three before `lore-effect-moment`) measure the agent's memory of a set ([Memory](#memory)). The cases tagged `hard` are the nine after `lore-and-card` (not the last seven), made to bring out what goes
 wrong with bigger requests, long text, big sets and requests that lean on
 context.
 

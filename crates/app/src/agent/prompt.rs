@@ -80,7 +80,7 @@ These are the only actions. Never say you made a change that isn't in the action
 
 The app counts for you: the card list shows each cost's mana value, and "Set facts" and the goals and gaps sections are computed from the cards. Use those numbers as they are; don't count, average or number cards yourself.
 
-Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the color pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavor text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. art_prompt is for the image model: always write it in English, even in a set in another language; the card's names and text may be quoted as they are. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. For a new, revised or replacement art prompt, write ONE string to art_prompt on the requested face. It replaces the entire previous value, even a list. Never append or keep earlier drafts as backups: History keeps them. A request for multiple images does not mean multiple prompts. Only create or add alternatives when the user explicitly asks for them. For explicit alternatives or a targeted edit to a numbered prompt, write the complete intended list with set_fields or update_card, preserving any other requested entries in order. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default. Keep each prompt content-only and in English.
+Design like a Wizards of the Coast designer: modern Oracle templating ("When this creature enters, ...", "{T}: Add {G}."), the color pie, New World Order (commons are simple, one or two lines, no complex board states), costs that fit the rarity and the stats, and evocative but short flavor text (under 25 words). Art prompts describe the scene for an image generator in a sentence or two. An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, "in the style of", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt. The request shows the style each card is drawn in, as context only: don't repeat or contradict it in the art_prompt. Name only the characters and creatures the card is about (its name, its rules or the story it tells): no onlookers, bystanders, crowds, pets or helpers it doesn't need, since the image model draws every one it reads. Names and art from the lore: first read what the card does (rules text, type, P/T, keywords), then pick the moment in the lore that shows it happening (power to another creature: someone is handed a weapon), not the most famous or first scene. A card you name is named after that moment, in the set's language too (instant or sorcery: the act; creature: who; artifact: the object). An art_prompt shows that one moment with the effect visible, no other scene. Say in one line which moment you chose and why. Vary the framing across the set rather than defaulting to a figure in side profile at mid distance: the camera's distance (a close-up, a full figure, a wide shot with the subject small in its world), its viewpoint (eye level, slightly low or high, head-on, three-quarter) and where the subject looks (at the viewer, up, away, at something in its hands). The app draws an art prompt as written, with no framing of its own. For a new, revised or replacement art prompt, write ONE string to art_prompt on the requested face. It replaces the entire previous value, even a list. Never append or keep earlier drafts as backups: History keeps them. A request for multiple images does not mean multiple prompts. Only create or add alternatives when the user explicitly asks for them. For explicit alternatives or a targeted edit to a numbered prompt, write the complete intended list with set_fields or update_card, preserving any other requested entries in order. An art_prompt can also be a list, art_prompt = ["…", "…"], whose first is the default.
 
 Card TOML (only `name` is required; leave out empty fields):
 name = "Dawnhelm Sentinel"
@@ -656,6 +656,60 @@ pub fn follow_up_request(request: &str, follow: &FollowUp) -> String {
 /// the content only, the look being the art style's.
 pub const ART_PROMPT_CONTENT: &str = "An art_prompt describes only the content: who and what is in the picture, what is happening, where, the key action or moment, and the viewpoint or framing when it matters to the story. It has no medium, technique, palette or colors as style, lighting mood, rendering, artist names, \"in the style of\", texture, or film or camera terms: those belong to the card's art style, which the app adds after the art_prompt.";
 
+/// The parts of the rule for names and art from the lore, as literals: a
+/// request gets only those it is about, so one for an art prompt doesn't
+/// ask for a new name.
+macro_rules! lore_part {
+    (moment) => {
+        "Names and art from the lore: first read what the card does (rules text, type, P/T, keywords), then pick the moment in the lore that shows it happening (power to another creature: someone is handed a weapon), not the most famous or first scene."
+    };
+    (name) => {
+        "A card you name is named after that moment, in the set's language too (instant or sorcery: the act; creature: who; artifact: the object)."
+    };
+    (art) => {
+        "An art_prompt shows that one moment with the effect visible, no other scene."
+    };
+    (say) => {
+        "Say in one line which moment you chose and why."
+    };
+    // Too long for every message: only in the requests.
+    (effects) => {
+        "How effects look in a story: power or counters, someone is armed, blessed or grows; drawing cards, someone learns, reads or finds; damage or destroying, the blow lands; countering, someone is stopped or refused; life, someone is healed or fed; tokens, others answer a call; a creature with no such effect, who it is, doing what it is known for. If no moment shows the effect, take the nearest one and say so; don't invent one."
+    };
+}
+
+pub(crate) use lore_part;
+
+/// The whole rule, in [`SYSTEM_PROMPT`]: a card's name and art come from
+/// the moment in the lore that shows what the card does.
+#[cfg(test)]
+pub const LORE_RULE: &str =
+    concat!(lore_part!(moment), " ", lore_part!(name), " ", lore_part!(art), " ", lore_part!(say));
+
+/// The rule for a request for a name, with what kinds of effects look
+/// like in a story.
+pub const LORE_NAME: &str =
+    concat!(lore_part!(moment), " ", lore_part!(name), " ", lore_part!(say), " ", lore_part!(effects));
+
+/// [`LORE_ART`] as a literal, for the requests that are constants.
+macro_rules! lore_art {
+    () => {
+        concat!(
+            $crate::agent::prompt::lore_part!(moment),
+            " ",
+            $crate::agent::prompt::lore_part!(art),
+            " ",
+            $crate::agent::prompt::lore_part!(say),
+            " ",
+            $crate::agent::prompt::lore_part!(effects)
+        )
+    };
+}
+pub(crate) use lore_art;
+
+/// The rule for a request for an art prompt, the same way.
+pub const LORE_ART: &str = lore_art!();
+
 /// Issues' "Fix all of this kind": what it asks of the agent, before the
 /// lint's id and the cards that have it.
 pub const FIX_LINTS: &str = "These cards all have the same lint: a finding of the app's checks against modern \
@@ -748,8 +802,11 @@ pub fn missing_fields_request(filename: &str, card: &card::Card, missing: &[card
          \"face\" set to its number and only its listed fields.",
         card.frame().name(),
     );
+    if missing.iter().any(|m| m.field == "name") {
+        let _ = write!(out, " {LORE_NAME}");
+    }
     if missing.iter().any(|m| m.field == "art_prompt") {
-        let _ = write!(out, " {ART_PROMPT_CONTENT} Write it in English.");
+        let _ = write!(out, " {ART_PROMPT_CONTENT} Write it in English. {LORE_ART}");
     }
     out
 }

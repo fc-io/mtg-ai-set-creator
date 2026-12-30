@@ -16,7 +16,7 @@ use card::fresh::{FreshField, FreshRequest};
 use serde_json::Value;
 
 use super::AgentContext;
-use super::prompt::{file_name, prompt_with};
+use super::prompt::{LORE_NAME, file_name, prompt_with};
 
 /// How a fresh-value request starts.
 pub const FRESH_REQUEST: &str = "Suggest a new";
@@ -75,13 +75,18 @@ pub fn request(card: &Card, request: FreshRequest) -> String {
         FreshField::ManaCost => format!(" Keep the card's colors ({}).", card.frame().name()),
         _ => String::new(),
     };
+    // The answer sets only the name; the moment it is from goes in its text.
+    let lore = match field {
+        FreshField::Name => format!(" {LORE_NAME}"),
+        _ => String::new(),
+    };
     let face_key = match request.face {
         0 => String::new(),
         face => format!(", \"face\": {}", face + 1),
     };
     format!(
         "{FRESH_REQUEST} {label} for the open card ({OPEN_CARD_FILE}{face}). Its current {label} is left out on \
-         purpose: make up {what}, from the card's other fields and the set, not from any earlier {label}.{colors} \
+         purpose: make up {what}, from the card's other fields and the set, not from any earlier {label}.{colors}{lore} \
          Answer with exactly one action, {{\"type\": \"set_fields\", \"filename\": \"{OPEN_CARD_FILE}\"{face_key}, \
          \"fields\": {{…}}}}, setting only {keys}, and change nothing else.",
         label = field.label(),

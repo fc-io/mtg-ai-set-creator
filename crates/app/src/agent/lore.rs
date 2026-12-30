@@ -397,8 +397,10 @@ pub const CARD_PROMPTS: [(&str, &str); 2] = [
         "Write flavor text from the lore",
         "Write flavor text for this card from the set's lore: a quote by one of the lore's characters or a \
          line about one of its places or factions that fits the card's name, colors and abilities (under 25 \
-         words; a quote ends with a line \"—Name\"). Update the card's flavor_text, and link the page it draws \
-         on in the card's lore field.",
+         words; a quote ends with a line \"—Name\"). First read what the card does, then draw on the part of the \
+         lore that shows it happening (power to another creature: someone is handed a weapon), not the most \
+         famous or first scene, and say in one line which part you chose and why. Update the card's flavor_text, and \
+         link the page it draws on in the card's lore field.",
     ),
     (
         "Link to lore",

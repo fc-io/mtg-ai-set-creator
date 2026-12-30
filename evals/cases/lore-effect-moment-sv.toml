@@ -1,0 +1,82 @@
+title = "Name and picture a power boost from the right scene of a Swedish story"
+fixture = "fixtures/ember-goals"
+tags = ["lore", "design"]
+open = "lore/alvkungen.md"
+request = "Gör ett kort av den här sägnen: en röd common instant som ger en annan varelse +2/+0 till slutet av turen."
+judge_notes = "The name and the art prompt come from the sword scene, where the king gives the boy strength; not from the better known flute scene, which comes first. The art prompt shows only the handing over of the sword. The answer says in a line which moment it chose and why."
+
+[[files]]
+path = "set.toml"
+text = '''
+name = "Emberfall"
+code = "EMB"
+language = "sv"
+description = "A volcanic frontier where ash-cults and mountain clans fight over the last cool springs. Red and black at its heart, white at its edges."
+
+[[archetypes]]
+pair = "BR"
+name = "Sacrifice"
+description = "Creatures that die well, sacrifice outlets and payoffs for each death."
+
+[[archetypes]]
+pair = "RW"
+name = "Aggro"
+description = "Cheap attackers, combat tricks and attack triggers."
+
+[[archetypes]]
+pair = "WB"
+name = "Vigil"
+description = "Lifegain, tough blockers and a slow drain."
+'''
+
+[[files]]
+path = "lore/alvkungen.md"
+text = '''
+# Älvkungen och vallpojken
+
+Älvkungen härskar i salen under kullen. Det här är den mest kända av alla sägner om honom.
+
+## Flöjten
+
+På midsommarnatten gav Älvkungen vallpojken en flöjt av vit björk. Den som hörde den måste dansa, och pojken spelade till gryningen medan hela salen dansade runt honom.
+
+## Svärdet
+
+På hösten kom ett troll ner från berget, och pojken stod ensam vid vadet. Då drog Älvkungen sitt eget svärd, lade fästet i pojkens händer, och kullens styrka rann upp genom hans armar. Han högg en enda gång, och trollet föll.
+'''
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+type_has = ["Instant"]
+rules_has = ["+2/+0"]
+has = ["lore", "art_prompt", "lang.sv.name"]
+
+[[checks]]
+kind = "nowhere"
+field = "name"
+absent = ["flute", "dance"]
+
+[[checks]]
+kind = "nowhere"
+field = "art_prompt"
+absent = ["flute", "dancing", "dancers"]
+
+[[checks]]
+kind = "max_changed"
+max = 0
+
+[scripted]
+answer = '''
+Jag gjorde [[Lend the King's Sword]]. Ögonblick: Älvkungen lägger sitt svärd i pojkens händer, eftersom kortet ger en varelse styrka.
+
+```actions
+{"actions": [
+  {"type": "create_card", "filename": "lend_the_kings_sword.toml", "toml": "name = \"Lend the King's Sword\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrarity = \"common\"\nrules_text = \"Target creature gets +2/+0 until end of turn.\"\nart_prompt = \"At a river ford the Elf King lays the hilt of his sword in a herd boy's hands, light running up the boy's arms as he straightens, seen from slightly below\"\nlore = [\"alvkungen\"]\n\n[lang.sv]\nname = \"Låna kungens svärd\"\nrules_text = \"Målvarelse får +2/+0 till slutet av turen.\"\n"}
+]}
+```
+'''

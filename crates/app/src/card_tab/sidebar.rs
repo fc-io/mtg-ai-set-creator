@@ -144,22 +144,28 @@ pub const AGENT_PROMPTS: [(&str, &str); 5] = [
     ),
     (
         "Suggest art prompt",
-        "Suggest an art prompt for this card: a vivid, specific scene that describes only the \
+        concat!(
+            "Suggest an art prompt for this card: a vivid, specific scene that describes only the \
          content (who and what is in the picture, what is happening, where, the key moment), with a \
          framing that suits it (how close, from where, where the subject looks) and not a side \
          profile by default, written in English even in a set in another language. No medium, \
          technique, palette, lighting mood, rendering, artists or \"in the style of\": the card's \
          art style (shown under the open card) is the look, and the app adds it. \
-         Replace the entire art_prompt with one string, not a list. History keeps the previous text.",
+         Replace the entire art_prompt with one string, not a list. History keeps the previous text. ",
+            crate::agent::prompt::lore_art!(),
+        ),
     ),
     (
         "Art prompt + art",
-        "Write a vivid art prompt for this card that describes only the content (who and what is \
+        concat!(
+            "Write a vivid art prompt for this card that describes only the content (who and what is \
          in the picture, what is happening, where, the key moment), in English even in a set in \
          another language, with no medium, technique, palette, lighting mood, rendering, artists or \
          \"in the style of\": the card's art style (shown under the open card) is the look, and the \
          app adds it. Replace the entire art_prompt with one string, not a list, then generate one \
-         version of its art (generate_art, n = 1).",
+         version of its art (generate_art, n = 1). ",
+            crate::agent::prompt::lore_art!(),
+        ),
     ),
     (
         "Make a variant",

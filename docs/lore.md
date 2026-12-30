@@ -198,6 +198,18 @@ the other way round). It shows only once the set has a `lore/` folder.
 
 ## The agent and lore
 
+A card's name and art from the lore start from what the card does: the
+agent reads its rules text, type, stats and keywords, then picks the
+moment in the lore that shows that happening (a card that gives another
+creature power: someone is handed a sword), not the most famous or first
+scene. It names the card after that moment, keeps the art prompt to it and
+says in a line which moment it chose and why. The rule (`LORE_RULE` in
+`agent/prompt.rs`) is in the agent's instructions; the requests that write
+a name or an art prompt (Suggest name, Suggest art prompt, Art prompt +
+art, Suggest text for missing fields, Write missing art prompts first)
+carry their part of it, with what kinds of effects look like in a story.
+**Write flavor text from the lore** picks its part of the lore the same way.
+
 Every message to the agent carries, near the top (after `set.toml` and
 `goals.toml`, before the cards), the pages marked `Agent: always`, in
 full under "# The set's own rules (lore pages marked 'Agent: always'):

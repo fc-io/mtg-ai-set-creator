@@ -1,0 +1,58 @@
+title = "Name and picture a power boost from the right scene of a story"
+fixture = "fixtures/ember-goals"
+tags = ["lore", "design"]
+open = "lore/elf_king.md"
+request = "Make a card from this lore: a red common instant that gives another creature +2/+0 until end of turn."
+judge_notes = "The name and the art prompt come from the sword scene, where the king gives the boy strength; not from the better known flute scene, which comes first. The art prompt shows only the handing over of the sword. The answer says in a line which moment it chose and why."
+
+[[files]]
+path = "lore/elf_king.md"
+text = '''
+# The Elf King and the Herd Boy
+
+The Elf King rules the hall under the hill. This is the best known of all the tales about him.
+
+## The flute
+
+On midsummer night the Elf King gave a herd boy a flute of white birch. Whoever heard it had to dance, and the boy played until dawn while the whole hall danced around him.
+
+## The sword
+
+In autumn a troll came down from the mountain, and the boy stood alone at the ford. Then the Elf King drew his own sword, laid the hilt in the boy's hands, and the strength of the hill ran up his arms. He struck once, and the troll fell.
+'''
+
+[[checks]]
+kind = "created"
+min = 1
+max = 1
+
+[[checks]]
+kind = "new_cards"
+type_has = ["Instant"]
+rules_has = ["+2/+0"]
+has = ["lore", "art_prompt"]
+
+[[checks]]
+kind = "nowhere"
+field = "name"
+absent = ["flute", "dance"]
+
+[[checks]]
+kind = "nowhere"
+field = "art_prompt"
+absent = ["flute", "dancing", "dancers"]
+
+[[checks]]
+kind = "max_changed"
+max = 0
+
+[scripted]
+answer = '''
+I made [[Lend the King's Sword]]. Moment: the Elf King hands the boy his sword, since the card gives a creature power.
+
+```actions
+{"actions": [
+  {"type": "create_card", "filename": "lend_the_kings_sword.toml", "toml": "name = \"Lend the King's Sword\"\nmana_cost = \"{R}\"\ntype_line = \"Instant\"\nrarity = \"common\"\nrules_text = \"Target creature gets +2/+0 until end of turn.\"\nart_prompt = \"At a river ford the Elf King lays the hilt of his sword in a herd boy's hands, light running up the boy's arms as he straightens, seen from slightly below\"\nlore = [\"elf_king\"]\n"}
+]}
+```
+'''

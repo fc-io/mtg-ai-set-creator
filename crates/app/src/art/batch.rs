@@ -611,9 +611,10 @@ pub fn prompts_request(cards: &[String], styles: &[String]) -> String {
          language; nothing written in the picture. {} Vary the framing from card to card (a close-up, a full \
          figure, a wide shot with the subject small; eye level, slightly low or high, head-on; looking at the \
          viewer, away or up) instead of a figure in side profile each time. Don't generate art: the art batch \
-         starts when you're done.",
+         starts when you're done. {} With several cards, that is one short line a card.",
         cards.join(", "),
         crate::agent::prompt::ART_PROMPT_CONTENT,
+        crate::agent::prompt::LORE_ART,
     );
     if !styles.is_empty() {
         out.push_str(&format!("\nThe art styles they are drawn in ({}):\n", super::prompt::STYLE_CONTEXT));

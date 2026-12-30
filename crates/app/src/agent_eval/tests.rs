@@ -219,6 +219,33 @@ fn the_scripted_reference_answers_pass() {
     }
 }
 
+/// The cases that make a card from a story with a gift of a flute and a
+/// gift of a sword, in English and Swedish: what the model is sent has
+/// both scenes, what the card does and the rule to go by it.
+#[test]
+fn a_card_from_the_lore_is_asked_for_by_its_effect() {
+    use crate::agent::{prompt, tools};
+    let evals = evals();
+    let cases = case::load_all(&evals.join("cases")).unwrap();
+    let work = tempfile::tempdir().unwrap();
+    for (id, flute, sword) in
+        [("lore-effect-moment", "a flute", "his own sword"), ("lore-effect-moment-sv", "en flöjt", "sitt eget svärd")]
+    {
+        let case = cases.iter().find(|case| case.id == id).unwrap();
+        let root = work.path().join(id);
+        case::copy_set(&case.fixture_dir(&evals), &root).unwrap();
+        case::write_files(&root, &case.files).unwrap();
+        let context = context(&root, case.open.as_deref(), &case.tabs).unwrap();
+        let message = case.message(&root).unwrap();
+        let request = prompt::user_prompt(&context, &[], &message);
+        assert!(request.contains(flute) && request.contains(sword), "{id}: {request}");
+        assert!(request.contains("+2/+0"), "{id}");
+        for with_tools in [true, false] {
+            assert!(tools::system_prompt(with_tools).contains(prompt::LORE_RULE), "{id}");
+        }
+    }
+}
+
 /// A first answer with an old ETB wording, and a repair round that fixes
 /// it: run with and without the repair, the difference is its gain.
 #[test]
