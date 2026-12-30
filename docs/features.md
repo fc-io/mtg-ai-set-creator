@@ -135,8 +135,8 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   ([shortcuts.md](shortcuts.md#file-tree)). Renaming (`↵`, `F2` or
   Rename…) turns the row into a field in place with the name selected
   (not its extension): `↵` or a click elsewhere renames, `Esc` cancels,
-  and a name that's taken or empty says why under the field. A set opens with only `card/`
-  open; each set keeps which folders are open. The tree follows the tab
+  and a name that's taken or empty says why under the field. All folders
+  start collapsed. Each set remembers which you open. The tree follows the tab
   shown, as VS Code's Auto Reveal: the card, `set.toml` (the set page),
   Cards overview or Issues is highlighted and selected, the folders it's
   in open and the tree scrolls to it

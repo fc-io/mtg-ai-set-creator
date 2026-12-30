@@ -17,6 +17,7 @@ fn tree(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext, 
     // Focus events (the field losing the keys) need an active window.
     cx.update(|window, _| window.activate_window());
     draw(cx);
+    click("tree-row card", cx);
     (workspace, cx, dir)
 }
 

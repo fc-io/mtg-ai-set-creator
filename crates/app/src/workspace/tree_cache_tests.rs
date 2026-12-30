@@ -22,7 +22,13 @@ fn row_center(file: &str, cx: &mut VisualTestContext) -> gpui_kit::Point<gpui_ki
 fn the_tree_follows_its_files_folders_and_flags(cx: &mut TestAppContext) {
     let (workspace, cx, _dir) = workspace(&["alpha", "beta", "gamma"], cx);
     let root = workspace.read_with(cx, |this, cx| this.root(cx));
-    let before = check_frame("the tree opened", cx);
+    check_frame("the set opened", cx);
+    assert!(cx.debug_bounds("tree-row alpha.toml").is_none(), "card/ starts closed");
+    assert_eq!(workspace.read_with(cx, |this, _| this.card_count()), 3);
+    let center = row_center("card", cx);
+    cx.simulate_click(center, Modifiers::default());
+    let before = check_frame("card/ opened", cx);
+    assert!(cx.debug_bounds("tree-row alpha.toml").is_some());
 
     let delta = root.join("card/delta.toml");
     std::fs::write(&delta, "name = \"delta\"\ntype_line = \"Creature\"\n").unwrap();

@@ -22,6 +22,7 @@ fn tree(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContext, 
     let names: Vec<String> = (0..CARDS).map(name).collect();
     let names: Vec<&str> = names.iter().map(String::as_str).collect();
     let (workspace, cx, dir) = workspace(&names, cx);
+    workspace.update(cx, |this, cx| this.toggle_expanded(dir.path().join("card"), cx));
     cx.update(|_, cx| super::bind_keys(cx));
     cx.update(|window, _| window.activate_window());
     draw(cx);

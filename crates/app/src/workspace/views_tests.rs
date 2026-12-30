@@ -166,6 +166,8 @@ fn the_tree_hides_what_the_filter_hides_and_follows_changed_cards(cx: &mut TestA
         .expect("Cards");
     let filters = workspace.read_with(cx, |this, _| this.filters.clone());
     let s = |names: &[&str]| names.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    assert_eq!(tree_cards(&workspace, cx), (vec![], (2, 2)), "a closed folder still counts its cards");
+    workspace.update(cx, |this, cx| this.toggle_expanded(root.join("card"), cx));
     assert_eq!(tree_cards(&workspace, cx), (s(&["alpha.toml", "beta.toml"]), (2, 2)));
 
     // Creatures only: Beta's row goes.

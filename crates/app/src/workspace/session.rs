@@ -3,7 +3,7 @@
 //! pane's tabs (`[[panes]]`, which are pinned and which read-only) and
 //! how the panes are split (`[layout]`, [`super::pane_group`]); the
 //! docks' and the card sidebar's widths (`[widths]`, [`super::resize`]);
-//! the folders open in the file tree (only the card folder at first),
+//! the folders open in the file tree (none at first in the set editor),
 //! the card filter every card view shares (`[filter]`, `card::filter`)
 //! and the style batch's "Use the new art right away" (`use_new_art`,
 //! [`super::art_batch`]).
@@ -34,7 +34,7 @@ pub(super) struct Session {
     #[serde(default, skip_serializing_if = "is_default")]
     pub active_pane: usize,
     /// The folders open in the file tree, relative to the set; left out
-    /// until the set is first opened, when only the card folder is open.
+    /// until the workspace first saves its folder choices.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub expanded: Option<Vec<String>>,
     /// The card filter ([`crate::filters`]).
@@ -125,13 +125,9 @@ pub(super) fn save_sync_not_now(root: &Path, on: bool) {
     session.save(root);
 }
 
-/// The folders the file tree opens with: those open last time, or only
-/// the card folder (`card/`, or `cards/` in an older set).
+/// The set editor starts with all folders closed until the set remembers otherwise.
 pub(super) fn expanded_folders(root: &Path) -> HashSet<PathBuf> {
-    match Session::load(root).expanded {
-        Some(folders) => folders.iter().map(|rel| root.join(rel)).collect(),
-        None => HashSet::from([card::folders::cards_dir(root)]),
-    }
+    saved_expanded(root).unwrap_or_default()
 }
 
 /// The folders that were open last time; none before the first.
@@ -537,15 +533,16 @@ mod tests {
     }
 
     #[test]
-    fn only_the_card_folder_is_open_at_first() {
+    fn set_folders_start_closed_and_reopen_as_left() {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path();
-        assert_eq!(expanded_folders(root), HashSet::from([root.join("card")]));
-        std::fs::create_dir(root.join("cards")).unwrap();
-        assert_eq!(expanded_folders(root), HashSet::from([root.join("cards")]), "an older set's");
+        std::fs::create_dir(root.join("card")).unwrap();
+        assert!(expanded_folders(root).is_empty());
+        std::fs::rename(root.join("card"), root.join("cards")).unwrap();
+        assert!(expanded_folders(root).is_empty(), "an older set's card folder starts closed too");
         // Once kept, what was open (even nothing) opens again.
-        Session { expanded: Some(vec!["card art".into()]), ..Default::default() }.save(root);
-        assert_eq!(expanded_folders(root), HashSet::from([root.join("card art")]));
+        Session { expanded: Some(vec!["cards".into(), "card art".into()]), ..Default::default() }.save(root);
+        assert_eq!(expanded_folders(root), HashSet::from([root.join("cards"), root.join("card art")]));
         Session { expanded: Some(Vec::new()), ..Default::default() }.save(root);
         assert!(expanded_folders(root).is_empty());
     }

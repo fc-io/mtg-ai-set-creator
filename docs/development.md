@@ -524,7 +524,7 @@ emits a `CardCommand` and the workspace carries it out
 
 Folders open and close with a click and stay as they were per set
 (`expanded` in `<set>/.mtg/session.toml`, `workspace/session.rs`); a set
-opened for the first time shows only `card/` open.
+opened for the first time starts with all folders collapsed.
 
 The rows are a GPUI `list` (`workspace/file_tree_row.rs` draws one), so
 only those in view are laid out and drawn: with a 400-card `card/` open,

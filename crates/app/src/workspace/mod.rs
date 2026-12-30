@@ -689,8 +689,7 @@ impl Workspace {
     }
 
     /// Shows the project at `root`, whose lock is `lock` ([`set_lock`]):
-    /// its tree with the folders open last
-    /// time (at first only `card/`), and the tabs it had open last time ([`session`]); closes the
+    /// its folders and tabs as they were left ([`session`]); closes the
     /// one before cleanly ([`switcher`]): its edits written, its tabs
     /// remembered, its history committed, its watcher, agent reply and art
     /// jobs stopped.
