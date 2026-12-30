@@ -19,7 +19,6 @@ actions!(
         CloseOtherTabs,
         CloseTabsToTheLeft,
         CloseTabsToTheRight,
-        CloseCleanTabs,
         CloseAllTabs,
         CloseAllTabsAndPanes,
         /// Zed's Reopen Closed Item ([`super::closed_tabs`]).
@@ -47,7 +46,6 @@ pub fn bind_pane_keys(cx: &mut App) {
         KeyBinding::new("alt-secondary-t", CloseOtherTabs, None),
         KeyBinding::new("secondary-k e", CloseTabsToTheLeft, None),
         KeyBinding::new("secondary-k t", CloseTabsToTheRight, None),
-        KeyBinding::new("secondary-k u", CloseCleanTabs, None),
         KeyBinding::new("secondary-k w", CloseAllTabs, None),
         KeyBinding::new("secondary-k secondary-w", CloseAllTabsAndPanes, None),
         // ⌘⇧T, Ctrl+Shift+T on Windows and Linux, as Zed's and browsers'.
@@ -394,7 +392,7 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         let Some(p) = self.pane_by_id(pane) else { return };
-        let targets = p.close_targets(kind, target, |item| Self::is_clean(item, cx));
+        let targets = p.close_targets(kind, target);
         if targets.is_empty() {
             return;
         }
@@ -648,7 +646,6 @@ impl Workspace {
             .on_action(
                 cx.listener(|this, _: &CloseTabsToTheRight, w, cx| this.close_kind_active(CloseKind::Right, w, cx)),
             )
-            .on_action(cx.listener(|this, _: &CloseCleanTabs, w, cx| this.close_kind_active(CloseKind::Clean, w, cx)))
             .on_action(cx.listener(|this, _: &CloseAllTabs, w, cx| this.close_kind_active(CloseKind::All, w, cx)))
             .on_action(cx.listener(|this, _: &CloseAllTabsAndPanes, w, cx| this.close_all_tabs_and_panes(w, cx)))
             .on_action(cx.listener(|this, _: &ReopenClosedTab, w, cx| this.reopen_closed_tab(w, cx)))

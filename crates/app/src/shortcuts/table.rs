@@ -166,8 +166,6 @@ const COMMON: &[Group] = &[
             row("Close Others", &[bound("alt-secondary-t", "CloseOtherTabs")]).note("Pinned tabs stay"),
             row("Close Left", &[bound("secondary-k e", "CloseTabsToTheLeft")]),
             row("Close Right", &[bound("secondary-k t", "CloseTabsToTheRight")]),
-            row("Close Clean", &[bound("secondary-k u", "CloseCleanTabs")])
-                .note("Those with nothing to save and no error"),
             row("Close All", &[bound("secondary-k w", "CloseAllTabs")]).note("Pinned tabs stay"),
             row("Close All Tabs and Panes", &[bound("secondary-k secondary-w", "CloseAllTabsAndPanes")]),
             row("Split Right", &[bound("secondary-\\", "SplitRight"), bound("secondary-k right", "SplitRight")]),

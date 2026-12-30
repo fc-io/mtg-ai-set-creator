@@ -60,7 +60,6 @@ In a set, in Constructed and in Limited. Two keys in a row: press the first, let
 | Close Others (Pinned tabs stay) | `⌥⌘T` | `Ctrl+Alt+T` |
 | Close Left | `⌘K E` | `Ctrl+K E` |
 | Close Right | `⌘K T` | `Ctrl+K T` |
-| Close Clean (Those with nothing to save and no error) | `⌘K U` | `Ctrl+K U` |
 | Close All (Pinned tabs stay) | `⌘K W` | `Ctrl+K W` |
 | Close All Tabs and Panes | `⌘K ⌘W` | `Ctrl+K Ctrl+W` |
 | Split Right | `⌘\`, `⌘K →` | `Ctrl+\`, `Ctrl+K Right` |

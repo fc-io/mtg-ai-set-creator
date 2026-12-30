@@ -181,7 +181,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
 - Tabs as Chrome's: a fixed width (narrower to fit, then the bar
   scrolls), and after closing one with the mouse the next one's × comes
   under it; a middle click closes a tab. A tab's right-click menu has
-  Zed's Close, Close Others, Left, Right, Clean and All, Make Tab
+  Zed's Close, Close Others, Left, Right and All, Make Tab
   Read-Only (a lock; its TOML takes no edits) and Pin Tab (pinned tabs go
   first, compact, and stay open through the closes). ⌘⇧T (Ctrl+Shift+T
   on Windows and Linux; File ▸ Reopen Closed Tab) opens the tab closed

@@ -1205,10 +1205,8 @@ comes under it; the tabs fit again once the mouse leaves. A close from
 the keyboard or the menu reflows at once.
 
 The tab menu's closes are Zed's with `close_pinned: false`: Close Others,
-Left, Right, Clean and All leave pinned tabs; Close closes a pinned tab
-too. "Clean" means nothing pending: everything saves itself, so a clean
-tab has no write waiting or failed, no parse error and its file still
-there. Make Tab Read-Only makes a card tab's TOML editor take no edits
+Left, Right and All leave pinned tabs; Close closes a pinned tab
+too. Make Tab Read-Only makes a card tab's TOML editor take no edits
 (selecting and copying work; the preview, the sidebar's commands and the
 agent still change the file), shown by a lock in the tab.
 

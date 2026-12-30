@@ -1,7 +1,7 @@
 //! A pane: a row of tabs over the active one, as Zed's `workspace::Pane`.
 //! The workspace has one or more ([`super::pane_group`]); this is the
 //! model, generic over what a tab holds so its rules are tested without a
-//! window. Pinned tabs come first; Close Others, Left, Right, Clean and
+//! window. Pinned tabs come first; Close Others, Left, Right and
 //! All leave them open, as Zed's do (`close_pinned: false`).
 
 use std::cell::Cell;
@@ -27,10 +27,6 @@ pub enum CloseKind {
     Left,
     /// The unpinned tabs right of this one.
     Right,
-    /// The unpinned tabs with nothing pending: no write waiting or failed,
-    /// no parse error, file not deleted (everything saves itself, so that
-    /// is all "clean" can mean).
-    Clean,
     /// Every unpinned tab.
     All,
 }
@@ -157,9 +153,8 @@ impl<T> Pane<T> {
         removed
     }
 
-    /// The tabs a [`CloseKind`] from the tab at `target` closes; `clean`
-    /// says whether a tab has nothing pending.
-    pub fn close_targets(&self, kind: CloseKind, target: usize, clean: impl Fn(&T) -> bool) -> Vec<usize> {
+    /// The tabs a [`CloseKind`] from the tab at `target` closes.
+    pub fn close_targets(&self, kind: CloseKind, target: usize) -> Vec<usize> {
         self.tabs
             .iter()
             .enumerate()
@@ -169,7 +164,6 @@ impl<T> Pane<T> {
                         CloseKind::Others => *ix != target,
                         CloseKind::Left => *ix < target,
                         CloseKind::Right => *ix > target,
-                        CloseKind::Clean => clean(&tab.item),
                         CloseKind::All => true,
                     }
             })
@@ -282,22 +276,20 @@ mod tests {
     fn closes_leave_pinned_tabs() {
         // P1 P2 | a b c d, from c.
         let pane = pane(&["P1", "P2", "a", "b", "c", "d"], 2, 4);
-        let clean = |item: &&str| *item != "b";
-        assert_eq!(pane.close_targets(CloseKind::Others, 4, clean), [2, 3, 5]);
-        assert_eq!(pane.close_targets(CloseKind::Left, 4, clean), [2, 3]);
-        assert_eq!(pane.close_targets(CloseKind::Right, 4, clean), [5]);
-        assert_eq!(pane.close_targets(CloseKind::Clean, 4, clean), [2, 4, 5]);
-        assert_eq!(pane.close_targets(CloseKind::All, 4, clean), [2, 3, 4, 5]);
+        assert_eq!(pane.close_targets(CloseKind::Others, 4), [2, 3, 5]);
+        assert_eq!(pane.close_targets(CloseKind::Left, 4), [2, 3]);
+        assert_eq!(pane.close_targets(CloseKind::Right, 4), [5]);
+        assert_eq!(pane.close_targets(CloseKind::All, 4), [2, 3, 4, 5]);
         // From a pinned tab: Others and Right still spare the pinned.
-        assert_eq!(pane.close_targets(CloseKind::Others, 0, clean), [2, 3, 4, 5]);
-        assert_eq!(pane.close_targets(CloseKind::Left, 1, clean), Vec::<usize>::new());
+        assert_eq!(pane.close_targets(CloseKind::Others, 0), [2, 3, 4, 5]);
+        assert_eq!(pane.close_targets(CloseKind::Left, 1), Vec::<usize>::new());
     }
 
     #[test]
     fn closing_keeps_the_active_tab_or_the_target() {
         let mut p = pane(&["P", "a", "b", "c", "d"], 1, 3);
         // Close Others from b (2), c active: c goes, b becomes active.
-        let targets = p.close_targets(CloseKind::Others, 2, |_| true);
+        let targets = p.close_targets(CloseKind::Others, 2);
         p.remove_many(&targets, 2);
         assert_eq!(names(&p), ["P", "b"]);
         assert_eq!(p.active, 1);
@@ -307,7 +299,7 @@ mod tests {
         assert_eq!((names(&p), p.active), (vec!["b", "c", "d"], 0));
         // Close All: only the pinned is left, and active.
         let mut p = pane(&["P", "a", "b"], 1, 2);
-        let targets = p.close_targets(CloseKind::All, 2, |_| true);
+        let targets = p.close_targets(CloseKind::All, 2);
         p.remove_many(&targets, 2);
         assert_eq!((names(&p), p.active), (vec!["P"], 0));
     }

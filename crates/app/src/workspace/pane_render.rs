@@ -485,7 +485,6 @@ impl Workspace {
                         CloseKind::Others => |this, pane, ix, w, cx| this.close_kind(pane, CloseKind::Others, ix, w, cx),
                         CloseKind::Left => |this, pane, ix, w, cx| this.close_kind(pane, CloseKind::Left, ix, w, cx),
                         CloseKind::Right => |this, pane, ix, w, cx| this.close_kind(pane, CloseKind::Right, ix, w, cx),
-                        CloseKind::Clean => |this, pane, ix, w, cx| this.close_kind(pane, CloseKind::Clean, ix, w, cx),
                         CloseKind::All => |this, pane, ix, w, cx| this.close_kind(pane, CloseKind::All, ix, w, cx),
                     }
                 };
@@ -533,7 +532,6 @@ impl Workspace {
                         .on_click(on(close(CloseKind::Right))),
                 )
                 .separator()
-                .item(menu_entry("Close Clean", Some(Box::new(CloseCleanTabs))).on_click(on(close(CloseKind::Clean))))
                 .item(menu_entry("Close All", Some(Box::new(CloseAllTabs))).on_click(on(close(CloseKind::All))))
                 .separator()
                 .item(

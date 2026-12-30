@@ -146,7 +146,6 @@ impl Workspace {
             CloseOtherTabs,
             CloseTabsToTheLeft,
             CloseTabsToTheRight,
-            CloseCleanTabs,
             CloseAllTabs,
             CloseAllTabsAndPanes,
             ReopenClosedTab,

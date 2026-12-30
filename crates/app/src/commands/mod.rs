@@ -761,7 +761,6 @@ pub static COMMANDS: &[Command] = &[
     command("Tab: Close Others", When::Always, || Box::new(CloseOtherTabs)).everywhere(),
     command("Tab: Close Left", When::Always, || Box::new(CloseTabsToTheLeft)).everywhere(),
     command("Tab: Close Right", When::Always, || Box::new(CloseTabsToTheRight)).everywhere(),
-    command("Tab: Close Clean", When::Always, || Box::new(CloseCleanTabs)).everywhere(),
     command("Tab: Close All", When::Always, || Box::new(CloseAllTabs)).menu(File, 150).everywhere(),
     command("Tab: Reopen Closed Tab", When::Always, || Box::new(ReopenClosedTab))
         .menu(File, 145)
