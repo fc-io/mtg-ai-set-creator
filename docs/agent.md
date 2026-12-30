@@ -68,7 +68,9 @@ theirs where its first answer did.
 ## AI card filters
 
 In the set editor or Constructed, try **Show me all green cards with
-hexproof**. The app handles simple colors, card types, common keywords
+hexproof**. The Swedish shortcuts **Visa gröna hexproof** and **Visa gröna
+hexproof i filter** open the same Cards overview. The app handles simple
+colors, card types, common keywords
 and mana values locally. Green includes multicolor cards. A card with
 hexproof can have it conditionally; a spell that gives another card
 hexproof doesn't count.

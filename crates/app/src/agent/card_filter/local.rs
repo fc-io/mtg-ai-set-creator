@@ -141,6 +141,52 @@ fn keyword<'a>(words: &'a [&'a str]) -> Option<(&'static str, &'a [&'a str])> {
     }
 }
 
+/// Swedish color + optional card kind + one whole keyword. Keep the
+/// displayed query in Swedish, but share the English local plan and cache.
+pub(super) fn swedish_keyword(query: &str) -> Option<String> {
+    let (first, rest) = query.split_once(char::is_whitespace)?;
+    let color = match first.to_lowercase().as_str() {
+        "vit" | "vitt" | "vita" => "white",
+        "blå" | "blått" | "blåa" => "blue",
+        "svart" | "svarta" => "black",
+        "röd" | "rött" | "röda" => "red",
+        "grön" | "grönt" | "gröna" => "green",
+        _ => return None,
+    };
+    let lower = rest.to_lowercase();
+    let words: Vec<_> = lower.split_whitespace().collect();
+    let (kind, rest) = match words.as_slice() {
+        ["kort", tail @ ..] => ("cards", tail),
+        ["varelse" | "varelser", tail @ ..] => ("creatures", tail),
+        _ => ("cards", words.as_slice()),
+    };
+    let rest = rest.strip_prefix(&["med"]).unwrap_or(rest);
+    if !(1..=2).contains(&rest.len()) {
+        return None;
+    }
+    let ability = match keyword(rest) {
+        Some((ability, [])) => ability,
+        _ => {
+            // Use the app's own translations, but only for abilities the
+            // local matcher understands. Don't guess based on a substring.
+            static SV: std::sync::LazyLock<std::collections::BTreeMap<String, String>> =
+                std::sync::LazyLock::new(|| {
+                    card::lang::Locale::built_in("sv")
+                        .dict
+                        .keywords
+                        .iter()
+                        .map(|(en, sv)| (sv.to_lowercase(), en.to_ascii_lowercase()))
+                        .collect()
+                });
+            let english = SV.get(&rest.join(" "))?;
+            let parts: Vec<_> = english.split_whitespace().collect();
+            let (ability, []) = keyword(&parts)? else { return None };
+            ability
+        }
+    };
+    Some(format!("{color} {kind} with {ability}"))
+}
+
 fn mana(words: &[&str]) -> Option<(Option<u32>, Option<u32>)> {
     let number = |word: &str| {
         ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"]

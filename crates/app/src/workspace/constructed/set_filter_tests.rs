@@ -382,3 +382,61 @@ fn agent_collection_has_a_hint_in_an_empty_library(cx: &mut TestAppContext) {
     assert!(drawn("agent-no-collection", cx));
     assert!(drawn("agent-header", cx));
 }
+
+#[gpui_kit::test]
+fn swedish_hexproof_in_chat_opens_the_collections_filtered_cards(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    let folder = dir.path().join("Alpha/card");
+    for (id, cost, rules) in [
+        ("pine", "{G}", "Hexproof"),
+        ("mist", "{G}{U}", "Flying, hexproof"),
+        ("wave", "{U}", "Hexproof"),
+        ("gift", "{G}", "Target creature gains hexproof until end of turn."),
+    ] {
+        fs::write(
+            folder.join(format!("{id}.toml")),
+            format!("name='{id}'\ntype_line='Creature — Scout'\nmana_cost='{cost}'\nrules_text='{rules}'"),
+        )
+        .unwrap();
+    }
+    let collection = library.new_collection(&["ALP".into()], Some("Forest")).unwrap();
+    library.new_collection(&["BET".into()], Some("Birds")).unwrap();
+    let deck = library.new_deck(&collection.folder, "Scouts").unwrap();
+    let (view, cx) = window(cx, &library);
+    view.update_in(cx, |w, window, cx| w.open_deck(&deck, window, cx));
+    settle(cx);
+    view.update_in(cx, |w, window, cx| w.agent.update(cx, |agent, cx| agent.focus(window, cx)));
+    draw(cx);
+    cx.simulate_input("visa gröna hexproof");
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    view.read_with(cx, |w, cx| {
+        assert!(matches!(w.active_item(), Some(TabItem::FormatCards(cards)) if cards.read(cx).folder() == collection.folder), "the request should open this deck's Cards overview");
+    });
+    assert!(drawn("ai-filter-chip", cx));
+    assert!(!drawn("agent-filter-approval", cx));
+    let (mut cards, counts) = shown(&view, &collection.folder, cx);
+    cards.sort();
+    assert_eq!(cards, ["ALP:mist", "ALP:pine"]);
+    assert_eq!(counts, (2, 6));
+}
+
+#[gpui_kit::test]
+fn swedish_with_i_filter_opens_cards_instead_of_answering_in_chat(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    fs::write(
+        dir.path().join("Alpha/card/bear.toml"),
+        "name='Bear'\ntype_line='Creature — Bear'\nmana_cost='{G}'\nrules_text='Hexproof'",
+    )
+    .unwrap();
+    let collection = library.new_collection(&["ALP".into(), "BET".into()], Some("Both")).unwrap();
+    let (view, cx) = window(cx, &library);
+    super::agent_read_tests::say(&view, "visa gröna hexproof i filter", cx);
+    view.read_with(cx, |w, cx| {
+        assert!(
+            matches!(w.active_item(), Some(TabItem::FormatCards(cards)) if cards.read(cx).folder() == collection.folder)
+        );
+    });
+    assert!(drawn("ai-filter-chip", cx));
+    assert_eq!(shown(&view, &collection.folder, cx), (vec!["ALP:bear".to_owned()], (1, 3)));
+}

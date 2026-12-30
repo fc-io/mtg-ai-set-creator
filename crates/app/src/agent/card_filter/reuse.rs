@@ -10,7 +10,7 @@ pub(crate) struct Query {
     refinements: Vec<Plan>,
 }
 
-/// Cosmetic variants only. Keep literals (including their whitespace and
+/// Cosmetic variants and exact local aliases only. Keep literals (including their whitespace and
 /// case) intact, and never stem, sort or drop words inside a description.
 pub(crate) fn canonical(query: &str) -> String {
     let query = query.trim();
@@ -19,6 +19,12 @@ pub(crate) fn canonical(query: &str) -> String {
     }
     let words =
         query.trim_end_matches(['.', '?']).split_whitespace().collect::<Vec<_>>().join(" ").to_ascii_lowercase();
+    // A replay, a refresh and an “only …” follow-up must all resolve
+    // the same local criteria as the original chat message.
+    let base = words.split_once("; only ").map_or(words.as_str(), |(base, _)| base);
+    if let Some(english) = super::local::swedish_keyword(base) {
+        return format!("{english}{}", &words[base.len()..]);
+    }
     let text = ["show me all ", "show all ", "show me ", "find all "]
         .iter()
         .find_map(|prefix| words.strip_prefix(prefix))

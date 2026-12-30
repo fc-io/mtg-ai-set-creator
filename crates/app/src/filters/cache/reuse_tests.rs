@@ -52,6 +52,55 @@ fn search(store: &Store, context: &AgentContext, query: &str, expected: &[&str])
 }
 
 #[test]
+fn swedish_hexproof_is_local_on_first_search_replay_and_refresh() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = project(dir.path(), "ONE");
+    let store = Store(Some(dir.path().join("filters")));
+    for (name, cost, rules) in [
+        ("pine", "{G}", "Hexproof"),
+        ("mist", "{G}{U}", "Flying, hexproof"),
+        ("wave", "{U}", "Hexproof"),
+        ("gift", "{G}", "Target creature gains hexproof."),
+    ] {
+        card(&set, name, name, "Creature", cost);
+        let file = set.root.join(format!("card/{name}.toml"));
+        let mut text = fs::read_to_string(&file).unwrap();
+        text.push_str(&format!("\nrules_text='{rules}'"));
+        fs::write(file, text).unwrap();
+    }
+    for message in [
+        "visa gröna hexproof",
+        "/recent-filter gröna hexproof",
+        "/filter gröna kort med hexproof",
+        "/refresh-filter gröna hexproof",
+        "Show all green cards with hexproof",
+    ] {
+        let matches = search(&store, &set, message, &[]);
+        assert_eq!(matches.paths.values().map(|h| h.name.as_str()).collect::<Vec<_>>(), ["mist", "pine"]);
+    }
+    assert_eq!(store.history(&[Source::new(&set.root, None)]).len(), 1);
+    let blue = search(&store, &set, "/filter gröna hexproof; only blue", &[]);
+    assert_eq!(blue.paths.len(), 1);
+    assert_eq!(blue.paths.values().next().unwrap().name, "mist");
+}
+
+#[test]
+fn swedish_filter_destination_is_not_part_of_the_saved_query() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = project(dir.path(), "EMW");
+    let store = Store(Some(dir.path().join("filters")));
+    card(&set, "oak", "Oak", "Creature", "{G}");
+    for q in ["visa gröna hexproof i filter", "Visa mig alla gröna hexproof i filtret.", "visa gröna hexproof"] {
+        let result = search(&store, &set, q, &[]);
+        assert_eq!(result.query, "gröna hexproof");
+        assert!(result.paths.is_empty());
+    }
+    let history = store.history(&[Source::new(&set.root, None)]);
+    assert_eq!(history.len(), 1);
+    assert_eq!(history[0].query, "gröna hexproof");
+}
+
+#[test]
 fn broad_search_answers_red_burn_including_multicolor_and_negatives_without_sending() {
     let dir = tempfile::tempdir().unwrap();
     let set = project(dir.path(), "ONE");

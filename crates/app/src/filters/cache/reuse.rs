@@ -3,7 +3,7 @@
 //! card as a negative answer to the broader question.
 use super::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Serialize, Deserialize)]
 struct Stored {

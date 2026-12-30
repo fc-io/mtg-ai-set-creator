@@ -31,7 +31,7 @@ impl Request {
             });
         }
         let text = message.trim().trim_end_matches(['.', '?']).trim();
-        let lower = text.to_ascii_lowercase();
+        let lower = text.to_lowercase();
         let mut replace = false;
         let (query, refresh) = if let Some(q) = text.strip_prefix("/filter ") {
             (q.trim().to_owned(), false)
@@ -42,6 +42,24 @@ impl Request {
         } else {
             // Don't steal ordinary questions about the deck or editing requests.
             let words = lower.strip_prefix("please ").unwrap_or(&lower);
+            // “Visa gröna hexproof” has no noun like “kort”. Only take a
+            // short “visa” request when the whole phrase is a known filter.
+            if !words.contains(['\n', '\r'])
+                && let Some(rest) = words.strip_prefix("visa ")
+            {
+                let rest = rest.trim_start();
+                let rest = rest.strip_prefix("mig ").unwrap_or(rest).trim_start();
+                let rest = rest.strip_prefix("alla ").unwrap_or(rest).trim_start();
+                // The optional destination is not part of the filter or its history key.
+                let query = rest
+                    .strip_suffix(" i filter")
+                    .or_else(|| rest.strip_suffix(" i filtret"))
+                    .unwrap_or(rest)
+                    .trim_end();
+                if local::swedish_keyword(query).is_some() {
+                    return Some(Self { query: query.to_owned(), refresh: false, replace: false });
+                }
+            }
             let q = [
                 "show me all ",
                 "show all ",
@@ -437,6 +455,33 @@ mod tests {
             assert!(!Request::parse(text, previous).unwrap().replace);
         }
         assert!(Request::parse("show me another filter with all creatures and add one", previous).is_none());
+    }
+
+    #[test]
+    fn swedish_shorthand_requires_a_complete_card_query() {
+        for message in [
+            "visa gröna hexproof",
+            "VISA MIG GRÖNA HEXPROOF?",
+            "Visa alla gröna kort med hexproof.",
+            "visa mig alla gröna med förhäxningsskydd",
+            "Visa  gröna  hexproof",
+        ] {
+            let request = Request::parse(message, None).unwrap();
+            assert_eq!(reuse::canonical(&request.query), "green cards with hexproof", "{message}");
+            assert!(!request.replace && !request.refresh);
+        }
+        for message in [
+            "visa min lek",
+            "visa gröna hexproof i min lek",
+            "visa gröna kort i min hand",
+            "visa gröna hexproof och lägg till två",
+            "visa gröna kort som ger hexproof",
+            "visa gröna hexproof eller röda kort",
+            "visa gröna hexproof\noch ta bort ett",
+            "vad betyder hexproof?",
+        ] {
+            assert!(Request::parse(message, None).is_none(), "{message}");
+        }
     }
 
     #[test]

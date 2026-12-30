@@ -10,7 +10,7 @@ use crate::agent::{
 use anyhow::{Context as _, Result, ensure};
 use card::{Card, card_ids::CardId};
 use futures::channel::{mpsc, oneshot};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 mod history;
@@ -157,7 +157,8 @@ pub(crate) struct Matches {
     pub query: String,
     pub portions: Vec<Portion>,
     pub stale: Vec<String>,
-    pub paths: HashMap<PathBuf, Hit>,
+    /// Keep the same stable path order as the per-set hits across replays.
+    pub paths: BTreeMap<PathBuf, Hit>,
 }
 
 impl Matches {
