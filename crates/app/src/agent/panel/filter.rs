@@ -135,7 +135,7 @@ impl Approval {
     fn new(cards: usize, messages: usize) -> (Self, oneshot::Receiver<Decision>) {
         let (answer, receiver) = oneshot::channel();
         let detail = format!(
-            "Checking {cards} cards will send {messages} messages to AI. This can take a while and use a large part of your plan’s allowance."
+            "Checking {cards} cards will send {messages} messages to AI. This can take a while and use a significant part of your plan’s allowance."
         );
         (Self { detail, answer, token: Rc::new(()) }, receiver)
     }
