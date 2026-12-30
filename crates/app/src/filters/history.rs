@@ -171,6 +171,7 @@ impl List {
             .child(
                 div()
                     .truncate()
+                    .when(self.menu.is_some() && !checking && entry.count.is_none(), |el| el.text_color(c.error))
                     .debug_selector({
                         let status = status.clone();
                         move || format!("recent-filter-{ix}-{status}")
