@@ -1,4 +1,4 @@
-//! The deck preview's right-click menu on a card: Edit Card, Add Copy,
+//! The deck preview's right-click menu on a card: Edit Card, Add Copy, Add up to 4 copies,
 //! Remove This Copy, Remove All Copies, Move to each other section (with
 //! several copies, Move One … and Move All …), Select All Copies, Copy, Cut
 //! and Copy to Deck ▸.
@@ -22,6 +22,7 @@ pub(crate) struct Target {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum CardAction {
     AddCopy,
+    AddToFour,
     RemoveCopy,
     RemoveAll,
     /// This copy, or all, to another section.
@@ -91,6 +92,7 @@ impl DeckView {
             Some(edit_item(slot, &self.sets)),
             None,
             Some(("Add Copy", AddCopy)),
+            Some((deck_sections::ADD_TO_FOUR, AddToFour)),
             Some(("Remove This Copy", RemoveCopy)),
             Some(("Remove All Copies", RemoveAll)),
         ];
@@ -163,6 +165,10 @@ impl DeckView {
         })
     }
 
+    fn missing_to_four(&self, target: &Target) -> usize {
+        deck_sections::copies_to_four(deck_sections::Sections::held(self, target.part, &target.slot))
+    }
+
     /// Carries out a menu item.
     pub(crate) fn act(&mut self, target: &Target, action: CardAction, cx: &mut Context<Self>) -> Result<()> {
         use CardAction::*;
@@ -178,6 +184,13 @@ impl DeckView {
             }
             // As its key: the new copy is selected.
             AddCopy => self.duplicate_group(&[(*part, slot.clone(), *nth)], cx),
+            AddToFour => {
+                let n = self.missing_to_four(target);
+                if n == 0 {
+                    return Ok(());
+                }
+                self.add_group(&vec![slot.clone(); n], *part, To::Own(self.drawn(*part)), cx)
+            }
             RemoveCopy => deck_sections::Sections::step(self, *part, slot, *nth, false, cx),
             FindSets => {
                 if let Slot::Card(key) = slot
@@ -229,6 +242,7 @@ impl DeckView {
             let Some(view) = this.upgrade() else { return menu };
             let Target { part, slot, nth } = target.clone();
             view.update(cx, |v, cx| select::for_menu(v, (part, slot, nth), cx));
+            let full = view.read(cx).missing_to_four(&target) == 0;
             let of_target = |(label, action): (&'static str, CardAction)| {
                 if action == CardAction::Edit && matches!(target.slot, Slot::Basic(_)) {
                     return deck_sections::no_edit();
@@ -236,6 +250,10 @@ impl DeckView {
                 let target = target.clone();
                 let item = match action {
                     CardAction::AddCopy => deck_sections::duplicate_item(label),
+                    CardAction::AddToFour => PopupMenuItem::new(label).disabled(full),
+                    CardAction::Copy => PopupMenuItem::new(label).action(Box::new(Copy)),
+                    CardAction::Cut => PopupMenuItem::new(label).action(Box::new(Cut)),
+                    CardAction::RemoveCopy => deck_sections::remove_item(label),
                     _ => PopupMenuItem::new(label),
                 };
                 item.on_click(select::act(&this, move |v, cx| v.act(&target, action, cx)))
@@ -249,13 +267,18 @@ impl DeckView {
                 let item = |(label, action): (String, GroupAction)| {
                     let item = match action {
                         GroupAction::Duplicate => deck_sections::duplicate_item(label),
+                        GroupAction::Copy => PopupMenuItem::new(label).action(Box::new(Copy)),
+                        GroupAction::Cut => PopupMenuItem::new(label).action(Box::new(Cut)),
+                        GroupAction::Remove => deck_sections::remove_item(label),
                         _ => PopupMenuItem::new(label),
                     };
                     item.on_click(select::act(&this, move |v, cx| v.act_on_group(action, cx)))
                 };
                 // The card right-clicked's.
-                menu =
-                    menu.item(of_target(edit_item(&target.slot, &view.read(cx).sets))).item(PopupMenuItem::separator());
+                menu = menu
+                    .item(of_target(edit_item(&target.slot, &view.read(cx).sets)))
+                    .item(of_target((deck_sections::ADD_TO_FOUR, CardAction::AddToFour)))
+                    .item(PopupMenuItem::separator());
                 menu = moves.into_iter().map(item).fold(menu, PopupMenu::item).item(PopupMenuItem::separator());
                 menu = DeckView::copy_to_menu(&this, menu, window, cx);
                 return rest.into_iter().map(item).fold(menu, PopupMenu::item);

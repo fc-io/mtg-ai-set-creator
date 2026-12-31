@@ -446,6 +446,7 @@ Or try **Suggest Lands**, beside them. Every added basic
 is a card of its own, in [piles of eight](#piles-of-eight) of its kind; drag one to
 another column or to the other section like any card. The one under the
 pointer has a small **−** and **+**; right-click has **Add Copy**,
+**Add up to 4 copies** (in that section, only for added basics),
 **Remove This Copy** and **Remove All Copies** (**Edit Card** is grayed
 out: an added land is no card of the pool), and Delete removes it. `⌘D`
 (Ctrl elsewhere) adds one more of each added basic selected, or of the one
@@ -1087,10 +1088,17 @@ can lie in different columns; where a new one goes is told
 double-click moves the copy between the main deck and the sideboard (from
 the cards of interest, to the main deck). A card's right-click menu has
 **Edit Card** (grayed out for a land added with the land icons, which is no
-card of a set; **Find Sets With This Card…** for a card with only a name), **Add Copy**, **Remove This Copy**, **Remove All Copies**, **Move to**
+card of a set; **Find Sets With This Card…** for a card with only a name),
+**Add Copy**, **Add up to 4 copies**, **Remove This Copy**, **Remove All Copies**, **Move to**
 each other section (**Move One …** and **Move All …** with several
 copies), **Select All Copies** (in that section), **Copy**,
 **Cut** and **Copy to Deck** ▸ another deck of the collection.
+
+**Add up to 4 copies** adds only the copies missing from the clicked
+card's section, in one undoable step. Two in the main deck and one in the
+sideboard? Using it in the main deck adds two and leaves the sideboard
+alone. At four or more there, the option is grayed out. The menu shows
+the keys for adding a copy, removing, copying and cutting.
 
 #### Columns and Free
 

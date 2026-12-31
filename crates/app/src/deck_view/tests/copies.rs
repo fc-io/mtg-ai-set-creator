@@ -219,7 +219,7 @@ fn the_menu_and_a_double_click_act_on_that_copy(cx: &mut TestAppContext) {
     let fixture = Fixture::new();
     let (window, mut cx, _) = burn(cx, &fixture);
     let cx = &mut cx;
-    // Add Copy, Remove This Copy, Remove All Copies.
+    // Add Copy, Add up to 4 copies, Remove This Copy, Remove All Copies.
     let menu = |cx: &mut VisualTestContext, id: SharedString, item: usize| {
         cx.update(|window, cx| window.right_click(id, cx));
         draw(cx);
@@ -229,7 +229,7 @@ fn the_menu_and_a_double_click_act_on_that_copy(cx: &mut TestAppContext) {
     drag(cx, copy("main", BOLT, 0), "main-new");
     menu(cx, copy("main", BOLT, 3), 2);
     assert_eq!(columns(window, cx, Part::Main).last().unwrap(), &["2 ALP:bolt"]);
-    menu(cx, copy("main", BOLT, 0), 3);
+    menu(cx, copy("main", BOLT, 0), 4);
     assert_eq!(columns(window, cx, Part::Main)[0], ["2 ALP:bolt"]);
     cx.update(|window, cx| window.double_click(copy("main", BOLT, 3), cx));
     draw(cx);
@@ -240,7 +240,7 @@ fn the_menu_and_a_double_click_act_on_that_copy(cx: &mut TestAppContext) {
     draw(cx);
     let deck = open(window, cx);
     assert_eq!((deck.basics.mountain, deck.side_basics.mountain), (15, 1));
-    menu(cx, copy("main", MOUNTAIN, 0), 4);
+    menu(cx, copy("main", MOUNTAIN, 0), 5);
     assert_eq!((open(window, cx).basics.mountain, drawn(cx, "main", MOUNTAIN)), (0, 0));
     // A click on its own changes nothing.
     let before = open(window, cx);

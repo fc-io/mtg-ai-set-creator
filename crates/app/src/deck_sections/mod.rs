@@ -50,7 +50,7 @@ pub(crate) use ghost::{Ghost, Grab};
 pub(crate) use header::{Header, header};
 use select::Drawn;
 pub(crate) use select::Selecting;
-pub(crate) use tip::{duplicate_item, menu_open, no_edit, tip};
+pub(crate) use tip::{duplicate_item, menu_open, no_edit, remove_item, tip};
 pub(crate) use under::{Pointed, Under};
 
 /// The key contexts of a constructed deck's preview, of Limited's deck
@@ -60,6 +60,17 @@ pub(crate) const DRAFT_CONTEXT: &str = "DraftView";
 pub(crate) const OVERVIEW_CONTEXT: &str = "CollectionCards";
 
 actions!(deck_sections, [DuplicateCards]);
+
+pub(crate) const ADD_TO_FOUR: &str = "Add up to 4 copies";
+
+/// Only the clicked section counts. A card gone since the menu opened
+/// must not be put back, nor a fifth copy removed.
+pub(crate) fn copies_to_four(held: usize) -> usize {
+    match held {
+        1..=3 => 4 - held,
+        _ => 0,
+    }
+}
 
 /// The builders' keys, those text fields have: they work where the focus
 /// is, a field's in the field.

@@ -144,7 +144,7 @@ fn each_right_click_item_does_what_it_says(cx: &mut TestAppContext) {
         assert_eq!(on_disk(v).working.main, [first]);
         assert_eq!(
             labels(v, Target::Basic(true, 2, 0)),
-            ["Edit Card", "Add Copy", "Remove This Copy", "Remove All Copies"]
+            ["Edit Card", "Add Copy", "Add up to 4 copies", "Remove This Copy", "Remove All Copies"]
         );
         v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
         v.act(Target::Basic(true, 2, 0), CardAction::AddBasic, cx).unwrap();
@@ -152,6 +152,11 @@ fn each_right_click_item_does_what_it_says(cx: &mut TestAppContext) {
         let d = on_disk(v);
         assert_eq!(d.working.basics, [0, 0, 1, 0, 0]);
         assert!(d.layout.find(Slot::Basic(2)).is_some_and(|(main, ..)| main));
+        v.act(Target::Basic(false, 2, 0), CardAction::AddBasic, cx).unwrap();
+        v.act(Target::Basic(true, 2, 0), CardAction::AddToFour, cx).unwrap();
+        v.act(Target::Basic(true, 2, 0), CardAction::AddToFour, cx).unwrap();
+        let d = on_disk(v);
+        assert_eq!((d.working.basics[2], d.working.side_basics[2]), (4, 1));
         v.page = Page::Replay;
         assert_eq!(labels(v, Target::Card(first)), ["Follow This Copy", "Edit Card"]);
         v.act(Target::Card(first), CardAction::Follow, cx).unwrap();

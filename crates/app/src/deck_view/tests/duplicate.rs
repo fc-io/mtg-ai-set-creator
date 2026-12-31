@@ -148,3 +148,63 @@ fn the_menu_does_it_too_and_typing_never(cx: &mut TestAppContext) {
     press(cx, "secondary-d");
     assert_eq!(counts(window, cx), [26, 3, 1]);
 }
+
+#[gpui_kit::test]
+fn the_menu_adds_only_whats_missing_in_that_section_in_one_step(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx, key) = burn(cx, &fixture);
+    let cx = &mut cx;
+    let before = open(window, cx);
+    let top_up = |cx: &mut VisualTestContext, id| {
+        cx.update(|window, cx| window.right_click(id, cx));
+        draw(cx);
+        // Edit Card, separator, Add Copy, Add up to 4 copies.
+        cx.update(|window, cx| window.within("popup-menu").click(3usize, cx));
+        draw(cx);
+    };
+    // Four Bolts are already in the main deck, but only one in the sideboard.
+    top_up(cx, copy("side", BOLT, 0));
+    let deck = open(window, cx);
+    assert_eq!(Part::ALL.map(|part| deck.count_of(part, BOLT)), [4, 4, 0]);
+    assert_eq!(selected(window, cx).len(), 3);
+    save(cx);
+    assert_eq!(fixture.deck_file(&key).count_of(Part::Sideboard, BOLT), 4);
+    press(cx, "secondary-z");
+    assert_eq!(open(window, cx), before);
+
+    // At or above four the disabled menu item changes nothing.
+    for id in [copy("main", BOLT, 0), copy("main", MOUNTAIN, 0)] {
+        top_up(cx, id);
+        assert_eq!(open(window, cx), before);
+        press(cx, "escape");
+    }
+
+    // Two, three and one, including a free section and Cards of Interest.
+    pick_free(cx, "main");
+    for (part, key) in [(Part::Main, BEAR), (Part::Main, "ALP:peak"), (Part::Interest, "ALP:giant")] {
+        let target = Target { part, slot: Slot::Card(key.into()), nth: 0 };
+        let old = open(window, cx);
+        window.update(cx, |v, _, cx| v.act(&target, CardAction::AddToFour, cx)).unwrap().unwrap();
+        draw(cx);
+        assert_eq!(open(window, cx).count_of(part, key), 4);
+        // If a second click was already queued, don't create an extra undo step.
+        window.update(cx, |v, _, cx| v.act(&target, CardAction::AddToFour, cx)).unwrap().unwrap();
+        press(cx, "secondary-z");
+        assert_eq!(open(window, cx), old);
+    }
+}
+
+#[gpui_kit::test]
+fn top_up_in_a_group_only_affects_the_clicked_card(cx: &mut TestAppContext) {
+    let fixture = Fixture::new();
+    let (window, mut cx, _) = burn(cx, &fixture);
+    let cx = &mut cx;
+    select(cx, &[copy("main", BEAR, 0), copy("side", BOLT, 0)]);
+    cx.update(|window, cx| window.right_click(copy("main", BEAR, 0), cx));
+    draw(cx);
+    cx.update(|window, cx| window.within("popup-menu").click(1usize, cx));
+    draw(cx);
+    let deck = open(window, cx);
+    assert_eq!(deck.count_of(Part::Main, BEAR), 4);
+    assert_eq!(deck.count_of(Part::Sideboard, BOLT), 1);
+}

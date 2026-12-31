@@ -269,7 +269,7 @@ fn every_added_basic_is_a_card_of_its_own(cx: &mut TestAppContext) {
     let d = draft(window, cx);
     assert_eq!((d.working.basics[1], d.working.side_basics[1]), (8, 1));
     // The menu: Remove This Copy, Remove All Copies.
-    for (item, left) in [(3usize, 7), (4, 0)] {
+    for (item, left) in [(4usize, 7), (5, 0)] {
         cx.update(|window, cx| window.right_click(basic(true, 1, 0), cx));
         draw(cx);
         cx.update(|window, cx| window.within("popup-menu").click(item, cx));

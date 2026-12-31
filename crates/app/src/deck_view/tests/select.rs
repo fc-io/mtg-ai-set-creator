@@ -246,13 +246,13 @@ fn the_menu_acts_on_all_selected(cx: &mut TestAppContext) {
             "Remove 3 Cards"
         ]
     );
-    menu(cx, copy("main", BEAR, 1), 3);
+    menu(cx, copy("main", BEAR, 1), 4);
     let deck = open(window, cx);
     assert_eq!((deck.count_of(Part::Sideboard, BOLT), deck.count_of(Part::Sideboard, BEAR)), (2, 1));
     assert_eq!(selected(window, cx).len(), 3, "the one there already too");
     // On a card that isn't selected: that one is, alone. Its menu's Remove
     // This Copy.
-    menu(cx, copy("main", BOLT, 1), 3);
+    menu(cx, copy("main", BOLT, 1), 4);
     assert_eq!(open(window, cx).count_of(Part::Main, BOLT), 2);
     // A column's heading: Select Column.
     menu(cx, ("main-heading", 2usize), 0);

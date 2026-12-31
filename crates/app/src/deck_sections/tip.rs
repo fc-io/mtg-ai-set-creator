@@ -69,3 +69,14 @@ pub(crate) fn no_edit() -> PopupMenuItem {
 pub(crate) fn duplicate_item(label: impl Into<SharedString>) -> PopupMenuItem {
     PopupMenuItem::new(label).action(Box::new(super::DuplicateCards))
 }
+
+/// Delete is handled on key-down in the deck areas, not by a bound action.
+/// Draw its key in the same style as the menu's action shortcuts.
+pub(crate) fn remove_item(label: impl Into<SharedString>) -> PopupMenuItem {
+    use gpui_kit::component::kbd::Kbd;
+    let label = label.into();
+    PopupMenuItem::element(move |_, _| {
+        let key = Kbd::new(Keystroke::parse("delete").unwrap()).p_0().border_0().bg(transparent_white());
+        div().flex().w_full().gap_3().items_center().justify_between().child(label.clone()).child(key)
+    })
+}

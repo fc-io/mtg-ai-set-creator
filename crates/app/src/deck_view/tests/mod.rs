@@ -155,6 +155,7 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
             [
                 "Edit Card",
                 "Add Copy",
+                "Add up to 4 copies",
                 "Remove This Copy",
                 "Remove All Copies",
                 "Move One to Sideboard",
@@ -171,6 +172,7 @@ fn cards_are_added_by_double_click_drag_and_menu(cx: &mut TestAppContext) {
             [
                 "Edit Card",
                 "Add Copy",
+                "Add up to 4 copies",
                 "Remove This Copy",
                 "Remove All Copies",
                 "Move to Sideboard",

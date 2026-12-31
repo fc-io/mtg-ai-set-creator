@@ -6,7 +6,9 @@
 //! Copies; a card in Replay: Follow This Copy (Booster), Edit Card.
 //! Edit Card opens the card's current file and never changes the draft.
 use super::*;
-use crate::deck_sections::{OneCopy, Sections, duplicate_item, no_edit, select};
+use crate::deck_sections::{
+    ADD_TO_FOUR, OneCopy, Sections, copies_to_four, duplicate_item, no_edit, remove_item, select,
+};
 use card::draft::layout::Slot;
 use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 
@@ -30,6 +32,7 @@ pub(crate) enum CardAction {
     Follow,
     Edit,
     AddBasic,
+    AddToFour,
     RemoveBasic,
     RemoveBasics,
 }
@@ -44,6 +47,7 @@ impl DraftView {
                     Some(("Edit Card", CardAction::Edit)),
                     None,
                     Some(("Add Copy", CardAction::AddBasic)),
+                    Some((ADD_TO_FOUR, CardAction::AddToFour)),
                     Some(("Remove This Copy", CardAction::RemoveBasic)),
                     Some(("Remove All Copies", CardAction::RemoveBasics)),
                 ];
@@ -111,6 +115,13 @@ impl DraftView {
             }
             // As its key: the new one is selected.
             (Target::Basic(main, i, nth), AddBasic) => Sections::duplicate(self, &[(main, Slot::Basic(i), nth)], cx),
+            (Target::Basic(main, i, _), AddToFour) => {
+                let n = copies_to_four(d.working.basics_in(main)[i]);
+                if n == 0 {
+                    return Ok(());
+                }
+                self.edit_deck(cx, |b| b.add_basics(main, i, n as i32))
+            }
             (Target::Basic(main, i, nth), RemoveBasic) => Sections::step(self, main, &Slot::Basic(i), nth, false, cx),
             (Target::Basic(main, i, _), RemoveBasics) => {
                 self.edit_deck(cx, |b| b.add_basics(main, i, -(b.basics_in(main)[i] as i32)))
@@ -142,7 +153,8 @@ impl DraftView {
             let copy_item = item("Copy".into(), |v, cx| {
                 v.copy_group(cx);
                 Ok(())
-            });
+            })
+            .action(Box::new(gpui_kit::component::input::Copy));
             if group.len() < 2 {
                 let mut menu = DraftView::target_menu(menu, &this, target, cx).item(PopupMenuItem::separator());
                 if let Slot::Basic(_) = copy.1 {
@@ -156,7 +168,10 @@ impl DraftView {
             }
             let cards = format!("{} Cards", group.len());
             // The card right-clicked's.
-            let mut menu = menu.item(target_item(&this, target, ("Edit Card", CardAction::Edit)));
+            let mut menu = menu.item(target_item(&this, target, ("Edit Card", CardAction::Edit), cx));
+            if matches!(target, Target::Basic(..)) {
+                menu = menu.item(target_item(&this, target, (ADD_TO_FOUR, CardAction::AddToFour), cx));
+            }
             menu = menu.item(PopupMenuItem::separator());
             if group.iter().any(|copy| !copy.0) {
                 menu = menu.item(item(format!("Move {cards} to Main Deck"), |v, cx| {
@@ -175,7 +190,9 @@ impl DraftView {
                     Sections::duplicate(v, &group, cx)
                 });
                 menu = menu.item(duplicate_item(format!("Duplicate {cards}")).on_click(duplicate));
-                menu = menu.item(item(format!("Remove {cards}"), |v, cx| v.remove_group(cx)));
+                menu = menu.item(
+                    remove_item(format!("Remove {cards}")).on_click(select::act(&this, |v, cx| v.remove_group(cx))),
+                );
             }
             menu
         })
@@ -207,7 +224,7 @@ impl DraftView {
             v.current.as_ref().map(|d| v.menu_items(d, target)).unwrap_or_default()
         };
         for item in items {
-            menu = menu.item(item.map_or_else(PopupMenuItem::separator, |item| target_item(this, target, item)));
+            menu = menu.item(item.map_or_else(PopupMenuItem::separator, |item| target_item(this, target, item, cx)));
         }
         menu
     }
@@ -218,6 +235,7 @@ fn target_item(
     this: &WeakEntity<DraftView>,
     target: Target,
     (label, action): (&'static str, CardAction),
+    cx: &App,
 ) -> PopupMenuItem {
     if action == CardAction::Edit && matches!(target, Target::Basic(..)) {
         return no_edit();
@@ -225,6 +243,12 @@ fn target_item(
     let view = this.clone();
     let item = match action {
         CardAction::AddBasic => duplicate_item(label),
+        CardAction::RemoveBasic => remove_item(label),
+        CardAction::AddToFour => {
+            let Target::Basic(main, i, _) = target else { unreachable!() };
+            let n = this.upgrade().map_or(0, |v| v.read(cx).held(main, &Slot::Basic(i)));
+            PopupMenuItem::new(label).disabled(copies_to_four(n) == 0)
+        }
         _ => PopupMenuItem::new(label),
     };
     item.on_click(move |_, _, cx| {
