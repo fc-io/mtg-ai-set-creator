@@ -137,15 +137,15 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
     sim.simulate_keystrokes(fullscreen_key);
     let weak = view.downgrade();
     drop(view);
-    // ⌘W closes the tab, as in the editor, and never the window.
-    sim.simulate_keystrokes("secondary-w");
+    // The tab command still closes just a tab. The shortcut instead
+    // closes Play Mode, even with the lobby open.
+    sim.dispatch_action(crate::workspace::CloseActiveTab);
     cx.run_until_parked();
     assert_eq!(play_window(cx), Some(handle));
     assert_eq!(weak.read_with(cx, |this, _| this.all_items().count()).unwrap(), 0);
+    limited(&workspace, cx);
+    assert_eq!(weak.read_with(cx, |this, _| this.all_items().count()).unwrap(), 1);
     sim.simulate_keystrokes("secondary-w");
-    cx.run_until_parked();
-    assert_eq!(play_window(cx), Some(handle));
-    sim.update(|window, _| window.remove_window());
     cx.run_until_parked();
     assert!(play_window(cx).is_none());
     assert!(weak.upgrade().is_none(), "the closed window must release its bots' jobs");
@@ -155,6 +155,15 @@ fn every_entry_point_reuses_the_one_window_and_leaves_the_editor_alone(cx: &mut 
     assert_ne!(next, handle);
     assert!(!next.update(cx, |_, window, _| window.is_fullscreen()).unwrap());
     assert_eq!(next.update(cx, |_, window, _| window.viewport_size()).unwrap(), restored_size);
+    let mut constructed = VisualTestContext::from_window(next, cx);
+    constructed.update(|window, cx| window.render_frame(cx));
+    constructed.simulate_keystrokes("secondary-w");
+    cx.run_until_parked();
+    assert!(play_window(cx).is_none());
+    workspace.read_with(cx, |editor, cx| {
+        assert_eq!(cx.windows().len(), 1);
+        assert_eq!(editor.active_path(cx), Some(root.join(crate::set_overview::TAB_FILE)));
+    });
 }
 
 #[gpui_kit::test]

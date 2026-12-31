@@ -103,6 +103,8 @@ const CONFIRMS: &[&str] = &[
     "workspace/render.rs",
 ];
 
+const CLOSE_PLAY: Row = row("Close Play Mode", &[within(PLAY, "secondary-w", "ClosePlayWindow")]);
+
 const FULL_SCREEN: Row = row(
     "Enter Full Screen",
     &[mac(within(PLAY, "ctrl-cmd-f", "ToggleDraftFullscreen")), others(within(PLAY, "f11", "ToggleDraftFullscreen"))],
@@ -122,8 +124,8 @@ const COMMON: &[Group] = &[
         "Every window",
         "",
         &[
-            row("Close Tab", &[bound("secondary-w", "CloseActiveTab")])
-                .note("Closes the window where there are no tabs"),
+            row("Close Tab", &[within("!DraftWindow", "secondary-w", "CloseActiveTab")])
+                .note("In Play Mode and Keyboard Shortcuts, closes the window instead"),
             row("Minimize", &[bound("secondary-m", "MinimizeWindow")]),
             row("Zoom In", &[bound("secondary-+", "ZoomIn"), bound("secondary-=", "ZoomIn")]),
             row("Zoom Out", &[bound("secondary--", "ZoomOut")]),
@@ -463,6 +465,7 @@ const CONSTRUCTED: &[Group] = &[
             ),
             row("Create the deck", &[key("secondary-enter", &["deck_import/mod.rs"])])
                 .note("When importing one; for a file, Enter alone"),
+            CLOSE_PLAY,
             FULL_SCREEN,
         ],
     ),
@@ -581,6 +584,7 @@ const LIMITED: &[Group] = &[
             .note("Arena"),
             row("Clear the selection", &[key("escape", DRAFT_VIEW)]),
             row("Hide or show the deck and statistics", &[key("d", DRAFT_VIEW)]).note("While picking"),
+            CLOSE_PLAY,
             FULL_SCREEN,
         ],
     ),
@@ -645,6 +649,7 @@ const GAMEPLAY: &[Group] = &[
                 .note("A game between two people"),
             row("Show the hand", &[key("space", TABLE), key("enter", TABLE)])
                 .note("When the table is covered between two people"),
+            CLOSE_PLAY,
             FULL_SCREEN,
         ],
     ),

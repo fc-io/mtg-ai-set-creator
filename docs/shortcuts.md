@@ -20,7 +20,7 @@ a row, such as `⌘K E`, are pressed one after the other: let go of the first.
 
 | Action | macOS | Windows and Linux |
 | --- | --- | --- |
-| Close Tab (Closes the window where there are no tabs) | `⌘W` | `Ctrl+W` |
+| Close Tab (In Play Mode and Keyboard Shortcuts, closes the window instead) | `⌘W` | `Ctrl+W` |
 | Minimize | `⌘M` | `Ctrl+M` |
 | Zoom In | `⌘+`, `⌘=` | `Ctrl++`, `Ctrl+=` |
 | Zoom Out | `⌘−` | `Ctrl+-` |
@@ -260,6 +260,7 @@ For tuning a card’s layout; in no menu.
 | Paste it there (In the file tree) | `⌘V` | `Ctrl+V` |
 | Copy the deck or folder instead of moving it | `⌥-drag` | `Ctrl+drag` |
 | Create the deck (When importing one; for a file, Enter alone) | `⌘↵` | `Ctrl+Enter` |
+| Close Play Mode | `⌘W` | `Ctrl+W` |
 | Enter Full Screen (Again to leave it) | `⌃⌘F` | `F11` |
 
 ### Cards in a deck
@@ -342,6 +343,7 @@ Keys act on the highlighted area; gestures act under the pointer.
 | Select the first, second or third card (Arena) | `1`, `2`, `3` | `1`, `2`, `3` |
 | Clear the selection | `Esc` | `Esc` |
 | Hide or show the deck and statistics (While picking) | `D` | `D` |
+| Close Play Mode | `⌘W` | `Ctrl+W` |
 | Enter Full Screen (Again to leave it) | `⌃⌘F` | `F11` |
 
 ### Deck area
@@ -390,6 +392,7 @@ At the game table.
 | Undo your last action | `⌘Z` | `Ctrl+Z` |
 | Turn the table to the other seat (A game between two people) | `Tab` | `Tab` |
 | Show the hand (When the table is covered between two people) | `Space`, `↵` | `Space`, `Enter` |
+| Close Play Mode | `⌘W` | `Ctrl+W` |
 | Enter Full Screen (Again to leave it) | `⌃⌘F` | `F11` |
 
 ### Selecting cards

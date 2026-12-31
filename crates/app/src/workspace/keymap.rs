@@ -33,7 +33,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-shift-l", FlagForReview, None),
         KeyBinding::new("alt-secondary-right", RotateClockwise, None),
         KeyBinding::new("alt-secondary-left", RotateCounterclockwise, None),
-        KeyBinding::new("secondary-w", CloseActiveTab, None),
+        KeyBinding::new("secondary-w", CloseActiveTab, Some("!DraftWindow")),
         KeyBinding::new("secondary-shift-]", ActivateNextTab, None),
         KeyBinding::new("secondary-shift-[", ActivatePreviousTab, None),
         KeyBinding::new("ctrl-tab", ActivateNextTab, None),

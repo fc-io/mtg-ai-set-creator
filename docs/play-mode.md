@@ -29,8 +29,9 @@ draft already open keeps its tab.
 Play Mode is a window of its own, one for the app, with or without a set
 open in an editor. Opening it again brings it forward. It stays open
 while editor windows switch sets or close, until you close it or quit
-(`⌘W` closes a tab). Everything in it saves as it goes, so close it whenever you like: your tabs come back. It
-remembers its size and position.
+(`⌘W` on Mac or `Ctrl+W` on Windows and Linux closes the whole Play Mode
+window in either mode). To close just a tab, click its ×. Everything saves
+as it goes: your tabs come back, and the window remembers its size and position.
 **Simulate Draft** on a booster file's tab goes straight to the Draft
 Lobby, on a Booster draft with that booster file; on a print run's tab,
 with the set's own source.

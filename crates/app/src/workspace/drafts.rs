@@ -237,10 +237,7 @@ impl PlayMode {
         // The window's one close handler (a window has one): Constructed
         // holds the close while a deck can't be saved.
         let this = cx.weak_entity();
-        window.on_window_should_close(cx, move |_, cx| {
-            let constructed = this.upgrade().and_then(|this| this.read(cx).constructed.clone());
-            constructed.is_none_or(|view| view.update(cx, |view, cx| view.may_close(cx)))
-        });
+        window.on_window_should_close(cx, move |_, cx| this.update(cx, |play, cx| play.may_close(cx)).unwrap_or(true));
         let subscriptions = vec![
             cx.observe_window_bounds(window, |this, window, cx| {
                 if let Some(placement) = placement::Placement::capture(window, cx) {
@@ -352,6 +349,12 @@ impl PlayMode {
         }
     }
 
+    /// The title bar and the keyboard both check the decks, even when
+    /// Limited is in front. Removing a window directly skips the native check.
+    fn may_close(&self, cx: &mut App) -> bool {
+        self.constructed.as_ref().is_none_or(|view| view.update(cx, |view, cx| view.may_close(cx)))
+    }
+
     /// The window is going: remember where it was, and commit what waits.
     fn closing(&mut self, cx: &mut App) {
         if let Some(placement) = self.placement.take() {
@@ -367,11 +370,14 @@ impl Focusable for PlayMode {
     }
 }
 
-actions!(workspace, [ToggleDraftFullscreen]);
+actions!(workspace, [ToggleDraftFullscreen, ClosePlayWindow]);
 
 pub(super) fn bind_keys(cx: &mut App) {
     let key = if cfg!(target_os = "macos") { "ctrl-cmd-f" } else { "f11" };
-    cx.bind_keys([KeyBinding::new(key, ToggleDraftFullscreen, Some("DraftWindow"))]);
+    cx.bind_keys([
+        KeyBinding::new(key, ToggleDraftFullscreen, Some("DraftWindow")),
+        KeyBinding::new("secondary-w", ClosePlayWindow, Some("DraftWindow")),
+    ]);
     // Where no editor takes them: Play Mode's own window.
     cx.on_action(|_: &super::OpenPlayLimited, cx| open_play_mode_in(Mode::Limited, cx));
     cx.on_action(|_: &super::OpenPlayConstructed, cx| open_play_mode_in(Mode::Constructed, cx));
@@ -392,6 +398,11 @@ impl Render for PlayMode {
             .text_color(colors.text)
             .font_family(theme::UI_FONT_FAMILY)
             .on_action(|_: &ToggleDraftFullscreen, window, _| window.toggle_fullscreen())
+            .on_action(cx.listener(|this, _: &ClosePlayWindow, window, cx| {
+                if this.may_close(cx) {
+                    window.remove_window();
+                }
+            }))
             .child(self.shown().clone())
     }
 }
