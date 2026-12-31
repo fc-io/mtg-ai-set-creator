@@ -8,7 +8,7 @@
 //! Cards are selected as a deck's are ([`select`]) and drag onto a deck
 //! together: on its row in the sidebar (one copy of each to the main deck)
 //! or into a section of its preview in another pane
-//! (`deck_view::area::PoolDrag`). Right-click for **Add to Deck** ▸ each
+//! (`deck_view::area::PoolDrag`). Right-click for **Add to Deck** or **Add 4 to Deck** ▸ each
 //! deck of the collection (a submenu per folder of them) ▸ Main Deck, Sideboard or Cards of Interest,
 //! **Copy**, and **Edit Card**, which a double-click and Enter do too.
 use card::decks::Part;
@@ -181,10 +181,9 @@ impl FormatCards {
         deck_menu::decks_of(&self.library, self.folder())
     }
 
-    /// Add to Deck ▸ a deck ▸ a section: one copy there of each card
-    /// selected.
-    pub(crate) fn choose_deck(&mut self, deck: &str, part: Part, cx: &mut Context<Self>) {
-        let keys = self.selection.in_order().to_vec();
+    /// One edit, including when adding a playset of each selected card.
+    pub(crate) fn choose_deck(&mut self, deck: &str, part: Part, copies: usize, cx: &mut Context<Self>) {
+        let keys = self.selection.in_order().iter().flat_map(|key| std::iter::repeat_n(key.clone(), copies)).collect();
         cx.emit(OverviewEvent::AddTo { deck: deck.to_owned(), keys, part });
     }
 
@@ -335,15 +334,22 @@ impl FormatCards {
                         let decks = deck_menu::decks_of(&view.library, view.folder());
                         (view.selection.len(), decks, view.card_file(&menu_key))
                     };
-                    let label = if count > 1 { format!("Add {count} Cards to Deck") } else { "Add to Deck".into() };
-                    let add_this = this.clone();
-                    let choose = move |deck: &str, part, cx: &mut App| {
-                        add_this.update(cx, |view, cx| view.choose_deck(deck, part, cx)).ok();
+                    let labels = if count > 1 {
+                        [format!("Add {count} Cards to Deck"), format!("Add 4 of Each to Deck ({count} Cards)")]
+                    } else {
+                        ["Add to Deck".into(), "Add 4 to Deck".into()]
                     };
-                    let choose = Rc::new(choose);
-                    let menu = menu.submenu(label, window, cx, move |menu, window, cx| {
-                        deck_menu::of_sections(menu, decks.clone(), choose.clone(), window, cx)
-                    });
+                    let mut menu = menu;
+                    for (label, copies) in labels.into_iter().zip([1, 4]) {
+                        let add_this = this.clone();
+                        let choose = Rc::new(move |deck: &str, part, cx: &mut App| {
+                            add_this.update(cx, |view, cx| view.choose_deck(deck, part, copies, cx)).ok();
+                        });
+                        let decks = decks.clone();
+                        menu = menu.submenu(label, window, cx, move |menu, window, cx| {
+                            deck_menu::of_sections(menu, decks.clone(), choose.clone(), window, cx)
+                        });
+                    }
                     let copy_this = this.clone();
                     let menu = menu.item(PopupMenuItem::new("Copy").on_click(move |_, _, cx| {
                         copy_this.update(cx, |view, cx| view.copy_selected(cx)).ok();

@@ -1037,6 +1037,8 @@ Cards come from the collection's card overview:
 - right-click a card: **Add to Deck** ▸ a deck of the collection (a submenu per
   folder) ▸ **Main Deck**,
   **Sideboard** or **Cards of Interest**: one copy of each card selected.
+  **Add 4 to Deck** uses the same destinations and adds four more copies
+  of each selected card in one undoable step.
   **Copy** puts them on the clipboard, for a deck, and **Edit Card** opens
   the card in an editor of its set.
 

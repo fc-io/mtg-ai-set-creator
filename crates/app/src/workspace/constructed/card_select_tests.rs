@@ -175,8 +175,18 @@ fn the_overview_selects_and_adds_together(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(held(cx), [2, 0, 0]);
     // Add to Deck ▸ Bears ▸ Cards of Interest.
-    cards.update(cx, |o, cx| o.choose_deck("ALP/Bears", Part::Interest, cx));
+    cards.update(cx, |o, cx| o.choose_deck("ALP/Bears", Part::Interest, 1, cx));
     settle(cx);
+    assert_eq!(held(cx), [2, 0, 2]);
+    // Four of each into one section in a single undoable edit.
+    cards.update(cx, |o, cx| o.choose_deck("ALP/Bears", Part::Sideboard, 4, cx));
+    settle(cx);
+    assert_eq!(held(cx), [2, 8, 2]);
+    for key in ["ALP:bear", "ALP:bolt"] {
+        let file = bears.read_with(cx, |deck, _| DeckFile::parse(&deck.text().unwrap()).unwrap());
+        assert_eq!(file.count_of(Part::Sideboard, key), 4);
+    }
+    bears.update(cx, |deck, cx| deck.step_back(false, cx));
     assert_eq!(held(cx), [2, 0, 2]);
     // A double-click opens the card; so does Enter.
     let bolt = at(cx, "format-card ALP:bolt".to_owned());
