@@ -544,7 +544,7 @@ the version the card shows by name anyway, removes the `art` line. Each
 tile's **print** box adds the version to `printed_art` or takes it out
 (the line is left out when only the version shown is printed; the last
 printed version can't be unticked). Both change only that line.
-"+ Add version" copies the art shown to the next free number and shows
+**Card ▸ Add Art Version** copies the art shown to the next free number and shows
 it; generated art goes there too (`docs/art.md`).
 
 New files are named so they match the card, with an ASCII `-` and the

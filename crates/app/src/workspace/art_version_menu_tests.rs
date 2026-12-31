@@ -188,12 +188,14 @@ fn assert_in_order(ids: &[&'static str], cx: &mut VisualTestContext) {
 }
 
 #[gpui_kit::test]
-fn the_style_menu_is_above_generate_art(cx: &mut TestAppContext) {
+fn the_tiles_precede_the_style_and_model_menus_and_generation(cx: &mut TestAppContext) {
     let (_workspace, _root, cx, _dir) = alpha("", cx);
     assert_in_order(&["card-art-style", "generate-art-1", "generate-with-reference"], cx);
     let style = cx.update(|window, _| window.find("card-art-style").bounds());
     let first = cx.update(|window, _| window.find(tile("alpha.png")).bounds());
-    assert!(style.bottom() <= first.top());
+    assert!(first.bottom() <= style.top());
+    assert!(!there("add-art-version", cx));
+    assert_in_order(&["card-art-style", "card-art-provider", "card-art-model", "generate-art-1"], cx);
 }
 
 #[gpui_kit::test]
@@ -207,4 +209,32 @@ fn the_style_menu_is_above_generate_art_on_both_faces(cx: &mut TestAppContext) {
         assert_eq!(on, face);
         assert_in_order(&["card-art-style", "card-art-prompt", "generate-art-1", "generate-with-reference"], cx);
     }
+}
+
+#[gpui_kit::test]
+fn card_art_menus_offer_only_connected_providers_and_their_models(cx: &mut TestAppContext) {
+    use crate::art::symbol_model::Provider;
+    use crate::card_tab::{ArtBackendName, ArtProviders};
+    let (_workspace, _root, cx, _dir) = alpha("", cx);
+    cx.update(|_, cx| {
+        cx.set_global(ArtProviders(vec![Provider::OpenAi, Provider::Fal]));
+        cx.set_global(ArtBackendName("OpenAI test".into()));
+        cx.refresh_windows();
+    });
+    draw(cx);
+    click("card-art-provider", cx);
+    assert!(cx.debug_bounds("card-art-provider-openai").is_some());
+    assert!(cx.debug_bounds("card-art-provider-fal").is_some());
+    assert!(cx.debug_bounds("card-art-provider-codex").is_none());
+    cx.simulate_keystrokes("escape");
+    draw(cx);
+    click("card-art-model", cx);
+    assert!(cx.debug_bounds("card-art-model-gpt-image-2.6-sunburst").is_some());
+    assert!(cx.debug_bounds("card-art-model-gpt-image-2.6-flare").is_some());
+    let at = cx.debug_bounds("card-art-custom").unwrap().center();
+    cx.simulate_click(at, Modifiers::default());
+    draw(cx);
+    assert!(there("art-model-use", cx));
+    click("art-model-cancel", cx);
+    assert!(there("card-art-model", cx));
 }

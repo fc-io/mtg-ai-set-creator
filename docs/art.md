@@ -20,10 +20,15 @@ dropped still matches, and new versions beside it get the folded name.
 
 ## In the app
 
-The card sidebar's "Art versions" section starts with **Style ▾** (the
-face's `art_style`; [art-styles.md](art-styles.md)), then has **Generate
-art** (one image) and **Generate with Reference**, with the backend in use
-named under them. On a
+The card sidebar's **Art versions** shows the images first. Below them,
+**Style** sets the face's [art style](art-styles.md). **Provider** picks
+a connected image provider or **Automatic**. **Model** lists its models;
+choose **Custom…** to enter a model ID. These two menus change Settings ▸
+Art for future card art across sets, not chat or a separately chosen
+set symbol model. Running jobs keep their model.
+
+**Generate art** draws one image. **Generate with Reference** also takes
+an image you choose. On a
 card with more faces that have art (a double-faced or split card), the
 **Face** switcher above it picks the face they work on; a double-faced
 card's follows the preview's Flip
@@ -282,10 +287,8 @@ model setting, so the effort, the service tier and, with the setting
 empty, the model are Codex's own config's (`$CODEX_HOME/config.toml`,
 else `~/.codex/config.toml`); with the setting, "gpt-image-2 (art model
 setting)". OpenAI adds its quality, mflux its steps; fal's name holds its
-model. It only shows what runs; nothing here changes it. The card
-sidebar's Art versions say it under **Generate art**,
-each of which shows its own estimate beside it ("about 6–12 min" for
-four with Codex), with the longer text in its tooltip.
+model. The card sidebar shows an estimate beside **Generate art**,
+with the model and the longer estimate in its tooltip.
 
 ## The prompt
 

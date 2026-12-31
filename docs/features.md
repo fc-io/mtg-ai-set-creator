@@ -377,7 +377,9 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   Angel's art (any dash before the number; only ASCII letters and spaces
   of the names count). The sidebar shows them as thumbnails; a click
   picks the one shown, a "print" box per version picks the ones printed
-  (a card's copies cycle through them), "+ Add version" adds the next
+  (a card's copies cycle through them). Below the images, choose the
+  [style, provider and model](art.md#in-the-app) for new art.
+  **Card ▸ Add Art Version** copies the current image
   ([card-format.md](card-format.md#art-versions)).
 - Right-click a version to open its image in a tab, show the file in
   Finder (Explorer, File Manager) or move it to the archive

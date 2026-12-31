@@ -2,17 +2,17 @@
 //! card's art (the images matching its name, `card::art_versions`), the
 //! one the card shows highlighted. A click makes a version the one shown;
 //! each tile's "print" box puts it in `printed_art` or takes it out;
-//! "+ Add version" makes a new one. A tile's × (on hover) asks
+//! a tile's × (on hover) asks
 //! "Delete v3?" under the tiles, and "Move to Archive" moves the file to the set's archive (Set ▸ Archive…).
 //! A right-click on a tile has the same, with Open and Show in Finder
 //! (`art_version_menu.rs`).
 //! The card parts section uses the same button and question.
-//! "Generate art" asks the art backend (named under it) for a new version,
+//! "Generate art" asks the selected art backend for a new version,
 //! which shows as a pulsing tile until it is written; a click on it
 //! cancels it, and a failure shows its message in its place.
 //! "Generate with Reference" asks for an image and what to use it for;
 //! it is grayed out for a backend that takes no images.
-//! Above them, under the heading, the style menus (`art_style_menu.rs`).
+//! The tiles precede the style, provider and model menus.
 
 use crate::zoom::pt;
 use std::time::Duration;
@@ -481,28 +481,11 @@ impl CardTab {
         let mut errors: Vec<(usize, SharedString)> =
             pending_art.iter().filter_map(|pending| Some((pending.job, pending.error.clone()?))).collect();
         errors.dedup_by_key(|(job, _)| *job);
-        // What draws: the model line when known, else the backend's name.
-        let backend = cx
-            .try_global::<ArtBackendInfo>()
-            .map(|info| info.model_line.clone())
-            .or_else(|| cx.try_global::<ArtBackendName>().map(|name| name.0.clone()))
-            .unwrap_or_default();
         div()
             .flex()
             .flex_col()
             .px_1()
             .child(section_header("Art versions", cx))
-            .child(self.render_art_style_menus(cx))
-            .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt, cx))
-            .child(self.reference_row(cx))
-            .child(
-                div()
-                    .px_2()
-                    .pb_1()
-                    .text_size(theme::TEXT_UI_SM_SIZE)
-                    .text_color(colors.text_placeholder)
-                    .child(format!("with {backend}")),
-            )
             .children(errors.into_iter().map(|(_, error)| {
                 div()
                     .id(error.clone())
@@ -525,21 +508,9 @@ impl CardTab {
             })
             .child(div().flex().flex_row().flex_wrap().gap(pt(2.)).px_1().children(thumbs).children(pending))
             .children(confirm)
-            .child(
-                div()
-                    .id("add-art-version")
-                    .flex()
-                    .items_center()
-                    .h(pt(24.))
-                    .mt_1()
-                    .px_2()
-                    .rounded(pt(4.))
-                    .text_size(theme::TEXT_UI_SIZE)
-                    .text_color(colors.text_muted)
-                    .hover(|el| el.bg(colors.ghost_element_hover).text_color(colors.text))
-                    .cursor_pointer()
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(CardCommand::AddArtVersion)))
-                    .child("+ Add version"),
-            )
+            .child(self.render_art_style_menus(cx))
+            .child(self.art_model_menus(cx))
+            .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt, cx))
+            .child(self.reference_row(cx))
     }
 }

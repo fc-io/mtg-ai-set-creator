@@ -15,7 +15,9 @@ pub enum Provider {
 }
 
 impl Provider {
-    fn id(self) -> &'static str {
+    pub const ALL: [Provider; 4] = [Self::Codex, Self::OpenAi, Self::Fal, Self::Mflux];
+
+    pub fn id(self) -> &'static str {
         match self {
             Self::Codex => "codex",
             Self::OpenAi => "openai",
@@ -31,7 +33,7 @@ impl Provider {
             Self::Mflux => "mflux (local)",
         }
     }
-    fn key(self) -> Key {
+    pub fn key(self) -> Key {
         match self {
             Self::Codex => Key::CodexArtModel,
             Self::OpenAi => Key::OpenAiImageModel,

@@ -24,6 +24,7 @@ use crate::workspace::resize;
 use card::platform::Text;
 use editor::render_code_editor;
 
+mod art_model;
 mod art_style_menu;
 mod art_version_menu;
 mod art_versions;
@@ -64,6 +65,7 @@ mod style_preview;
 pub(crate) mod toolbar;
 pub mod zoom;
 
+pub(crate) use art_model::ArtProviders;
 pub use art_style_menu::ArtStyleChoices;
 pub use art_versions::{ArtBackendInfo, ArtBackendName, PendingArt};
 pub use history_view::ago;
@@ -188,6 +190,7 @@ pub struct CardTab {
     /// The art prompt "Generate art" draws, as a face and the prompt's
     /// index, picked when the face has several (`art_style_menu.rs`).
     art_prompt_pick: (usize, usize),
+    art_model: art_model::ModelMenu,
     /// The card's template part overrides, for the sidebar.
     parts: card_parts::PartsState,
     /// The art or part version (a path in the project) whose delete
@@ -351,6 +354,7 @@ impl CardTab {
             art_lints: Vec::new(),
             pending_art: Vec::new(),
             art_prompt_pick: (0, 0),
+            art_model: Default::default(),
             parts: Default::default(),
             confirm_delete: None,
             sidebar_scroll: ScrollHandle::new(),

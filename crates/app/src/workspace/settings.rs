@@ -179,7 +179,21 @@ impl Workspace {
                 cx.set_global(crate::card_tab::ArtBackendName(backend.name().to_string().into()));
                 cx.set_global(crate::card_tab::ArtBackendInfo::of(backend.as_ref()));
                 let takes = backend.takes_references();
-                this.art_backend = backend;
+                this.art_backend = backend.clone();
+                // Discover alternatives without delaying this pick or asking
+                // for CLI and Keychain access each time a card opens.
+                let providers = cx.background_spawn(async { crate::art::symbol_model::Provider::connected() });
+                cx.spawn(async move |this, cx| {
+                    let providers = providers.await;
+                    this.update(cx, |this, cx| {
+                        if Arc::ptr_eq(&this.art_backend, &backend) {
+                            cx.set_global(crate::card_tab::ArtProviders(providers));
+                            cx.refresh_windows();
+                        }
+                    })
+                    .ok();
+                })
+                .detach();
                 for tab in this.all_items() {
                     if let TabItem::Card(tab) = tab {
                         tab.update(cx, |tab, cx| tab.set_takes_references(takes, cx));

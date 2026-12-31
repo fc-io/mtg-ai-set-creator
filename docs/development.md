@@ -509,13 +509,11 @@ zoom in the View menu and the status bar. Under
 them, "Art versions" shows every version of the card's art (the images
 in `card art/` matching its name, `card::art_versions`) as a thumbnail; a
 click shows it (only the `art` line changes), each tile's "print" box
-puts it in `printed_art` or takes it out, "+ Add version" copies the
-current art to the next number, and new files show as the watcher sees
-them.
-"Style ▾", first under the heading, sets the face's `art_style`.
-"Generate art", below it, draws a new version with the art backend
-named under the buttons (`docs/art.md`), shown as pulsing tiles until they
-arrive. The card's history is its tab's History view (and Set ▸
+puts it in `printed_art` or takes it out, and new files show as the watcher
+sees them. Under the tiles, "Style ▾" sets the face's `art_style`; Provider
+and Model set the app's Art settings (`card_tab/art_model.rs`).
+"Generate art" draws a new version with that backend (`docs/art.md`),
+shown as a pulsing tile until it arrives. The card's history is its tab's History view (and Set ▸
 History…, `⌘Y`). The tab
 emits a `CardCommand` and the workspace carries it out
 (`workspace/card_commands.rs`).
