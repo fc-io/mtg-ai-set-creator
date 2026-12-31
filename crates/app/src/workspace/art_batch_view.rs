@@ -452,10 +452,12 @@ impl Workspace {
                             )
                         })
                         .when(counts.failed + counts.cancelled > 0 && !run.waiting_for_agent, |el| {
-                            el.child(
-                                button("batch-retry", format!("Retry {}", counts.failed + counts.cancelled))
-                                    .on_click(cx.listener(|this, _, window, cx| this.retry_batch(window, cx))),
-                            )
+                            el.child(crate::ai_gate::gate(
+                                button("batch-retry", format!("Retry {}", counts.failed + counts.cancelled)),
+                                crate::ai_gate::Need::Image,
+                                cx,
+                                cx.listener(|this, _, window, cx| this.retry_batch(window, cx)),
+                            ))
                         })
                         .child(
                             button("batch-close", if finished { "Done".into() } else { "Hide".into() })

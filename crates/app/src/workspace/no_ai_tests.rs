@@ -271,6 +271,21 @@ fn only_art_locks_without_image_generation(cx: &mut TestAppContext) {
     assert!(!shown("status-ai-off", cx), "the text AI is on");
 }
 
+#[gpui_kit::test]
+fn drawing_a_whole_style_without_an_image_provider_only_offers_setup(cx: &mut TestAppContext) {
+    let (workspace, cx, dir) = workspace(&["alpha"], cx);
+    card::art_styles::copy_default(dir.path()).unwrap();
+    let style = workspace.read_with(cx, |ws, cx| ws.root(cx).join("art styles/classic-painterly.toml"));
+    workspace.update_in(cx, |ws, window, cx| ws.open_path(style, window, cx));
+    cx.run_until_parked();
+    click("style-draw-all", cx);
+    assert!(setup_open(&workspace, cx));
+    workspace.read_with(cx, |ws, _| {
+        assert!(ws.batch.confirm.is_none());
+        assert_eq!(ws.running_art_jobs(), 0);
+    });
+}
+
 /// Issues: one-click Fix all fixes without an AI; the agent's Fix all is
 /// locked and opens Set Up AI.
 #[gpui_kit::test]

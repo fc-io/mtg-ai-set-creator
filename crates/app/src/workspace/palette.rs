@@ -106,7 +106,9 @@ impl Workspace {
                 }
             })
             .collect();
-        let view = cx.new(|cx| Palette::new("Run a command…", "No command matches", items, window, cx));
+        let hints = commands.iter().map(|&ix| COMMANDS[ix].ai_hint(&state)).collect();
+        let view =
+            cx.new(|cx| Palette::new("Run a command…", "No command matches", items, window, cx).with_hints(hints));
         self.show_palette(view, PaletteKind::Commands(commands), window, cx);
     }
 

@@ -50,11 +50,12 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   kind** and **✦ Review flagged**; the set page's **✦ Fill skeleton
   gaps**; Draft Lore from the Cards, the lore page's agent actions, Write
   an Art Style from the Lore; **✦ Let AI Merge** on Resolve Changes.
-- **Image generation** (an image backend; with text AI on, only these
-  are marked, "Needs image generation"): Generate art, Generate Art for
-  Cards Without Art (cards with an `art_prompt`, or drawn from the card,
-  need no text AI; "Ask the agent to write them first" does), Draw All
-  Art in a Style, Art prompt + art. `generate-art` on the command line
+- **Image generation**: without an image provider, the dimmed actions
+  point to Settings ▸ AI. This includes Generate art, Generate with
+  Reference, Generate symbol (unless it has its own connected provider),
+  Draw All Art in a Style, batch retries, Art prompt + art, and Generate
+  Art for Cards Without Art (cards with an `art_prompt`, or drawn from
+  the card, need no text AI; "Ask the agent to write them first" does). `generate-art` on the command line
   exits 1 with one line saying so (`MTG_ART=placeholder` draws
   placeholders).
 

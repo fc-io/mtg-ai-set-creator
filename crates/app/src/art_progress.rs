@@ -159,14 +159,19 @@ pub fn link<V: 'static>(
     cx: &mut Context<V>,
 ) -> Stateful<Div> {
     let colors = theme::colors(cx);
-    div()
+    let link = div()
         .id(id)
         .flex_none()
         .text_color(colors.border_focused)
         .cursor_pointer()
         .hover(|el| el.underline())
-        .child(label)
-        .on_click(cx.listener(move |_, _, _, cx| on(action, cx)))
+        .child(label);
+    let click = cx.listener(move |_, _, _, cx| on(action, cx));
+    if matches!(action, ProgressAction::RetryArt) {
+        crate::ai_gate::gate(link, crate::ai_gate::Need::Image, cx, click)
+    } else {
+        link.on_click(click)
+    }
 }
 
 /// The art batch's rows: `title`, the bar and the line, the failed count

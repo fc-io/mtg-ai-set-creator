@@ -87,7 +87,8 @@ fn fill(mut menu: PopupMenu, items: &[Item], window: &mut Window, cx: &mut Conte
                 let items = items.clone();
                 menu.submenu(label.clone(), window, cx, move |menu, window, cx| fill(menu, &items, window, cx))
             }
-            Item::Action { label, shortcut, enabled, action } => {
+            Item::Action { label, shortcut, enabled, action, hint } => {
+                let hint = *hint;
                 let (label, shortcut) = (label.clone(), shortcut.clone());
                 let id: SharedString = format!("menu-item-{label}").into();
                 menu.item(
@@ -95,6 +96,11 @@ fn fill(mut menu: PopupMenu, items: &[Item], window: &mut Window, cx: &mut Conte
                         let colors = theme::colors(cx);
                         div()
                             .id(id.clone())
+                            .when_some(hint, |el, hint| {
+                                el.tooltip(move |window, cx| {
+                                    gpui_kit::component::tooltip::Tooltip::new(hint).build(window, cx)
+                                })
+                            })
                             .flex()
                             .flex_row()
                             .items_center()

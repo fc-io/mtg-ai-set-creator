@@ -76,7 +76,7 @@ pub fn titles(state: &MenuState) -> Vec<MenuBar> {
 /// An item of a menu.
 #[derive(Clone)]
 pub enum Item {
-    Action { label: String, shortcut: String, enabled: bool, action: BoxedAction },
+    Action { label: String, shortcut: String, enabled: bool, hint: Option<&'static str>, action: BoxedAction },
     Separator,
     Submenu { label: String, items: Vec<Item> },
 }
@@ -130,6 +130,7 @@ fn command_item(command: &Command, state: &MenuState, shortcut: &dyn Fn(&dyn Act
         label: command.menu_label(state),
         shortcut: shortcut(action.as_ref()),
         enabled: command.menu_item_state(state) == Some(true),
+        hint: command.ai_hint(state),
         action: BoxedAction(action),
     }
 }
@@ -153,6 +154,7 @@ fn items(
                     label,
                     shortcut: shortcut(action.as_ref()),
                     enabled: true,
+                    hint: None,
                     action: BoxedAction(action),
                 };
                 let mut items: Vec<Item> = recent_sets(recent)

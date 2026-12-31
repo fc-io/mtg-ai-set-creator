@@ -18,7 +18,7 @@ use gpui_kit::*;
 
 use crate::art::photo::Photo;
 use crate::art::role::{Role, RoleImage};
-use crate::{dropdown, theme};
+use crate::{ai_gate, dropdown, theme};
 
 /// The command's name, everywhere.
 pub const LABEL: &str = "Generate with Reference";
@@ -108,8 +108,8 @@ impl PhotoDialog {
     }
 
     /// Whether Generate can be pressed.
-    fn ready(&self) -> bool {
-        self.consent || !self.role.needs_consent()
+    fn ready(&self, cx: &App) -> bool {
+        !ai_gate::off(cx).image && (self.consent || !self.role.needs_consent())
     }
 
     /// The title for the role picked.
@@ -147,7 +147,7 @@ impl PhotoDialog {
             return None;
         }
         let take = self.take.read(cx).value();
-        self.ready().then(|| RoleImage::new(self.image.clone(), self.role, &take))
+        self.ready(cx).then(|| RoleImage::new(self.image.clone(), self.role, &take))
     }
 
     #[cfg(test)]
@@ -173,7 +173,7 @@ impl PhotoDialog {
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
         match event.keystroke.key.as_str() {
             "escape" => cx.emit(PhotoEvent::Cancel),
-            "enter" if self.ready() => cx.emit(PhotoEvent::Generate),
+            "enter" if self.ready(cx) => cx.emit(PhotoEvent::Generate),
             _ => return,
         }
         cx.stop_propagation();
@@ -309,7 +309,8 @@ impl Render for PhotoDialog {
                         Button::new("photo-generate")
                             .label("Generate")
                             .primary()
-                            .disabled(!self.ready())
+                            .disabled(!self.ready(cx))
+                            .when_some(ai_gate::hint(ai_gate::Need::Image, cx), |button, hint| button.tooltip(hint))
                             .on_click(cx.listener(|_, _, _, cx| cx.emit(PhotoEvent::Generate))),
                     ),
             )

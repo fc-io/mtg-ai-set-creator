@@ -272,6 +272,19 @@ fn nothing_is_sent_until_the_box_is_ticked_each_time(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
+fn disconnecting_image_generation_blocks_both_generate_and_enter(cx: &mut TestAppContext) {
+    let mut stage = stage("OpenAI test", true, cx);
+    stage.pick(31);
+    stage.click("photo-consent");
+    stage.draw_with(crate::art::placeholder::NAME, false);
+    stage.click("photo-generate");
+    stage.cx.simulate_keystrokes("enter");
+    stage.cx.run_until_parked();
+    assert!(stage.asking());
+    assert_eq!(stage.sent(), 0);
+}
+
+#[gpui_kit::test]
 fn a_backend_changed_while_it_asks_is_asked_about_again(cx: &mut TestAppContext) {
     let mut stage = stage("OpenAI test", true, cx);
     stage.pick(31);

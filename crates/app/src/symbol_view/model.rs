@@ -187,7 +187,8 @@ impl SymbolView {
             Ok(Some(choice)) if !self.providers.contains(&choice.provider) => {
                 ai_gate::lock(button, ai_gate::IMAGE_HINT)
             }
-            _ => button.on_click(click),
+            Err(_) => ai_gate::lock(button, "Select a valid image model first."),
+            Ok(Some(_)) => button.on_click(click),
         }
     }
 }

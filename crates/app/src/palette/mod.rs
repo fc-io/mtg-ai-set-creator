@@ -134,6 +134,8 @@ pub struct Palette {
     items: Vec<PaletteItem>,
     /// Each item's [`RowExtra`], or none.
     extras: Vec<RowExtra>,
+    /// Unavailable commands keep their place and explain how to enable them.
+    hints: Vec<Option<&'static str>>,
     rows: Vec<Ranked>,
     selected: usize,
     scroll: UniformListScrollHandle,
@@ -174,6 +176,7 @@ impl Palette {
             query,
             items,
             extras: Vec::new(),
+            hints: Vec::new(),
             rows,
             selected: 0,
             scroll: UniformListScrollHandle::new(),
@@ -221,6 +224,11 @@ impl Palette {
         palette
     }
 
+    pub fn with_hints(mut self, hints: Vec<Option<&'static str>>) -> Self {
+        self.hints = hints;
+        self
+    }
+
     /// The text field, for tests that type into it.
     #[cfg(test)]
     pub fn query(&self) -> &Entity<InputState> {
@@ -251,6 +259,7 @@ impl Palette {
         let on = on.filter(|_| self.selected > 0);
         self.items = items;
         self.extras = Vec::new();
+        self.hints.clear();
         self.ranker = Some(Box::new(ranker));
         self.filter(cx);
         if let Some(row) = on.and_then(|on| self.rows.iter().position(|row| row.index == on)) {
@@ -321,6 +330,11 @@ impl Palette {
                 let index = row.index;
                 div()
                     .id(("palette-row", row_ix))
+                    .when_some(self.hints.get(index).copied().flatten(), |el, hint| {
+                        el.opacity(0.5).tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(hint).build(window, cx)
+                        })
+                    })
                     .w_full()
                     .h(ROW_HEIGHT)
                     .flex()

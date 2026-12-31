@@ -35,7 +35,7 @@ pub struct AiOff {
 }
 
 pub const TEXT_HINT: &str = "Needs an AI — Set Up AI…";
-pub const IMAGE_HINT: &str = "Needs image generation — Set Up AI…";
+pub const IMAGE_HINT: &str = "No image provider. Open Settings ▸ AI.";
 /// After a command's name in the palette and its menu item.
 pub const PALETTE_SUFFIX: &str = " (needs AI)";
 

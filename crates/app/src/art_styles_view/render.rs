@@ -149,10 +149,13 @@ impl ArtStylesView {
                         true => art_progress::running_button("style-draw-all", "Drawing…", "Cancel", cx).on_click(
                             cx.listener(|_, _, _, cx| cx.emit(ArtStylesEvent::Progress(ProgressAction::CancelArt))),
                         ),
-                        false => self
-                            .button("style-draw-all", "Draw all art in this style…", false, cx)
-                            .on_click(cx.listener(move |_, _, _, cx| cx.emit(ArtStylesEvent::DrawAll(all_id.clone())))),
-                    })
+                        false => crate::ai_gate::gate(
+                            self.button("style-draw-all", "Draw all art in this style…", false, cx),
+                            crate::ai_gate::Need::Image,
+                            cx,
+                            cx.listener(move |_, _, _, cx| cx.emit(ArtStylesEvent::DrawAll(all_id.clone()))),
+                        ),
+                    }.test_support())
                     .when_some(apply_label, |el, label| {
                         el.child(self.button("style-apply-filtered", label, false, cx).on_click(cx.listener(
                             move |_, _, _, cx| cx.emit(ArtStylesEvent::ApplyToFiltered(apply_id.clone())),
