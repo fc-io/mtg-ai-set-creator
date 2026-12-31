@@ -44,7 +44,8 @@ pub(super) fn click(id: impl Into<gpui_kit::ElementId>, cx: &mut VisualTestConte
         // The art rows and the Archive button are below the fold.
         if ["generate-art-1", "generate-with-reference", "archive-card"].map(gpui_kit::ElementId::from).contains(&id) {
             let down = gpui_kit::ScrollDelta::Pixels(gpui_kit::point(gpui_kit::px(0.), gpui_kit::px(-2000.)));
-            window.scroll("Rotate clockwise", down, cx);
+            // The top rows can be offscreen after the first visit.
+            window.scroll("card-sidebar", down, cx);
             window.render_frame(cx);
         }
         window.click(id, cx);

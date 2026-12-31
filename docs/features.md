@@ -52,7 +52,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   an Art Style from the Lore; **✦ Let AI Merge** on Resolve Changes.
 - **Image generation**: without an image provider, the dimmed actions
   point to Settings ▸ AI. This includes Generate art, Generate with
-  Reference, Generate symbol (unless it has its own connected provider),
+  Reference Image, Generate symbol (unless it has its own connected provider),
   Draw All Art in a Style, batch retries, Art prompt + art, and Generate
   Art for Cards Without Art (cards with an `art_prompt`, or drawn from
   the card, need no text AI; "Ask the agent to write them first" does). `generate-art` on the command line
@@ -378,7 +378,7 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   Angel's art (any dash before the number; only ASCII letters and spaces
   of the names count). The sidebar shows them as thumbnails; a click
   picks the one shown, a "print" box per version picks the ones printed
-  (a card's copies cycle through them). Below the images, choose the
+  (a card's copies cycle through them). Under **Generate New Art**, choose the
   [style, provider and model](art.md#in-the-app) for new art.
   **Card ▸ Add Art Version** copies the current image
   ([card-format.md](card-format.md#art-versions)).
@@ -398,11 +398,11 @@ it out, and the palette lists it with "(needs AI)" (`ai_gate.rs`):
   prompt, in a style without composition notes, gets a framing at random
   for each image (distance, viewpoint, gaze, placement; not a side
   profile); a written art prompt is drawn as written ([art.md](art.md#framing)).
-- **Generate with Reference** takes one thing from an image you pick: a
+- **Generate with Reference Image** takes one thing from an image you pick: a
   person or pet, an object, the composition, the place, the colors, or a
   sketch to finish, with Codex or OpenAI; the app doesn't save the image,
   and asks for the person's permission before a real person's photo is sent
-  ([art.md](art.md#generate-with-reference)).
+  ([art.md](art.md#generate-with-reference-image)).
   The newest image becomes the card's art as it arrives ([art.md](art.md)).
 - **Keywords** ([keywords.md](keywords.md)): the set's own keywords, one
   TOML file each in `keywords/` (subfolders too): how it's written

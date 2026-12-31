@@ -1,4 +1,4 @@
-//! Generate with Reference, with real clicks and keys and a backend that
+//! Generate with Reference Image, with real clicks and keys and a backend that
 //! records what it is sent: the photo reaches the request only once the
 //! box is ticked, is in memory only and is dropped when the request ends,
 //! fails or is canceled, or when its dialog closes.
@@ -421,7 +421,7 @@ fn a_person_and_other_images_have_their_own_words(cx: &mut TestAppContext) {
         "Never use this for nude, sexual or humiliating images of anyone. The app asks the AI not to make them.",
     ];
     let other = [
-        "Generate with Reference",
+        "Generate with Reference Image",
         "The image is sent to OpenAI (gpt-image-2.6-sunburst, with your API key) to create the art, and is handled \
          under their terms. This app doesn't save the image; next time you choose it again.",
     ];

@@ -5,12 +5,11 @@
 //! Generate art draws; the first by default, and no menu for
 //! one prompt.
 
-use gpui_kit::component::Sizable as _;
-use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 use gpui_kit::*;
 
 use super::CardTab;
+use super::art_versions::{art_field, art_fields};
 use super::sidebar::CardCommand;
 use crate::{dropdown, theme};
 
@@ -92,20 +91,18 @@ impl CardTab {
             label.push_str(" (default)");
         }
         let this = cx.entity().downgrade();
-        Some(Button::new("card-art-prompt").label(label).outline().small().dropdown_caret(true).dropdown_menu(
-            move |mut menu, _, _| {
-                for (ix, choice) in choices.iter().enumerate() {
-                    let this = this.clone();
-                    let label = if ix == 0 { format!("{choice} (default)") } else { choice.clone() };
-                    menu = menu.item(dropdown::choice(label, ix == picked).on_click(
-                        move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
-                            this.update(cx, |tab, cx| tab.pick_art_prompt(ix, cx)).ok();
-                        },
-                    ));
-                }
-                menu
-            },
-        ))
+        Some(art_field("card-art-prompt").label(label).dropdown_caret(true).dropdown_menu(move |mut menu, _, _| {
+            for (ix, choice) in choices.iter().enumerate() {
+                let this = this.clone();
+                let label = if ix == 0 { format!("{choice} (default)") } else { choice.clone() };
+                menu = menu.item(dropdown::choice(label, ix == picked).on_click(
+                    move |_: &ClickEvent, _: &mut Window, cx: &mut App| {
+                        this.update(cx, |tab, cx| tab.pick_art_prompt(ix, cx)).ok();
+                    },
+                ));
+            }
+            menu
+        }))
     }
 
     /// The sidebar face's own `art_style`, if it has one.
@@ -138,29 +135,22 @@ impl CardTab {
         let picked = current.clone();
         let pick = emit.clone();
         let style_menu =
-            Button::new("card-art-style").label(label).outline().small().dropdown_caret(true).dropdown_menu(
-                move |menu, _, _| {
-                    let mut menu = menu.item(
-                        dropdown::choice(format!("Set default ({set_default})"), picked.is_none())
-                            .on_click(pick(CardCommand::SetArtStyle(None))),
+            art_field("card-art-style").label(label).dropdown_caret(true).dropdown_menu(move |menu, _, _| {
+                let mut menu = menu.item(
+                    dropdown::choice(format!("Set default ({set_default})"), picked.is_none())
+                        .on_click(pick(CardCommand::SetArtStyle(None))),
+                );
+                menu = menu.item(PopupMenuItem::separator());
+                for (id, name) in &styles {
+                    let checked = picked.as_deref() == Some(id.as_ref());
+                    menu = menu.item(
+                        dropdown::choice(name.clone(), checked)
+                            .on_click(pick(CardCommand::SetArtStyle(Some(id.to_string())))),
                     );
-                    menu = menu.item(PopupMenuItem::separator());
-                    for (id, name) in &styles {
-                        let checked = picked.as_deref() == Some(id.as_ref());
-                        menu = menu.item(
-                            dropdown::choice(name.clone(), checked)
-                                .on_click(pick(CardCommand::SetArtStyle(Some(id.to_string())))),
-                        );
-                    }
-                    menu
-                },
-            );
-        div()
-            .flex()
-            .flex_col()
-            .gap_1()
-            .px_2()
-            .pb_1()
+                }
+                menu
+            });
+        art_fields()
             .text_size(theme::TEXT_UI_SM_SIZE)
             .text_color(colors.text_muted)
             .child(style_menu)

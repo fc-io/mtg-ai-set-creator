@@ -1,5 +1,6 @@
 //! Card art uses the app's Art settings, not the current chat's model.
 //! The provider list and model presets are shared with set symbols.
+use super::art_versions::{art_field, art_fields};
 use super::{ArtBackendName, CardTab};
 use crate::art::model_line::Kind;
 use crate::art::symbol_model::{Choice, Provider};
@@ -93,11 +94,9 @@ impl CardTab {
         };
         let locked = override_hint(Key::ArtBackend);
         let this = cx.weak_entity();
-        Button::new("card-art-provider")
+        art_field("card-art-provider")
             .debug_selector(|| "card-art-provider".into())
             .label(label)
-            .outline()
-            .small()
             .dropdown_caret(true)
             .disabled(locked.is_some())
             .tooltip(locked.unwrap_or_else(|| "Image provider for card art in all sets".into()))
@@ -124,7 +123,7 @@ impl CardTab {
     }
 
     pub(super) fn art_model_menus(&self, cx: &mut Context<Self>) -> Div {
-        let row = div().flex().flex_col().gap_1().px_2().pb_1().child(self.art_provider_button(cx));
+        let row = art_fields().child(self.art_provider_button(cx));
         let row = if let Some((_, field, _)) = &self.art_model.custom {
             row.child(Input::new(field).small()).child(
                 div()
@@ -150,11 +149,9 @@ impl CardTab {
             let locked = override_hint(key);
             let this = cx.weak_entity();
             row.child(
-                Button::new("card-art-model")
+                art_field("card-art-model")
                     .debug_selector(|| "card-art-model".into())
                     .label(name.to_owned())
-                    .outline()
-                    .small()
                     .dropdown_caret(true)
                     .disabled(locked.is_some())
                     .tooltip(locked.unwrap_or_else(|| format!("{} · {name}", provider.label())))
@@ -193,10 +190,9 @@ impl CardTab {
             let label =
                 if cx.has_global::<ArtBackendName>() { "No image model connected" } else { "Checking image models…" };
             row.child(
-                Button::new("card-art-model")
-                    .label(label)
-                    .outline()
-                    .small()
+                art_field("card-art-model")
+                    .child(div().w_full().truncate().child(label))
+                    .accessibility_label(label)
                     .disabled(true)
                     .tooltip(ai_gate::IMAGE_HINT),
             )

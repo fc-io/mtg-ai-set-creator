@@ -249,6 +249,7 @@ impl CardTab {
                         .test_support(),
                 )
             })
+            .test_support()
     }
 
     /// "Face": a button per face with art of its own (Front / Back for a

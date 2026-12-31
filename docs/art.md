@@ -21,15 +21,16 @@ dropped still matches, and new versions beside it get the folded name.
 ## In the app
 
 The card sidebar's **Art versions** shows the images first. Below them,
+**Generate New Art** groups the settings and actions for a new version.
 **Style** sets the face's [art style](art-styles.md). **Provider** picks
 a connected image provider or **Automatic**. **Model** lists its models;
 choose **Custom…** to enter a model ID. These two menus change Settings ▸
 Art for future card art across sets, not chat or a separately chosen
 set symbol model. Running jobs keep their model.
 
-**Generate art** draws one image. **Generate with Reference** also takes
-an image you choose. On a
-card with more faces that have art (a double-faced or split card), the
+**Generate art** draws one image. **Generate with Reference Image**
+(**Generate with Reference** in a narrow sidebar) also takes an image you
+choose. On a card with more faces that have art (a double-faced or split card), the
 **Face** switcher above it picks the face they work on; a double-faced
 card's follows the preview's Flip
 ([card-format.md](card-format.md#layouts-and-faces)). While
@@ -92,9 +93,9 @@ Art in a Style, Art for Cards Without Art, the agent's `generate_art` and
 the first. The art lints check every prompt
 ([Content, not style](#content-not-style)).
 
-### Generate with Reference
+### Generate with Reference Image
 
-**Generate with Reference**, under Generate art, draws one new version
+**Generate with Reference Image**, under Generate art, draws one new version
 that takes something from an image you pick (JPEG, PNG, WebP or an
 iPhone's HEIC). **Use it for** says what:
 

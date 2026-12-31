@@ -1,4 +1,4 @@
-//! What Generate with Reference asks once an image is picked
+//! What Generate with Reference Image asks once an image is picked
 //! (`docs/art.md`): what to use it for ([`Role`]), what to take from it,
 //! who gets it, that the app doesn't save it and, for a person, the box to
 //! tick before it can be sent. Asked for every image; no answer is stored.
@@ -21,7 +21,7 @@ use crate::art::role::{Role, RoleImage};
 use crate::{ai_gate, dropdown, theme};
 
 /// The command's name, everywhere.
-pub const LABEL: &str = "Generate with Reference";
+pub const LABEL: &str = "Generate with Reference Image";
 
 /// What has to be ticked before a person's photo is sent.
 pub const CONSENT: &str = "This is me, or the person has given me permission to use their photo like this, including \

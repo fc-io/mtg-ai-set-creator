@@ -846,17 +846,17 @@ pub fn all() -> Vec<PromptDoc> {
                 part(&mut out, "The framing's choices, by the card's type line", &art::framing::describe());
                 part(&mut out, "With reference images, before the prompt", art::prompt::REFERENCES_NOTE);
                 for role in art::role::Role::ALL {
-                    let what = format!("Generate with Reference, {}: before the prompt", role.label());
+                    let what = format!("Generate with Reference Image, {}: before the prompt", role.label());
                     part(&mut out, &what, &role.note(1));
                 }
                 part(
                     &mut out,
-                    "Generate with Reference, what to take from the image: after that",
+                    "Generate with Reference Image, what to take from the image: after that",
                     "About image 1, the user says: \"<what they wrote>\".",
                 );
                 part(
                     &mut out,
-                    "Generate with Reference, the style's reference images too: after that",
+                    "Generate with Reference Image, the style's reference images too: after that",
                     art::prompt::REFERENCES_AFTER_IMAGES_NOTE,
                 );
                 part(&mut out, "The default style (classic-painterly)", &art::prompt::default_style());
@@ -878,10 +878,10 @@ pub fn all() -> Vec<PromptDoc> {
             fixed: || {
                 let mut out = String::new();
                 part(&mut out, "The instructions", art::codex::INSTRUCTIONS);
-                part(&mut out, "Added for Generate with Reference", art::codex::IMAGE_INSTRUCTIONS.trim());
+                part(&mut out, "Added for Generate with Reference Image", art::codex::IMAGE_INSTRUCTIONS.trim());
                 out
             },
-            dynamic: "Nothing in the instructions but the line for Generate with Reference; the message is the shape and the card's art prompt.",
+            dynamic: "Nothing in the instructions but the line for Generate with Reference Image; the message is the shape and the card's art prompt.",
             current: None,
             example: |sample| {
                 let Some((_, card)) = sample.card() else { return which_card(sample) };

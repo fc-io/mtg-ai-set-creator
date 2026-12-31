@@ -10,7 +10,7 @@
 //! "Generate art" asks the selected art backend for a new version,
 //! which shows as a pulsing tile until it is written; a click on it
 //! cancels it, and a failure shows its message in its place.
-//! "Generate with Reference" asks for an image and what to use it for;
+//! "Generate with Reference Image" asks for an image and what to use it for;
 //! it is grayed out for a backend that takes no images.
 //! The tiles precede the style, provider and model menus.
 
@@ -18,6 +18,8 @@ use crate::zoom::pt;
 use std::time::Duration;
 
 use card::art_versions::{self, ArtVersion};
+use gpui_kit::component::Sizable as _;
+use gpui_kit::component::button::Button;
 use gpui_kit::component::menu::ContextMenuExt as _;
 use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
@@ -30,6 +32,16 @@ use crate::theme;
 const THUMB_WIDTH: Rems = pt(96.);
 /// The art box's proportions.
 const THUMB_HEIGHT: Rems = pt(70.);
+
+/// All generation menus share one inset and rhythm. Four points outside,
+/// a one-pixel border and three inside line up with the actions' eight.
+pub(super) fn art_fields() -> Div {
+    div().flex().flex_col().gap_2().px_1().pb_2()
+}
+
+pub(super) fn art_field(id: &'static str) -> Button {
+    Button::new(id).outline().small().h(pt(28.)).pl(pt(3.))
+}
 
 /// The art backend's name, for the sidebar.
 pub struct ArtBackendName(pub SharedString);
@@ -345,15 +357,18 @@ impl CardTab {
         let tip = estimate.as_ref().map(|(_, tip)| SharedString::from(tip.clone()));
         let locked = images.and_then(|_| crate::ai_gate::hint(crate::ai_gate::Need::Image, cx));
         let (estimate, tip) = if locked.is_some() { (None, None) } else { (estimate, tip) };
-        // Its label leaves no room for the time: that is in the tooltip.
-        let estimate = estimate.filter(|_| !matches!(command, CardCommand::GenerateWithReference));
+        // Keep the time in the tooltip alone when it would crowd the label.
+        let estimate = estimate.filter(|_| {
+            !matches!(command, CardCommand::GenerateWithReference)
+                && crate::workspace::resize::stored_sidebar_width(cx) >= px(212.)
+        });
         div()
             .id(id)
             .flex()
             .items_center()
             .justify_between()
             .gap_2()
-            .h(pt(24.))
+            .min_h(pt(24.))
             .px_2()
             .rounded(pt(4.))
             .text_size(theme::TEXT_UI_SIZE)
@@ -361,7 +376,7 @@ impl CardTab {
             .hover(|el| el.bg(colors.ghost_element_hover))
             .cursor_pointer()
             .when(locked.is_none(), |el| el.on_click(cx.listener(move |_, _, _, cx| cx.emit(command.clone()))))
-            .child(label)
+            .child(div().min_w_0().child(label))
             .children(estimate.map(|(range, _)| {
                 div().text_size(theme::TEXT_UI_SM_SIZE).text_color(colors.text_placeholder).child(range)
             }))
@@ -370,13 +385,20 @@ impl CardTab {
             .test_support()
     }
 
-    /// "Generate with Reference": as the rows above it, but grayed out,
+    /// "Generate with Reference Image": as the rows above it, but grayed out,
     /// its tooltip saying why, when the art backend takes no images.
     fn reference_row(&self, cx: &mut Context<Self>) -> AnyElement {
-        use crate::photo_dialog::LABEL;
         const ID: &str = "generate-with-reference";
-        if self.takes_references || crate::ai_gate::hint(crate::ai_gate::Need::Image, cx).is_some() {
-            return self.art_row(ID, LABEL, CardCommand::GenerateWithReference, cx).into_any_element();
+        let locked = crate::ai_gate::hint(crate::ai_gate::Need::Image, cx).is_some();
+        // Widths at 100%: allow for the row padding and the optional ✦ AI mark.
+        let width = crate::workspace::resize::stored_sidebar_width(cx);
+        let label = if width >= px(if locked { 268. } else { 232. }) {
+            crate::photo_dialog::LABEL
+        } else {
+            "Generate with Reference"
+        };
+        if self.takes_references || locked {
+            return self.art_row(ID, label, CardCommand::GenerateWithReference, cx).into_any_element();
         }
         let backend = cx.try_global::<ArtBackendName>().map_or("This art backend".into(), |name| name.0.clone());
         let why = SharedString::from(crate::photo_dialog::refusal(&backend));
@@ -384,13 +406,13 @@ impl CardTab {
             .id(ID)
             .flex()
             .items_center()
-            .h(pt(24.))
+            .min_h(pt(24.))
             .px_2()
             .text_size(theme::TEXT_UI_SIZE)
             .text_color(theme::colors(cx).text)
             .opacity(0.5)
             .cursor_not_allowed()
-            .child(LABEL)
+            .child(div().min_w_0().child(label))
             .tooltip(move |window, cx| Tooltip::new(why.clone()).build(window, cx))
             .test_support()
             .into_any_element()
@@ -508,6 +530,7 @@ impl CardTab {
             })
             .child(div().flex().flex_row().flex_wrap().gap(pt(2.)).px_1().children(thumbs).children(pending))
             .children(confirm)
+            .child(section_header("Generate New Art", cx))
             .child(self.render_art_style_menus(cx))
             .child(self.art_model_menus(cx))
             .child(self.art_row("generate-art-1", "Generate art", CardCommand::GenerateArt, cx))

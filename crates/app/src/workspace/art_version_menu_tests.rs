@@ -195,7 +195,15 @@ fn the_tiles_precede_the_style_and_model_menus_and_generation(cx: &mut TestAppCo
     let first = cx.update(|window, _| window.find(tile("alpha.png")).bounds());
     assert!(first.bottom() <= style.top());
     assert!(!there("add-art-version", cx));
-    assert_in_order(&["card-art-style", "card-art-provider", "card-art-model", "generate-art-1"], cx);
+    let [style, provider, model, action] = ["card-art-style", "card-art-provider", "card-art-model", "generate-art-1"]
+        .map(|id| cx.update(|window, _| window.find(id).bounds()));
+    for field in [style, provider, model] {
+        assert_eq!(field.size.height, px(28.));
+        assert_eq!(field.left(), action.left() + px(4.));
+    }
+    for (above, below) in [(style, provider), (provider, model), (model, action)] {
+        assert_eq!(below.top() - above.bottom(), px(8.));
+    }
 }
 
 #[gpui_kit::test]
