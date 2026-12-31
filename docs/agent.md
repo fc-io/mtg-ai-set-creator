@@ -102,7 +102,7 @@ criteria are cleared only when the new results are ready. **Only red
 ones under three mana** refines the open search locally. Remove the chip
 with **×** to keep the other criteria.
 
-**Recent filters** lists successful searches automatically, including
+**Recent AI filters** lists successful searches automatically, including
 searches with no matches. In the set editor or a Constructed collection,
 use the compact card filter bar or open **Filters**. Pick a search to
 start fresh. Picking a current entry or typing its command, for example

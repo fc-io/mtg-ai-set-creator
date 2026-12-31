@@ -119,14 +119,16 @@ impl Rows {
     }
 }
 
+const RECENT_LABEL: &str = "Recent AI filters";
+
 pub(crate) fn recent_filters(state: &Entity<FilterState>, compact: bool) -> impl IntoElement {
     let state = state.clone();
     let button = Button::new("recent-filters-trigger")
         .when(compact, |b| b.icon(gpui_kit::assets::IconName::Clock))
-        .when(!compact, |b| b.label("Recent filters").dropdown_caret(true))
+        .when(!compact, |b| b.label(RECENT_LABEL).dropdown_caret(true))
         .outline()
         .xsmall()
-        .tooltip("Recent filters")
+        .tooltip(RECENT_LABEL)
         .debug_selector(|| "recent-filters".into());
     Popover::new("recent-filters-menu").trigger(button).p_1().content(move |_, window, cx| {
         let width = crate::zoom::scaled(px(328.), cx).min(window.viewport_size().width - px(32.));
@@ -227,14 +229,14 @@ impl RenderOnce for List {
         }
         if rows.entries.is_empty() {
             let message = if checking {
-                "Checking recent filters…"
+                "Checking recent AI filters…"
             } else {
-                "No recent filters yet. Ask the agent to filter cards."
+                "No recent AI filters yet. Ask the agent to filter cards."
             };
             list = list.child(div().px_2().py_1().child(message));
         }
         if self.menu.is_none() {
-            list = list.child(div().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child("Recent filters"));
+            list = list.child(div().px_2().py_1().font_weight(FontWeight::SEMIBOLD).child(RECENT_LABEL));
         }
         for (ix, entry) in rows.entries.iter().enumerate() {
             list = list.child(self.row(ix, entry, checking, cx));

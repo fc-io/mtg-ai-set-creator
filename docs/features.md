@@ -820,7 +820,7 @@ adds 10 more, and it follows every new commit
 ## Filters
 
 - **AI filters**: ask the agent to “Show all burn spells” in a set or a
-  Constructed collection. **Recent filters** remembers successful searches
+  Constructed collection. **Recent AI filters** remembers successful searches
   here on your computer. Reuse an answer or review the
   reasons in **Filters**. See [AI card filters](agent.md#ai-card-filters).
 
