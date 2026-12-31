@@ -208,8 +208,7 @@ impl Workspace {
         this.expanded = session::saved_expanded(&root)
             .unwrap_or_else(|| this.limited_sets().iter().map(|set| set.root.clone()).collect());
         this.agent.update(cx, |agent, cx| {
-            agent.set_greeting(crate::agent::limited::GREETING);
-            agent.set_project(root, cx);
+            agent.open_play_chats(root, crate::agent::limited::GREETING, cx);
         });
         this.restore_session(window, cx);
         if this.all_items().next().is_none() {

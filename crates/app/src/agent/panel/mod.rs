@@ -350,11 +350,6 @@ impl AgentPanel {
         }
     }
 
-    /// The first message of its chats, in place of the backend's.
-    pub fn set_greeting(&mut self, greeting: &'static str) {
-        self.greeting = Some(greeting);
-    }
-
     /// The default backend.
     pub fn backend(&self) -> Arc<dyn AgentBackend> {
         self.backend.clone()
@@ -463,12 +458,22 @@ impl AgentPanel {
     /// answers about the previous one: they would write into the set now
     /// open.
     pub fn set_project(&mut self, root: PathBuf, cx: &mut Context<Self>) {
+        self.open_chats(root, None, cx);
+    }
+
+    /// Keep the mode's chat history, but greet the player in a new chat.
+    pub fn open_play_chats(&mut self, root: PathBuf, greeting: &'static str, cx: &mut Context<Self>) {
+        self.open_chats(root, Some(greeting), cx);
+    }
+
+    fn open_chats(&mut self, root: PathBuf, play_greeting: Option<&'static str>, cx: &mut Context<Self>) {
         if self.root.as_ref() == Some(&root) {
             return;
         }
         self.stop_all(cx);
         self.unread.clear();
-        let latest = super::threads::list(&root).into_iter().next();
+        self.greeting = play_greeting;
+        let latest = if play_greeting.is_none() { super::threads::list(&root).into_iter().next() } else { None };
         self.root = Some(root);
         match latest {
             Some(chat) => self.open_chat(&chat.id, cx),

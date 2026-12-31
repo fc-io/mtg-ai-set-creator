@@ -724,6 +724,9 @@ Paths in it are relative to the set. A chat is saved after every message;
 an empty one isn't saved at all.
 
 - Opening a set (or switching back to it) shows its most recent chat.
+  Reopening Play Mode starts a new chat in both Constructed and Limited.
+  Older conversations are still in **Chats**. Switching modes without
+  closing the window keeps the current chat in each.
 - **+ New chat** in the panel's header starts an empty one; **Chats ▾**
   lists the set's past chats, newest first, with how many messages they
   have and when they were last used. Click one to open it; **×** deletes

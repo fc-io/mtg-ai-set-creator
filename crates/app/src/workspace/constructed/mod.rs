@@ -244,8 +244,7 @@ impl Workspace {
         }
         self.github_project_opened(cx);
         self.agent.update(cx, |agent, cx| {
-            agent.set_greeting(crate::agent::play::GREETING);
-            agent.set_project(root.clone(), cx);
+            agent.open_play_chats(root.clone(), crate::agent::play::GREETING, cx);
         });
         self.reload_archive_view(cx);
         self.restore_session(window, cx);

@@ -12,6 +12,7 @@ use gpui_kit::{AnyWindowHandle, Entity, Focusable as _, TestAppContext, VisualTe
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
+mod chats;
 mod watching;
 
 thread_local! {
