@@ -77,6 +77,9 @@ pub struct CompareView {
     kind: Kind,
     source: Source,
     collection_name: Option<String>,
+    /// A collection's: whether it counts one printing per card
+    /// (`CollectionCards::one_printing`) or every printing.
+    one_printing: Option<bool>,
     /// The denominator before narrowing a collection to just its creatures.
     creature_base: Option<f32>,
     filters: Entity<FilterState>,
@@ -143,6 +146,7 @@ impl CompareView {
             kind,
             source,
             collection_name: None,
+            one_printing: None,
             creature_base: None,
             filters,
             path: root.join(kind.tab_file()),
@@ -188,6 +192,12 @@ impl CompareView {
     #[cfg(test)]
     pub fn type_summary_shown(&self) -> Option<card::compare::types::TypeSummary> {
         self.comparison.as_ref().map(|comparison| self.type_summary(comparison))
+    }
+
+    /// A collection's: whether it counts one printing per card.
+    #[cfg(test)]
+    pub fn one_printing(&self) -> Option<bool> {
+        self.one_printing
     }
 
     /// How many cards the filter lets through, of how many.
@@ -260,8 +270,10 @@ impl CompareView {
         self.path = source.dir().join(self.kind.tab_file());
         self.collection_name = Some(source.name());
         self.applied = self.filters.read(cx).with_search();
-        self.total = source.total;
-        self.shown = source.shown().len();
+        // One printing per card, or every printing, as the Cards overview.
+        self.one_printing = Some(source.one_printing());
+        self.total = source.overview_total();
+        self.shown = source.overview_shown().len();
         self.listed.clear();
         self.comparison = None;
         self.creature_base = None;
@@ -271,7 +283,7 @@ impl CompareView {
             return;
         }
         let preset = card::presets::default_preset();
-        let cards = source.shown().keys().filter_map(|key| {
+        let cards = source.overview_shown().keys().filter_map(|key| {
             let card = source.pool().get(key)?;
             let id = self.listed.len();
             self.listed.push(Listed { path: key.into(), name: card.name.clone() });
@@ -285,7 +297,8 @@ impl CompareView {
             self.only_creatures(&mut comparison);
         } else if !self.applied.types.is_empty() {
             let filter = self.applied.untyped();
-            let all_types = source.matching(&filter, cx).enumerate().map(|(id, item)| (id, item.card));
+            let untyped = source.overview_untyped().into_iter().flat_map(|shown| shown.keys());
+            let all_types = untyped.filter_map(|key| source.pool().get(key)).enumerate();
             self.untyped = Some(Comparison::new(all_types, &filter, preset));
         }
         self.comparison = Some(comparison);
@@ -346,7 +359,16 @@ impl CompareView {
                             .text_color(colors.text)
                             .child(self.title()),
                     )
-                    .child(div().text_color(colors.text_muted).child(comparison.heading())),
+                    .child(div().text_color(colors.text_muted).child(comparison.heading()))
+                    .when_some(self.one_printing, |el, one| {
+                        let which = if one { "One printing per card" } else { "Every printing" };
+                        el.child(
+                            div()
+                                .debug_selector(move || format!("compare-printings {which}"))
+                                .text_color(colors.text_muted)
+                                .child(format!("· {which}")),
+                        )
+                    }),
             )
             .child(charts::legend(&colors))
             .when_some(self.creature_base, |el, _| {

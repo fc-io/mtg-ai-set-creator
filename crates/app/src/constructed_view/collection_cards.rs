@@ -9,11 +9,10 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use card::filter::{CardFilter, Facts};
 use card::play::{Collection, Library, Pool, Sets};
 use gpui_kit::*;
 
-use super::collection_filter::{Filtering, Shown};
+use super::collection_filter::{Filtering, Printings, Shown};
 use crate::filters::FilterState;
 use crate::magic_set::jobs::{Added, jobs};
 
@@ -65,10 +64,14 @@ pub(crate) struct CollectionCards {
     library: Library,
     pub(super) data: Rc<CollectionData>,
     pub filters: Entity<FilterState>,
-    /// Every printing the filter lets through ([`Self::shown`]), and one
-    /// per card of them.
+    /// Every printing the filter lets through, in format and
+    /// collector-number order (deck keys, never file paths), and one per
+    /// card of them.
     pub(super) shown: Shown,
     pub(super) unique: Shown,
+    /// With a card type chosen, what the filter lets through whatever
+    /// their type: the Mana cost overview's type summary is out of them.
+    pub(super) untyped: Option<Printings>,
     /// How many cards the pool has, tokens left out, and how many names.
     pub total: usize,
     pub(super) names: usize,
@@ -119,6 +122,7 @@ impl CollectionCards {
             filters,
             shown: Shown::default(),
             unique: Shown::default(),
+            untyped: None,
             total: 0,
             names: 0,
             one_printing,
@@ -154,14 +158,8 @@ impl CollectionCards {
         self.data.card_file(key)
     }
 
-    /// Every printing the filter lets through, in format and
-    /// collector-number order: deck keys, never file paths.
-    pub(crate) fn shown(&self) -> &Shown {
-        &self.shown
-    }
-
-    /// What the Cards overview shows: [`Self::shown`], or one printing per
-    /// card of them (`card::filter_index`).
+    /// What the overviews show: every printing the filter lets through, or
+    /// one per card of them (`card::filter_index`).
     pub(crate) fn overview_shown(&self) -> &Shown {
         if self.one_printing { &self.unique } else { &self.shown }
     }
@@ -173,7 +171,17 @@ impl CollectionCards {
         crate::filter_bar::Count { shown: self.overview_shown().len(), total: self.overview_total(), printings }
     }
 
-    fn overview_total(&self) -> usize {
+    /// [`Self::overview_shown`] of the cards the filter would let through
+    /// with its card type left out (`CardFilter::untyped`); none while no
+    /// type is chosen.
+    pub(crate) fn overview_untyped(&self) -> Option<&Shown> {
+        let untyped = self.untyped.as_ref()?;
+        Some(if self.one_printing { &untyped.unique } else { &untyped.all })
+    }
+
+    /// How many cards there are of those [`Self::overview_shown`] picks
+    /// from: names, with one printing per card, else printings.
+    pub(crate) fn overview_total(&self) -> usize {
         if self.one_printing { self.names } else { self.total }
     }
 
@@ -186,8 +194,17 @@ impl CollectionCards {
         if self.one_printing != on {
             self.one_printing = on;
             crate::workspace::save_one_printing(&self.data.dir, on);
+            self.tell_counts(cx);
             cx.notify();
         }
+    }
+
+    /// Tells the filter how many cards the Cards overview shows, of how
+    /// many, for the Filters tab and the overviews' notes. Its notice
+    /// filters nothing again (`refilter`).
+    pub(super) fn tell_counts(&mut self, cx: &mut Context<Self>) {
+        let counts = (self.overview_shown().len(), self.overview_total());
+        self.filters.update(cx, |filters, cx| filters.set_counts(counts, cx));
     }
 
     pub(crate) fn collection_changed(&mut self, folder: &str, cx: &mut Context<Self>) {
@@ -239,22 +256,6 @@ impl CollectionCards {
             })
             .ok();
         }));
-    }
-
-    /// The Mana cost summary can omit types, but not set choices,
-    /// search, token exclusion or any of the AI result keys.
-    pub(crate) fn matching<'a>(
-        &'a self,
-        filter: &'a CardFilter,
-        cx: &'a App,
-    ) -> impl Iterator<Item = card::play::PoolCard<'a>> {
-        let hits = self.filters.read(cx).ai.as_ref();
-        self.data
-            .pool
-            .iter()
-            .filter(move |card| !card.is_token() && filter.in_set(card.set))
-            .filter(move |card| hits.is_none_or(|ai| ai.paths.contains_key(Path::new(card.key))))
-            .filter(move |card| filter.matches(card.card, Facts::default()))
     }
 
     /// Looks for changed cards while it shows.

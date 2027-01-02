@@ -74,6 +74,13 @@ impl Shown {
     }
 }
 
+/// The cards a filter lets through: every printing, and one per card.
+#[derive(Clone, Default)]
+pub(crate) struct Printings {
+    pub all: Shown,
+    pub unique: Shown,
+}
+
 /// What a scan was of: the filter with the search, the AI's result and
 /// the index of the pool.
 #[derive(Clone)]
@@ -111,7 +118,7 @@ pub(super) struct Filtering {
     index: Option<Arc<FilterIndex>>,
     /// The pool being made into an index, and the task making it.
     indexing: Option<(Arc<Pool>, Task<()>)>,
-    /// What the last scan begun is of, and what [`CollectionCards::shown`] is of.
+    /// What the last scan begun is of, and what the cards shown are of.
     started: Option<Applied>,
     showing: Option<Applied>,
     /// The AI's hits' paths, for the scans, and the result they are of.
@@ -158,7 +165,7 @@ impl CollectionCards {
                 scans,
                 ..Filtering::default()
             };
-            (self.shown, self.unique, self.total, self.names) = Default::default();
+            (self.shown, self.unique, self.untyped, self.total, self.names) = Default::default();
             cx.notify();
             return;
         }
@@ -198,29 +205,39 @@ impl CollectionCards {
                 let keep = |key: &str| hits.as_ref().is_none_or(|hits| hits.contains(Path::new(key)));
                 let before = before.as_ref().map(|(filter, rows)| (filter, &rows[..]));
                 let rows = scan.index.filter(&scan.filter, &keep, before, &stop)?;
-                let unique = scan.index.one_per_name(&rows);
-                Some((Shown::new(scan.index.clone(), rows), Shown::new(scan.index, unique)))
+                let both = |rows: Vec<u32>| {
+                    let unique = scan.index.one_per_name(&rows);
+                    Printings {
+                        all: Shown::new(scan.index.clone(), rows),
+                        unique: Shown::new(scan.index.clone(), unique),
+                    }
+                };
+                // What the Mana cost overview's type summary is out of.
+                let untyped = match scan.filter.types.is_empty() {
+                    true => None,
+                    false => Some(both(scan.index.filter(&scan.filter.untyped(), &keep, None, &stop)?)),
+                };
+                Some((both(rows), untyped))
             });
-            let Some((all, unique)) = found.await else { return };
+            let Some((shown, untyped)) = found.await else { return };
             this.update(cx, |this, cx| {
                 if this.filtering.generation.load(Ordering::SeqCst) == generation {
-                    this.show(want, all, unique, cx);
+                    this.show(want, shown, untyped, cx);
                 }
             })
             .ok();
         }));
     }
 
-    fn show(&mut self, applied: Applied, all: Shown, unique: Shown, cx: &mut Context<Self>) {
+    fn show(&mut self, applied: Applied, shown: Printings, untyped: Option<Printings>, cx: &mut Context<Self>) {
         self.total = applied.index.total();
         self.names = applied.index.names();
-        self.shown = all;
-        self.unique = unique;
+        self.shown = shown.all;
+        self.unique = shown.unique;
+        self.untyped = untyped;
         self.filtering.showing = Some(applied);
         if self.data.loaded {
-            // The filter's own notice changes nothing here (`refilter`).
-            let counts = (self.shown.len(), self.total);
-            self.filters.update(cx, |filters, cx| filters.set_counts(counts, cx));
+            self.tell_counts(cx);
         }
         cx.notify();
     }

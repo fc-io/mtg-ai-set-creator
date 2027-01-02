@@ -121,7 +121,8 @@ fn the_dropdown_works_by_keys_and_a_long_one_by_typing(cx: &mut TestAppContext) 
     cx.simulate_keystrokes("down enter");
     settle(cx);
     assert_eq!(chosen(&view, "Many", cx), ["ALP", "S07"]);
-    assert_eq!(shown(&view, "Many", cx), (vec!["S07:one".into(), "ALP:bolt".into(), "ALP:bear".into()], (3, 32)));
+    // Of three cards: the thirty sets' One is one card, shown once.
+    assert_eq!(shown(&view, "Many", cx), (vec!["S07:one".into(), "ALP:bolt".into(), "ALP:bear".into()], (3, 3)));
     // Escape closes it and Enter opens it again.
     cx.simulate_keystrokes("escape");
     settle(cx);

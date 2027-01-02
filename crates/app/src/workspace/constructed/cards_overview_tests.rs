@@ -203,3 +203,43 @@ fn the_view_stays_on_its_first_card_when_cards_above_it_go(cx: &mut TestAppConte
     settle(vcx);
     assert_eq!(grid.read_with(vcx, |o, _| o.top_key()), Some(top));
 }
+
+#[gpui_kit::test]
+fn the_mana_cost_overview_counts_as_the_cards_overview_shows(cx: &mut TestAppContext) {
+    let (_dir, library) = reprints();
+    let brew = library.sets().0.get("BRW").unwrap().path.clone();
+    fs::write(brew.join("card/bear.toml"), "name='Bear'\nmana_cost='{1}{G}'\ntype_line='Creature — Bear'").unwrap();
+    let (view, vcx) = window(cx, &library);
+    let (cards, source) = opened(&view, "Mixed", vcx);
+    view.update_in(vcx, |w, window, cx| {
+        w.open_collection_compare(std::path::Path::new("Mixed"), crate::compare_view::Kind::ManaCosts, window, cx)
+    });
+    settle(vcx);
+    let chart = view.read_with(vcx, |w, _| match w.active_item() {
+        Some(crate::workspace::TabItem::Compare(chart)) => chart.clone(),
+        _ => panic!("the Mana cost overview is open"),
+    });
+    let instants = |f: &mut card::filter::CardFilter| f.types = vec!["instant".into()];
+    cards.update(vcx, |o, cx| o.filters.update(cx, |f, cx| f.change(instants, cx)));
+    settle(vcx);
+    // Bolt once, Shock and Fizz, of four cards; the summary out of them.
+    let read = |vcx: &mut VisualTestContext| {
+        chart.read_with(vcx, |c, _| {
+            let summary = c.type_summary_shown().unwrap();
+            (c.one_printing(), c.counts(), summary.count.ours, summary.share.ours)
+        })
+    };
+    assert_eq!(read(vcx), (Some(true), (3, 4), 3., 0.75));
+    assert!(at_all(vcx, "compare-printings One printing per card"));
+    assert_eq!(cards.read_with(vcx, |o, cx| o.filters.read(cx).counts()), (3, 4), "the Filters tab's count too");
+    source.update(vcx, |s, cx| s.set_one_printing(false, cx));
+    settle(vcx);
+    // Every printing: three bolts, of six.
+    assert_eq!(read(vcx), (Some(false), (5, 6), 5., 5. / 6.));
+    assert!(at_all(vcx, "compare-printings Every printing"));
+}
+
+/// Whether `selector` is drawn.
+fn at_all(vcx: &mut VisualTestContext, selector: &'static str) -> bool {
+    vcx.debug_bounds(selector).is_some()
+}

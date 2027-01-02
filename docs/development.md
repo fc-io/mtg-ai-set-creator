@@ -1095,7 +1095,9 @@ typed on scans only what the last one found (`CardFilter::narrows`).
 `Matcher::matches_prepared` judges by the prepared facts exactly as
 `CardFilter::matches` does: `filter_index_tests.rs` checks both against a
 copy of the old matching on made-up cards. The views share the result
-(`collection_filter::Shown`, keys by row, never copied); the overview's
+(`collection_filter::Shown`, keys by row, never copied), each printing and
+one per card, and with a type chosen also what the Mana cost overview's
+type summary is out of (`CardFilter::untyped`), from the same scan; the overview's
 selection looks a card's place up there, and the grid keeps the card first
 in view where it is when cards above it come or go. On the shared fixture's
 Legacy-sized pool (`card::fixtures::Spec::legacy`, 98,400 printings,
