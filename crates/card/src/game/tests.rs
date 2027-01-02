@@ -339,3 +339,25 @@ fn a_bots_plan_is_its_latest_standing_note() {
     assert_eq!(g.strategy(1), "Race.", "a plan taken back with its move is no plan");
     assert_eq!((g.strategy(0), g.strategy(9)), ("", ""));
 }
+
+/// A frozen card keeps what is drawn and played, every translation and
+/// face included, and none of the design notes or unknown fields; it
+/// holds no spare room, as a pool holds tens of thousands.
+#[test]
+fn a_frozen_card_keeps_what_is_drawn_in_no_more_room_than_it_needs() {
+    let mut rules = String::with_capacity(256);
+    rules.push_str("Flying");
+    let mut card =
+        Card { rules_text: Some(rules), archetype: vec!["WU".into()], ..card("Drake", "Creature — Drake") };
+    card.extra.insert("scryfall_rulings".into(), toml::Value::Array(vec!["2020-01-01: A ruling.".into()]));
+    let sv = crate::lang::Translation { name: Some("Drake på svenska".into()), ..Default::default() };
+    card.lang.insert("sv".into(), crate::lang::Translation { extra: card.extra.clone(), ..sv.clone() });
+    card.faces.push(crate::faces::Face { name: "Back".into(), lang: card.lang.clone(), ..Default::default() });
+    let frozen = setup::freeze(card.clone());
+    assert!(frozen.extra.is_empty() && frozen.archetype.is_empty());
+    assert_eq!(frozen.lang["sv"], sv);
+    assert_eq!(frozen.faces[0].lang["sv"], sv);
+    assert_eq!((frozen.name.as_str(), frozen.type_line.as_deref()), ("Drake", Some("Creature — Drake")));
+    let rules = frozen.rules_text.as_ref().unwrap();
+    assert_eq!((rules.as_str(), rules.capacity()), ("Flying", 6));
+}

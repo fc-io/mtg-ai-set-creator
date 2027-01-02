@@ -7,7 +7,7 @@
 //!
 //! 200 sets of 300 cards unless `POOL_SETS` and `POOL_CARDS` say otherwise;
 //! `POOL_OWN` of them a person's own sets (none by default, as a Legacy
-//! format's are all Magic sets).
+//! format's are all Magic sets), each card in `POOL_LANGS` languages (ten).
 //! The limits are rough, several times what this Mac takes, to catch a
 //! return of the old costs rather than to time the machine. The disk
 //! cache is warm throughout: the files were just written.
@@ -44,7 +44,11 @@ static ALLOCATOR: Counting = Counting;
 
 fn spec() -> Spec {
     let number = |name: &str, default: usize| std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(default);
-    Spec { own_sets: number("POOL_OWN", 0), ..Spec::of(number("POOL_SETS", 200), number("POOL_CARDS", 300)) }
+    Spec {
+        own_sets: number("POOL_OWN", 0),
+        languages: number("POOL_LANGS", card::fixtures::LANGUAGES.len()),
+        ..Spec::of(number("POOL_SETS", 200), number("POOL_CARDS", 300))
+    }
 }
 
 /// `f`'s result, printed with how long it took, which must be under `limit`.
@@ -55,6 +59,17 @@ fn timed<T>(what: &str, limit: Duration, f: impl FnOnce() -> T) -> T {
     println!("{what:<44} {:>9.1} ms", took.as_secs_f64() * 1000.0);
     assert!(took < limit, "{what} took {took:?}, over {limit:?}");
     out
+}
+
+/// `f` of each of `items` on 8 threads, in order.
+fn on_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let chunk = items.len().div_ceil(8).max(1);
+    std::thread::scope(|scope| {
+        let f = &f;
+        let threads: Vec<_> =
+            items.chunks(chunk).map(|part| scope.spawn(move || part.iter().map(f).collect::<Vec<R>>())).collect();
+        threads.into_iter().flat_map(|thread| thread.join().unwrap()).collect()
+    })
 }
 
 #[test]
@@ -71,11 +86,26 @@ fn a_legacy_sized_pool_loads_and_checks_in_time() {
         .sum();
     println!("{} sets × {} cards, {:.0} MB of card files", spec.sets, spec.cards, bytes as f64 / 1e6);
 
+    // What a load is made of: reading the files, and parsing them.
+    let files: Vec<std::path::PathBuf> = big.roots.iter().flat_map(|root| card::project::card_files(root)).collect();
+    let texts: Vec<String> = timed("reading every card file, 8 threads", Duration::from_secs(60), || {
+        on_threads(&files, |file| String::from_utf8(card::platform::read_regular(file).unwrap()).unwrap())
+    });
+    timed("parsing every card file, 8 threads", Duration::from_secs(60), || {
+        on_threads(&texts, |text| card::Card::from_toml(text).unwrap())
+    });
+    drop(texts);
+
     let before = IN_USE.load(Ordering::Relaxed);
     let pool = timed("Pool::load", Duration::from_secs(120), || Pool::load(&big.sets, &big.codes));
     let held = IN_USE.load(Ordering::Relaxed) - before;
     let cards = pool.iter().count();
     println!("{cards} cards, {:.1} MB held, {} bytes a card", held as f64 / 1e6, held / cards.max(1) as isize);
+    println!(
+        "a Card is {} bytes itself, a Translation {}",
+        std::mem::size_of::<card::Card>(),
+        std::mem::size_of::<card::lang::Translation>()
+    );
     assert!(cards >= spec.sets * spec.cards * 9 / 10, "{cards}");
 
     timed("Pool::load_unstamped", Duration::from_secs(120), || Pool::load_unstamped(&big.sets, &big.codes));

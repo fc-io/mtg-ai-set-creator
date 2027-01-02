@@ -30,23 +30,92 @@ pub fn basic(index: usize) -> (String, Card) {
 }
 
 /// Preserve both faces and the rendering fields, not private design metadata.
+/// What is left out is let go of, and what is kept holds no spare room (a
+/// pool holds tens of thousands of these): a read text may have more room
+/// than it needs, and a table emptied keeps its room.
 pub(crate) fn freeze(mut card: Card) -> Card {
-    card.archetype.clear();
-    card.lore.clear();
+    card.archetype = Vec::new();
+    card.lore = Vec::new();
     card.flag = None;
     card.art_prompt = None;
-    for translation in card.lang.values_mut() {
-        translation.extra.clear();
+    card.extra = toml::Table::new();
+    for text in [
+        &mut card.layout,
+        &mut card.split_kind,
+        &mut card.meld_with,
+        &mut card.melds_into,
+        &mut card.mana_cost,
+        &mut card.color,
+        &mut card.border,
+        &mut card.frame_effect,
+        &mut card.type_line,
+        &mut card.rarity,
+        &mut card.set_symbol,
+        &mut card.collector_number,
+        &mut card.scryfall_id,
+        &mut card.art,
+        &mut card.card_image,
+        &mut card.art_style,
+        &mut card.artist,
+        &mut card.rules_text,
+        &mut card.flavor_text,
+        &mut card.power,
+        &mut card.toughness,
+        &mut card.loyalty,
+        &mut card.defense,
+    ] {
+        tight(text);
     }
-    card.extra.clear();
+    card.name.shrink_to_fit();
+    card.printed_art.shrink_to_fit();
+    frozen_translations(&mut card.lang);
     for face in &mut card.faces {
         face.art_prompt = None;
-        for translation in face.lang.values_mut() {
-            translation.extra.clear();
+        face.extra = toml::Table::new();
+        face.name.shrink_to_fit();
+        face.printed_art.shrink_to_fit();
+        for text in [
+            &mut face.scryfall_id,
+            &mut face.mana_cost,
+            &mut face.color,
+            &mut face.type_line,
+            &mut face.art,
+            &mut face.art_style,
+            &mut face.artist,
+            &mut face.rules_text,
+            &mut face.flavor_text,
+            &mut face.power,
+            &mut face.toughness,
+            &mut face.loyalty,
+            &mut face.defense,
+        ] {
+            tight(text);
         }
-        face.extra.clear();
+        frozen_translations(&mut face.lang);
     }
+    card.faces.shrink_to_fit();
     card
+}
+
+/// A card's or face's translations as [`freeze`] keeps them.
+fn frozen_translations(lang: &mut BTreeMap<String, crate::lang::Translation>) {
+    for translation in lang.values_mut() {
+        translation.extra = toml::Table::new();
+        for text in [
+            &mut translation.name,
+            &mut translation.type_line,
+            &mut translation.rules_text,
+            &mut translation.flavor_text,
+        ] {
+            tight(text);
+        }
+    }
+}
+
+fn tight(text: &mut Option<String>) {
+    if let Some(text) = text {
+        text.shrink_to_fit();
+    }
 }
 
 /// A draft seat's deck as built: its main deck plus the added basics.
