@@ -126,7 +126,11 @@ the earlier answer by color without another round of card checks. It doesn't ass
 just because they share words.
 
 The chat turn itself is separate from checking individual cards. Only
-cards that still need AI count toward the warning. If a search
+cards that still need AI count toward the warning. A card several sets
+print the same way (a Magic card's reprints) is checked once, and its
+answer is kept for every set with the same keywords, language and card
+types, so a set added to a collection later asks only about cards not
+checked yet. If a search
 would send **five or more messages**
 to AI, the agent sidebar opens and shows the card and message counts
 under your search before sending any. Click **Cancel**, **Allow Once**,

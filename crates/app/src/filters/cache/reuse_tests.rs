@@ -156,9 +156,13 @@ fn narrow_first_checks_only_the_rest_then_only_changed_inputs() {
     fs::remove_file(set.root.join("card/a.toml")).unwrap();
     let deleted = search(&store, &set, "/filter burn spells", &[]);
     assert_eq!(deleted.paths.len(), 2);
+    // Another folder with the same code has its own results; a card the
+    // AI was shown already, in any set alike, isn't asked about again.
     let other = project(&dir.path().join("TWO"), "TST");
     card(&other, "z", "One", "Instant", "{R}");
-    search(&store, &other, "/filter burn spells", &["One"]);
+    card(&other, "y", "Uno", "Instant", "{R}");
+    let twin = search(&store, &other, "/filter burn spells", &["Uno"]);
+    assert!(twin.paths.iter().any(|(path, hit)| path.ends_with("z.toml") && hit.why == "One: burn spells"));
     for reminder in ["Draw a card.", "Discard a card."] {
         fs::write(
             set.root.join("set.toml"),
@@ -243,7 +247,8 @@ fn mixed_collection_gates_just_the_misses_and_editor_adds_only_tokens() {
     for (set, code) in sets.iter().zip(["ONE", "TWO"]) {
         library.register(&[Candidate { name: code.into(), code: code.into(), path: set.root.clone() }]).unwrap();
         card(set, "known", "Known", "Instant", "{U}");
-        search(&store, set, q, &["Known"]);
+        // The second set's is the first's card: asked about once.
+        search(&store, set, q, if code == "ONE" { &["Known"] } else { &[] });
         for i in 0..if code == "ONE" { 64 } else { 65 } {
             card(set, &format!("c{i}"), &format!("{code} {i}"), "Instant", "{R}");
         }
@@ -337,4 +342,52 @@ fn cached_replay_needs_the_saved_question_current_inputs_and_all_answers() {
     fs::write(&file, original).unwrap();
     card(&set, "blue", "Blue", "Instant", "{U}");
     assert!(replay("red burn spells").is_none(), "changed snapshot even with the same red cards");
+}
+
+/// A card several sets of a collection print is asked about once, and the
+/// approval counts the cards asked about; a set added later with them asks
+/// nothing, and one whose keywords differ asks again.
+#[test]
+fn reprints_are_asked_about_once_across_sets() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    let codes = ["ONE", "TWO", "NEW", "KEY"];
+    let sets = codes.map(|code| project(&dir.path().join(code), code));
+    for (set, code) in sets.iter().zip(codes) {
+        library.register(&[Candidate { name: code.into(), code: code.into(), path: set.root.clone() }]).unwrap();
+        for i in 0..80 {
+            card(set, &format!("c{i}"), &format!("Shared {i}"), "Instant", "{R}");
+        }
+    }
+    card(&sets[0], "own", "Only One", "Instant", "{R}");
+    fs::write(sets[3].root.join("set.toml"), "name='KEY'\ncode='KEY'\n[[keywords]]\nname='Study'\nreminder='Draw.'")
+        .unwrap();
+    library.new_collection(&["ONE".into(), "TWO".into()], Some("Both")).unwrap();
+    let both = AgentContext {
+        play: Some(Box::new(PlayContext::of_library(&library, Some("Both")).unwrap())),
+        ..Default::default()
+    };
+    let q = "/filter burn spells";
+    let (send, recv) = mpsc::unbounded();
+    let codex = Choice::new(Engine::Codex, "");
+    let run = store.search_with(&both, request(q), &codex, send, async |_, cards, progress| {
+        // 161 cards in the two sets, 81 different ones: 3 messages, no question.
+        assert_eq!(cards.len(), 81);
+        for _ in cards.chunks(card_filter::BATCH_SIZE) {
+            progress.complete();
+        }
+        Ok(cards.iter().map(|c| Some(c.name.clone())).collect())
+    });
+    let (found, _) = block_on(run).unwrap().unwrap();
+    assert_eq!(found.paths.len(), 161);
+    assert!(found.paths.contains_key(Path::new("TWO:c7")) && found.paths[Path::new("TWO:c7")].why == "Shared 7");
+    let events: Vec<Event> = block_on(recv.collect());
+    assert!(events.iter().all(|event| matches!(event, Event::Progress { total: 3, .. })), "no approval asked");
+    assert_eq!(search(&store, &sets[2], q, &[]).paths.len(), 80, "a set added later asks nothing");
+    let names: Vec<String> = (0..80).map(|i| format!("Shared {i}")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut sorted = names.clone();
+    sorted.sort_by_key(|name| format!("card/c{}.toml", &name[7..]));
+    search(&store, &sets[3], q, &sorted);
 }

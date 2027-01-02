@@ -15,6 +15,8 @@ use std::path::{Path, PathBuf};
 
 mod history;
 pub(crate) use history::{Recent, Status};
+#[cfg(test)]
+mod perf_tests;
 mod reuse;
 #[cfg(test)]
 mod reuse_tests;
@@ -83,6 +85,10 @@ struct Input {
     stamp: String,
     legacy_stamp: Option<String>,
     rules: String,
+    /// What of the set a card's answer depends on besides the card: its
+    /// keywords, language and card types, not its name or code, so sets
+    /// alike share answers ([`reuse::Shared`]).
+    shared_rules: String,
     ids: Vec<CardId>,
     cards: Vec<Card>,
 }
@@ -104,6 +110,19 @@ impl Source {
     }
 
     fn read(&self) -> Result<Input> {
+        self.snapshot(true)
+    }
+
+    /// [`Input::stamp`] of the set as its files are now: each card file read
+    /// and hashed as [`Self::read`] does, none parsed; for telling whether a
+    /// snapshot is still current.
+    fn stamp(&self) -> Result<String> {
+        Ok(self.snapshot(false)?.stamp)
+    }
+
+    /// The set's cards as a search reads them, with their stamps; the cards
+    /// parsed only when `parse`.
+    fn snapshot(&self, parse: bool) -> Result<Input> {
         let mut set = linked::load_set(&self.root)?;
         let mut ids = card::card_ids::ids(&self.root);
         ids.sort_by(|a, b| a.rel.cmp(&b.rel));
@@ -113,6 +132,9 @@ impl Source {
         // Neither the merged dictionary nor custom card types serialize with the set.
         let extra = serde_json::to_vec(&(&set.locale.fingerprint, set.card_types.source()))?;
         let rules = hash.clone().update(&extra).finalize().to_hex().to_string();
+        let mut shared = blake3::Hasher::new();
+        shared.update(&serde_json::to_vec(&set.keywords)?).update(&extra);
+        let shared_rules = shared.finalize().to_hex().to_string();
         // Keep the search aware of keyword meaning even when reminder text is hidden for space.
         for keyword in &mut set.keywords {
             keyword.auto_reminder = true;
@@ -123,6 +145,9 @@ impl Source {
             let text = linked::read(&id.path)
                 .with_context(|| format!("Can't check {}. Check the file and linked-folder permissions.", id.rel))?;
             hash.update(&serde_json::to_vec(&(&id.rel, &text))?);
+            if !parse {
+                continue;
+            }
             let mut card = set.parse_card(&text).with_context(|| format!("Can't read {}.", id.rel))?;
             card.auto_reminder = Some(true);
             let shown = card::lang::shown::with_shown_rules(&card, &set);
@@ -133,7 +158,7 @@ impl Source {
         let legacy_stamp = (set.locale.is_english() && set.card_types == Default::default())
             .then(|| hash.finalize().to_hex().to_string());
         let stamp = hash.update(&extra).finalize().to_hex().to_string();
-        Ok(Input { stamp, legacy_stamp, rules, ids, cards })
+        Ok(Input { stamp, legacy_stamp, rules, shared_rules, ids, cards })
     }
 }
 
@@ -169,7 +194,7 @@ impl Matches {
     pub fn invalid(&self) -> Vec<PathBuf> {
         self.portions
             .iter()
-            .filter(|part| !part.source.read().is_ok_and(|data| data.stamp == part.stamp))
+            .filter(|part| !part.source.stamp().is_ok_and(|stamp| stamp == part.stamp))
             .map(|part| part.source.root.clone())
             .collect()
     }
@@ -257,9 +282,10 @@ impl Store {
             return None;
         }
         let query = Query::parse(&request.query);
+        let mut shared = reuse::Shared::default();
         let mut portions = Vec::new();
         for source in Self::sources(context).ok()? {
-            let part = self.prepare(source, request, choice, &query).ok()?;
+            let part = self.prepare(source, request, choice, &query, &mut shared).ok()?;
             if !part.reused || !part.pending.is_empty() {
                 return None;
             }
@@ -270,7 +296,7 @@ impl Store {
             portions.push(portion);
         }
         // Recheck the snapshots together, just as a completed search does.
-        if portions.iter().any(|p| !p.source.read().is_ok_and(|input| input.stamp == p.stamp)) {
+        if portions.iter().any(|p| !p.source.stamp().is_ok_and(|stamp| stamp == p.stamp)) {
             return None;
         }
         Some(self.report(request.clone(), portions.len(), portions))
@@ -324,11 +350,25 @@ impl Store {
         );
         let sources = Self::sources(context)?;
         let query = Query::parse(&request.query);
+        let mut shared = reuse::Shared::default();
         let mut parts = sources
             .into_iter()
-            .map(|source| self.prepare(source, &request, choice, &query))
+            .map(|source| self.prepare(source, &request, choice, &query, &mut shared))
             .collect::<Result<Vec<_>>>()?;
-        let cards: Vec<_> = parts.iter().flat_map(|part| part.pending.iter().map(|&i| &part.data.cards[i])).collect();
+        // A card several sets print (or one set twice) is asked about once:
+        // the same input, the same answer ([`reuse::Prepared::keys`]).
+        let mut asked: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+        let mut cards: Vec<&Card> = Vec::new();
+        let mut which: Vec<Vec<usize>> = Vec::with_capacity(parts.len());
+        for part in &parts {
+            let own = part.pending.iter().map(|&i| {
+                *asked.entry(part.key(i)).or_insert_with(|| {
+                    cards.push(&part.data.cards[i]);
+                    cards.len() - 1
+                })
+            });
+            which.push(own.collect());
+        }
         let Some(total) = approved(cards.len(), &events).await else { return Ok(None) };
         if total > 0 {
             if events.unbounded_send(Event::Progress { completed: 0, total }).is_err() {
@@ -337,20 +377,27 @@ impl Store {
             let progress = Progress { events: events.clone(), total, completed: Default::default() };
             let answers = classify(&query.base, &cards, progress).await?;
             ensure!(answers.len() == cards.len(), "Incomplete card search.");
-            let mut answers = answers.into_iter();
-            for part in &mut parts {
-                part.complete(&mut answers);
+            for (part, which) in parts.iter_mut().zip(which) {
+                part.complete(&mut which.into_iter().map(|at| answers[at].clone()));
             }
-        }
-        // Validate every snapshot before writing any result or changing the view.
-        for part in &parts {
-            ensure!(
-                part.source.read()?.stamp == part.data.stamp,
-                "The cards changed during the search. Run the filter again."
-            );
+            // Validate every snapshot before writing any result or changing
+            // the view: the files may have changed while the AI answered.
+            // (Nothing asked, the snapshots are the ones just read.)
+            for part in &parts {
+                ensure!(
+                    part.source.stamp()? == part.data.stamp,
+                    "The cards changed during the search. Run the filter again."
+                );
+            }
         }
         if total > 0 && events.is_closed() {
             return Ok(None);
+        }
+        for part in &parts {
+            part.share(&mut shared);
+        }
+        if let Err(error) = shared.save() {
+            eprintln!("mtg-ai-set-creator: the card filter's shared answers: {error:#}");
         }
         let reused = parts.iter().filter(|p| p.reused).count();
         let portions = parts.into_iter().map(reuse::Prepared::finish).collect::<Result<Vec<_>>>()?;
