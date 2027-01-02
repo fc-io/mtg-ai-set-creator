@@ -33,7 +33,7 @@ pub(super) enum Step {
 impl Workspace {
     /// The agent's context: the library as its folder and
     /// [`Self::play_context`], its cards not read yet
-    /// ([`PlayContext::load`]).
+    /// ([`PlayContext::load`]) unless a view has them already.
     pub(in crate::workspace) fn constructed_context(&self, cx: &App) -> AgentContext {
         AgentContext { root: self.root(cx), play: Some(Box::new(self.play_context(cx))), ..Default::default() }
     }
@@ -61,6 +61,8 @@ impl Workspace {
             main: deck.main,
             flagged: deck.flagged,
         };
+        let collection = self.active_collection(cx);
+        let (pool, pool_sets) = self.read_pool(collection.as_deref(), cx).unzip();
         PlayContext {
             root: self.root(cx),
             sets: self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default(),
@@ -77,11 +79,29 @@ impl Workspace {
             message: String::new(),
             question: None,
             swap: None,
-            collection: self.active_collection(cx),
+            collection,
             open,
             tabs,
-            pool: Default::default(),
+            pool: pool.unwrap_or_default(),
+            pool_sets,
         }
+    }
+
+    /// The cards of the collection in `folder` a view has read already, with
+    /// the sets they were read from, for the agent to take while they are as
+    /// read ([`crate::agent::play::pools::current`]): the open deck's, else
+    /// another open deck's of it, else the collection's card overview's.
+    fn read_pool(&self, folder: Option<&str>, cx: &App) -> Option<(Arc<card::play::Pool>, card::play::Sets)> {
+        let folder = folder?;
+        let of_deck = |view: &Entity<DeckView>| {
+            let view = view.read(cx);
+            let key = view.key()?;
+            let own = split_key(key).is_some_and(|(own, _)| own == folder) && !view.pool.codes().is_empty();
+            own.then(|| (view.pool.clone(), view.sets.clone()))
+        };
+        let views = self.active_deck(cx).into_iter().chain(self.open_deck_views().into_iter().map(|(_, view)| view));
+        let overview = || self.constructed.as_ref()?.pools.get(folder)?.upgrade()?.read(cx).read_pool();
+        views.filter_map(|view| of_deck(&view)).next().or_else(overview)
     }
 
     /// Refuses `actions` that aren't this workspace's: a set's in Play Mode,

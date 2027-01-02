@@ -343,24 +343,24 @@ fn the_budget_trims_from_the_lowest_priority_up() {
     let trimmed =
         |plan: &Plan| -> Vec<&str> { plan.sections.iter().filter(|s| s.trimmed.is_some()).map(|s| s.key).collect() };
     // Within the budget: nothing changes.
-    let plan = fit(parts(), 500, 20_000);
+    let plan = fit(&parts(), 500, 20_000);
     assert!(trimmed(&plan).is_empty() && plan.used() == 18_500);
     // A little over: the last of the rest goes first, with a note.
-    let plan = fit(parts(), 500, 18_000);
+    let plan = fit(&parts(), 500, 18_000);
     assert_eq!(trimmed(&plan), ["wording"]);
     assert!(plan.sections.iter().find(|s| s.key == "wording").unwrap().text.contains("left out to fit"));
     // More: all the rest, then the lore digest, then the card list's
     // grouped form, which fits.
-    let plan = fit(parts(), 500, 12_000);
+    let plan = fit(&parts(), 500, 12_000);
     assert_eq!(trimmed(&plan), ["cards", "lore", "art styles", "wording"]);
     assert_eq!(size(&plan, "cards"), 2_000);
     // More still: the card list's names only.
-    let plan = fit(parts(), 500, 9_500);
+    let plan = fit(&parts(), 500, 9_500);
     assert_eq!(size(&plan, "cards"), 500, "{}", plan.summary());
     assert!(!trimmed(&plan).contains(&"goals"));
     // Much more: the card list, the goals and the rules go too; never the
     // request's own cards.
-    let plan = fit(parts(), 500, 7_000);
+    let plan = fit(&parts(), 500, 7_000);
     assert_eq!(size(&plan, "relevant"), 4_000);
     assert_eq!(size(&plan, "open card"), 1_000);
     assert!(trimmed(&plan).contains(&"rules") && trimmed(&plan).contains(&"goals"), "{}", plan.summary());

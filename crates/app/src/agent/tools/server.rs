@@ -39,6 +39,12 @@ pub fn run_cli(args: &[String]) {
         eprintln!("{} isn't {what} (no {file})", root.display());
         std::process::exit(2);
     }
+    // A big format's cards take long to read: read them while the model
+    // reads its request, for its first call to find them read (or wait
+    // for the rest).
+    if let Scope::Collection { library, folder } = scope.clone() {
+        std::thread::spawn(move || super::calls::read_ahead(&library, folder.as_deref()));
+    }
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     if let Err(err) = serve(&scope, stdin.lock(), stdout.lock()) {
@@ -181,9 +187,18 @@ fn tools_of(scope: &Scope) -> Vec<Value> {
     tools.retain(|tool| tool["name"].as_str().is_some_and(|name| scope.tools().contains(&name)));
     if matches!(scope, Scope::Collection { .. }) {
         for tool in &mut tools {
-            tool["description"] = match tool["name"].as_str() {
-                Some("read_card") => "A card of the open format's sets: its whole TOML file, by its key (SWE:shock, in file) or name.",
-                Some("search_cards") => "The cards of the open format's sets that match every filter given, a line each: card (as decks name it) | name | cost (mana value) | type | rarity | P/T | rules.",
+            let name = tool["name"].as_str().map(str::to_owned);
+            tool["description"] = match name.as_deref() {
+                Some("read_card") => {
+                    "A card of the open format's sets: its whole TOML file, by its key (SWE:shock, in file) or name."
+                }
+                Some("search_cards") => {
+                    let properties = &mut tool["inputSchema"]["properties"];
+                    properties["set"] = json!({"type": "string", "description": "Only this set's printings."});
+                    // What a search's last line says.
+                    properties["page"] = json!({"type": "integer", "minimum": 1});
+                    "The open format's cards matching every filter (none: all), a line each, a reprint once."
+                }
                 _ => continue,
             }
             .into();

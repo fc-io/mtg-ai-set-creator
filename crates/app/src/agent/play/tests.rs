@@ -6,6 +6,7 @@ use card::decks::{DeckFile, Part};
 use card::play::{Candidate, Library, PlayChange};
 
 use super::*;
+use crate::agent::AgentContext;
 use crate::agent::actions::parse_reply;
 use crate::agent::apply_files::{Outcome, apply};
 use crate::agent::{AgentAction, AgentReply, check as repair, prompt};

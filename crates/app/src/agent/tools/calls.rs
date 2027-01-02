@@ -134,33 +134,6 @@ impl Set {
         Ok(Set { root, meta, cards })
     }
 
-    /// The cards of a format's sets together, tokens left out, each named
-    /// as decks name it (`SWE:shock`). The library is only read.
-    fn load_collection(library: &Path, folder: Option<&str>) -> anyhow::Result<Set> {
-        let library = card::play::Library::at(library);
-        let (sets, _) = library.sets();
-        let collections = library.collections().0.list;
-        let mut codes: Vec<String> = match folder {
-            Some(folder) => library.collection(folder)?.format.sets,
-            None => collections.into_iter().flat_map(|collection| collection.format.sets).collect(),
-        };
-        codes.sort();
-        codes.dedup();
-        let mut all = Set { root: library.root().to_path_buf(), meta: SetMeta::default(), cards: Vec::new() };
-        for (code, root) in sets.roots_of(&codes) {
-            let ids = card::card_ids::ids(&root);
-            let Ok(set) = Set::load(&root) else { continue };
-            for file in set.cards {
-                let is_token = file.card.as_ref().is_some_and(card::game::setup::is_token);
-                let id = ids.iter().find(|id| file_name(&id.path) == file.name);
-                if let Some(id) = id.filter(|_| !is_token) {
-                    all.cards.push(CardFile { name: format!("{code}:{}", id.id), ..file });
-                }
-            }
-        }
-        Ok(all)
-    }
-
     /// The card a `file` (`bolt.toml`, `card/red/bolt.toml`) or `name`
     /// names: a file name first, then a card name (any case, accents folded).
     fn find(&self, file: Option<&str>, name: Option<&str>) -> anyhow::Result<&CardFile> {
@@ -237,8 +210,8 @@ pub fn told(scope: &Scope, name: &str, args: &Value, reader: For) -> anyhow::Res
         Scope::Collection { library, folder } => (library, folder.as_deref()),
     };
     let text = match name {
-        "read_card" => read_card(&Set::load_collection(library, folder)?, args)?,
-        "search_cards" => search_cards(&Set::load_collection(library, folder)?, args)?,
+        "read_card" => super::format_cards::read_card(&super::format_cards::Cards::load(library, folder)?, args)?,
+        "search_cards" => super::format_cards::search(&super::format_cards::Cards::load(library, folder)?, args)?,
         "read_decks" => super::play::read_decks(library, folder, args, reader)?,
         "read_comments" => super::comments::decks(library, folder, args, reader)?,
         "read_history" => super::history::library(library, folder, args, reader)?,
@@ -249,6 +222,13 @@ pub fn told(scope: &Scope, name: &str, args: &Value, reader: For) -> anyhow::Res
         other => bail!("There is no tool {other}."),
     };
     Ok(bound(&text, MAX_OUTPUT))
+}
+
+/// Reads the cards the tools of the collection in `folder` of the library
+/// at `library` look in, and what they make of them, for the calls to come
+/// ([`crate::agent::play::pools`] keeps them).
+pub fn read_ahead(library: &Path, folder: Option<&str>) {
+    let _ = super::format_cards::Cards::load(library, folder);
 }
 
 /// [`call_in`] a set, for the tests.
@@ -391,7 +371,7 @@ pub(super) fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key)?.as_str().map(str::trim).filter(|value| !value.is_empty())
 }
 
-fn limit(args: &Value) -> usize {
+pub(super) fn limit(args: &Value) -> usize {
     args.get("limit").and_then(Value::as_u64).map_or(DEFAULT_RESULTS, |n| n as usize).clamp(1, MAX_RESULTS)
 }
 
@@ -401,8 +381,9 @@ fn read_card(set: &Set, args: &Value) -> anyhow::Result<String> {
     Ok(format!("# {}{note}\n```toml\n{}\n```", file.name, file.text.trim_end()))
 }
 
-/// The card's line, as the request's card list has it (shorter).
-fn card_line(file: &CardFile, card: &Card) -> String {
+/// The card's line, as the request's card list has it (shorter), named
+/// `name` (its file, or its key).
+pub(super) fn card_line(name: &str, card: &Card) -> String {
     let field = |value: &Option<String>| value.clone().unwrap_or_default();
     let pt = match (&card.power, &card.toughness, &card.loyalty) {
         (Some(p), Some(t), _) => format!("{p}/{t}"),
@@ -419,7 +400,7 @@ fn card_line(file: &CardFile, card: &Card) -> String {
     };
     format!(
         "{} | {} | {} | {} | {} | {} | {}",
-        file.name,
+        name,
         card.full_name(),
         cost,
         field(&card.type_line),
@@ -429,25 +410,60 @@ fn card_line(file: &CardFile, card: &Card) -> String {
     )
 }
 
-/// Every face's text, lower case and accents folded, for searching.
-fn searchable(card: &Card, field: impl Fn(&Card) -> Option<String>) -> String {
-    let faces: Vec<String> = card.face_cards().iter().map(|face| field(face).unwrap_or_default()).collect();
-    card::fold::fold(&faces.join("\n")).to_lowercase()
+/// What a search reads of a card, every face's, lower case and accents
+/// folded: taken once for a card a format's many searches look at.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Searchable {
+    /// Its faces' names.
+    name: String,
+    /// Its faces' names and rules text.
+    text: String,
+    kind: String,
+    rules: String,
+    /// WUBRG letters of all its faces' colors.
+    colors: String,
+    mana_value: u64,
+    /// Its whole name and its front's, for finding it by name.
+    pub(super) full: String,
+    pub(super) front: String,
 }
 
-/// The colors of all its faces ([`Card::colors`]) as WUBRG letters: a
-/// search finds a card by either side, as Scryfall's does.
-fn color_letters(card: &Card) -> String {
-    let mut colors: Vec<_> = card.face_cards().iter().flat_map(Card::colors).collect();
-    colors.sort();
-    colors.dedup();
-    colors.into_iter().map(|color| color.letter()).collect()
+impl Searchable {
+    pub(super) fn of(card: &Card) -> Searchable {
+        let faces = card.each_face();
+        let all = |field: &dyn Fn(&Card) -> Option<String>| {
+            let faces: Vec<String> = faces.iter().map(|face| field(face).unwrap_or_default()).collect();
+            fold(&faces.join("\n"))
+        };
+        let mut colors: Vec<_> = faces.iter().flat_map(|face| face.colors()).collect();
+        colors.sort();
+        colors.dedup();
+        Searchable {
+            name: all(&|c| Some(c.name.clone())),
+            text: all(&|c| Some(format!("{}\n{}", c.name, c.rules_text.clone().unwrap_or_default()))),
+            kind: all(&|c| c.type_line.clone()),
+            rules: all(&|c| c.rules_text.clone()),
+            colors: colors.into_iter().map(|color| color.letter()).collect(),
+            mana_value: u64::from(card.mana_value()),
+            full: fold(&card.full_name()),
+            front: fold(&card.name),
+        }
+    }
+
+    /// Whether `name` (folded) is its name, its front's or a face's.
+    pub(super) fn is_named(&self, wanted: &str) -> bool {
+        self.full == wanted || self.front == wanted || self.full.split(" // ").any(|face| face == wanted)
+    }
 }
 
-/// Whether `card` has the colors `wanted` asks for: WUBRG letters (the
-/// card has each), `colorless` or `multicolor`.
-fn color_matches(card: &Card, wanted: &str) -> bool {
-    let have = color_letters(card);
+/// `text` lower case and accents folded.
+fn fold(text: &str) -> String {
+    card::fold::fold(text).to_lowercase()
+}
+
+/// Whether a card of the colors `have` (WUBRG letters) has those `wanted`
+/// asks for: WUBRG letters (the card has each), `colorless` or `multicolor`.
+fn color_matches(have: &str, wanted: &str) -> bool {
     match wanted.trim().to_lowercase().as_str() {
         "c" | "colorless" => have.is_empty(),
         "m" | "multicolor" | "multicolored" | "gold" => have.len() > 1,
@@ -481,24 +497,26 @@ impl Filter {
     }
 
     pub(super) fn takes(&self, card: &Card) -> bool {
-        self.name.as_ref().is_none_or(|name| searchable(card, |c| Some(c.name.clone())).contains(name))
-            && self.text.as_ref().is_none_or(|text| {
-                searchable(card, |c| Some(format!("{}\n{}", c.name, c.rules_text.clone().unwrap_or_default())))
-                    .contains(text)
-            })
-            && self.kind.as_ref().is_none_or(|kind| searchable(card, |c| c.type_line.clone()).contains(kind))
-            && self.keyword.as_ref().is_none_or(|keyword| searchable(card, |c| c.rules_text.clone()).contains(keyword))
-            && (self.rarity.as_ref())
-                .is_none_or(|rarity| card.rarity.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(rarity)))
-            && self.color.as_ref().is_none_or(|color| color_matches(card, color))
-            && self.mana_value.is_none_or(|mv| u64::from(card.mana_value()) == mv)
+        self.matches(&Searchable::of(card), card.rarity.as_deref().into_iter())
+    }
+
+    /// [`Self::takes`] of a card as [`Searchable`] has it, whose printings
+    /// have `rarities` (one that has the rarity asked for is enough).
+    pub(super) fn matches<'a>(&self, card: &Searchable, mut rarities: impl Iterator<Item = &'a str>) -> bool {
+        self.name.as_ref().is_none_or(|name| card.name.contains(name))
+            && self.text.as_ref().is_none_or(|text| card.text.contains(text))
+            && self.kind.as_ref().is_none_or(|kind| card.kind.contains(kind))
+            && self.keyword.as_ref().is_none_or(|keyword| card.rules.contains(keyword))
+            && self.color.as_ref().is_none_or(|color| color_matches(&card.colors, color))
+            && self.mana_value.is_none_or(|mv| card.mana_value == mv)
+            && (self.rarity.as_ref()).is_none_or(|rarity| rarities.any(|r| r.eq_ignore_ascii_case(rarity)))
     }
 }
 
 fn search_cards(set: &Set, args: &Value) -> anyhow::Result<String> {
     let filter = Filter::of(args);
     let found: Vec<String> =
-        set.parsed().filter(|(_, card)| filter.takes(card)).map(|(file, card)| card_line(file, card)).collect();
+        set.parsed().filter(|(_, card)| filter.takes(card)).map(|(file, card)| card_line(&file.name, card)).collect();
     if found.is_empty() {
         return Ok("No cards match.".into());
     }

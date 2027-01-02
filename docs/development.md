@@ -1821,6 +1821,16 @@ was made two or three times a message. `agent/perf_tests.rs` times each step on 
 fixture and a 400-card set, profiles prompt building and writes prompts
 to compare two builds byte for byte (ignored; run alone in release, with
 `GIT_COUNT_FILE` and a counting `git` on the `PATH` to count git runs).
+`agent/play/perf_tests.rs` does the same for Constructed on a synthetic
+library (200 sets of 300 cards, three in five of them reprints, each file
+with ten translations): the format's cards for a message, the request's
+parts, the lookup tools, the names an answer gives and the repair check.
+The pool is read once and kept while it is as read (`agent/play/pools.rs`),
+and what a request makes of it once for the pool (`agent/play/index.rs`):
+there, a message's cards went from 15.5 s to 0.2 s (a `stat` of each file),
+its parts from 1.1 s to 0.03 s, a tool call from 22 to 51 s to 0.2 to 0.4 s,
+and the check of three decks an answer wrote from 66 s to 0.26 s. The tool
+server's process reads its pool once, starting as it starts.
 
 ## Tests
 

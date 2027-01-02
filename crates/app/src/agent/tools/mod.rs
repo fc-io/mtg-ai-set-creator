@@ -17,6 +17,7 @@
 pub mod calls;
 mod comments;
 mod compare;
+mod format_cards;
 pub(crate) mod history;
 mod play;
 pub(crate) use play::names;

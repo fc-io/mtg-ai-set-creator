@@ -2616,10 +2616,20 @@ decks, the other decks open in tabs, the open format's cards, a line each,
 those most like the message whole ([the same ranking](#choosing-what-goes-in-full);
 with no color named, the open deck's colors), and the open deck: each
 card's text, how its sections are laid out, its notes, the facts the app counts (lands, curve, colors,
-mana symbols, what Suggest Lands would give) and its checks. The [size
+mana symbols, what Suggest Lands would give) and its checks. A card several
+of the format's sets print (the same name, cost, type, stats and rules) is one
+line and goes in whole once, the other sets at the end of its line. The [size
 budget](#choosing-what-goes-in-full) is a set's, by the format's cards: a
 collection of several big sets has its list shortened to names and costs, then
-to keys.
+to keys; a format too big for even that (Legacy, Vintage) gets its cards
+counted by color, card type and set instead, and the agent looks them up with
+`search_cards` (without filters it lists every card, a page at a time).
+
+The format's cards are read once and kept while their files are as they were
+(`agent/play/pools.rs`): a request takes the cards the open deck or the
+collection's card overview has read already, and the next message, the repair
+round, a big job's rounds and the lookup tools the same ones; the card list and
+the ranking's facts are made once for them (`agent/play/index.rs`).
 
 **Reading any deck.** Of a deck that isn't open the request has only its name
 and size; the agent reads it with a [lookup tool](#tools) when it matters, so
@@ -2631,7 +2641,7 @@ read-only:
 
 | Tool | What it answers |
 | --- | --- |
-| `search_cards`, `read_card` | As in a set, over the cards of the open format's sets |
+| `search_cards`, `read_card` | As in a set, over the cards of the open format's sets: a reprint is one line, with the other sets that print it; `set` keeps one set's printings, `page` goes on past the first `limit` |
 | `read_decks` | One deck of the library whole, as the request has the open one; up to eight side by side (cards, lands, curve, mean mana value, colors, the cards they share); or, asked for none, a line on every deck with the app's checks |
 | `draw_odds` | How likely a deck is to have drawn what is wanted by a turn ([below](#decks)) |
 | `read_comments` | A deck's whole review thread, or which decks are flagged or have comments |

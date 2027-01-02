@@ -195,7 +195,7 @@ impl Parts {
     /// The sections after the budget, with `request_chars` for the
     /// thread and the message.
     pub fn plan(&self, request_chars: usize) -> Plan {
-        let plan = super::prompt_parts::fit(self.sections.clone(), request_chars, self.budget);
+        let plan = super::prompt_parts::fit(&self.sections, request_chars, self.budget);
         Plan { kind: self.kind, effort: self.effort, ..plan }
     }
 

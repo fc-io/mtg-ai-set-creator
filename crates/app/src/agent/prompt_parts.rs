@@ -149,6 +149,23 @@ impl Section {
     pub fn chars(&self) -> usize {
         self.text.chars().count()
     }
+
+    /// A copy without its smaller forms, which only the budget reads.
+    fn without_forms(&self) -> Section {
+        Section {
+            key: self.key,
+            label: self.label,
+            text: self.text.clone(),
+            stable: self.stable.clone(),
+            always: self.always,
+            per_message: self.per_message,
+            priority: self.priority,
+            smaller: Vec::new(),
+            trimmed: self.trimmed,
+            skipped: self.skipped,
+            unchanged: self.unchanged,
+        }
+    }
 }
 
 /// The request's parts after the budget: the context's sections in order,
@@ -231,44 +248,41 @@ pub fn left_out_note(label: &str, chars: usize) -> String {
 /// (the last one in the prompt among equals) goes in its next smaller
 /// form, then is left out with a note ([`left_out_note`]); parts of
 /// [`Priority::Relevant`] and the thread and message stay as they are.
-pub fn fit(mut sections: Vec<Section>, request_chars: usize, budget: usize) -> Plan {
-    let total = |sections: &[Section]| request_chars + sections.iter().map(Section::chars).sum::<usize>();
-    let mut order: Vec<usize> = (0..sections.len()).filter(|&ix| sections[ix].priority.trimmable()).collect();
+///
+/// The plan's parts are copies without their smaller forms, of which only
+/// the one the budget picks is copied, so a request's parts are planned as
+/// often as needed (what it sends, its record) without copying every form
+/// each time.
+pub fn fit(sections: &[Section], request_chars: usize, budget: usize) -> Plan {
+    let mut out: Vec<Section> = sections.iter().map(Section::without_forms).collect();
+    let mut sizes: Vec<usize> = out.iter().map(Section::chars).collect();
+    let mut order: Vec<usize> = (0..out.len()).filter(|&ix| out[ix].priority.trimmable()).collect();
     // Lowest priority first; among equals, the later in the prompt.
-    order.sort_by(|&a, &b| sections[b].priority.cmp(&sections[a].priority).then(b.cmp(&a)));
+    order.sort_by(|&a, &b| out[b].priority.cmp(&out[a].priority).then(b.cmp(&a)));
     for ix in order {
-        if total(&sections) <= budget {
+        let total = request_chars + sizes.iter().sum::<usize>();
+        if total <= budget {
             break;
         }
-        let section = &mut sections[ix];
+        let section = &mut out[ix];
         if section.text.is_empty() {
             continue;
         }
-        let from = section.trimmed.map_or(section.chars(), |trimmed| trimmed.from);
-        let over = total_without(&sections, ix, request_chars);
-        let section = &mut sections[ix];
+        let from = section.trimmed.map_or(sizes[ix], |trimmed| trimmed.from);
         // The biggest smaller form that fits, else the smallest.
-        let room = budget.saturating_sub(over);
-        let forms = std::mem::take(&mut section.smaller);
-        if let Some(form) = forms.iter().find(|form| form.chars().count() <= room).or(forms.last()) {
-            section.text = form.clone();
+        let room = budget.saturating_sub(total - sizes[ix]);
+        let forms: Vec<(&String, usize)> =
+            sections[ix].smaller.iter().map(|form| (form, form.chars().count())).collect();
+        if let Some((form, size)) = forms.iter().find(|(_, size)| *size <= room).or(forms.last()) {
+            section.text = (*form).clone();
+            sizes[ix] = *size;
             section.trimmed = Some(Trimmed { from, left_out: false });
         }
-        if section.chars() > room {
+        if sizes[ix] > room {
             section.text = left_out_note(section.label, from);
+            sizes[ix] = section.chars();
             section.trimmed = Some(Trimmed { from, left_out: true });
         }
     }
-    Plan { sections, request_chars, budget, kind: "", effort: None, resumed: false }
-}
-
-/// The request's size without section `ix`.
-fn total_without(sections: &[Section], ix: usize, request_chars: usize) -> usize {
-    request_chars
-        + sections
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != ix)
-            .map(|(_, section)| section.chars())
-            .sum::<usize>()
+    Plan { sections: out, request_chars, budget, kind: "", effort: None, resumed: false }
 }

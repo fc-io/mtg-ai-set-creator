@@ -5,14 +5,17 @@
 //! its own: a deck of any size saves and plays, so a limit counts only when
 //! the answer brought the deck over it.
 
+use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
+use std::sync::Arc;
 
-use card::decks::{DeckFile, HintKind, MAX_SIDEBOARD, MIN_MAIN};
+use card::Card;
+use card::decks::{DeckFile, HintKind, MAX_SIDEBOARD, MIN_MAIN, Part};
 use card::play::{
     Collection, Format, Library, Pool, collection_of_rel, format_of_rel, key_of_rel, legality, split_key,
 };
 
-use super::LANDS;
+use super::{LANDS, pools};
 use crate::agent::check::{FileProblems, Problem};
 use crate::agent::review::{ReviewAction, ReviewItem};
 
@@ -27,9 +30,22 @@ pub fn is_play_file(file: &str) -> bool {
     collection_of_rel(file).is_some() || key_of_rel(file).is_some_and(|key| split_key(&key).is_some())
 }
 
+/// The format's cards of the decks one check looks at, by their sets' codes
+/// (as [`pools::current`] gives them): read, or found kept, once.
+#[derive(Default)]
+pub struct Pools(HashMap<Vec<String>, Arc<Pool>>);
+
 /// The problems of the library's deck or collection `file`, whose text is
 /// `text` now and was `before` the answer (`None`: made by it).
+#[cfg(test)]
 pub fn problems(root: &Path, file: &str, text: &str, before: Option<&str>) -> Vec<Problem> {
+    problems_with(root, file, text, before, &mut Pools::default())
+}
+
+/// The problems of the library's deck or collection `file`, whose text is
+/// `text` now and was `before` the answer (`None`: made by it), the
+/// format's cards taken from `pools` when it has them.
+pub fn problems_with(root: &Path, file: &str, text: &str, before: Option<&str>, pools: &mut Pools) -> Vec<Problem> {
     let parse = |what: &str, err: String| Problem {
         id: "parse".into(),
         error: true,
@@ -51,19 +67,35 @@ pub fn problems(root: &Path, file: &str, text: &str, before: Option<&str>) -> Ve
     let (sets, _) = library.sets();
     let key = key_of_rel(file).unwrap_or_default();
     let collection = split_key(&key).and_then(|(folder, _)| library.collection(folder).ok()).unwrap_or_default();
+    let sets = sets.for_format(Some(&collection.format));
+    // The format's cards as the request had them, kept; a set outside it a
+    // deck names read for it alone.
     let mut codes = collection.format.sets.clone();
-    codes.extend(crate::deck_view::deck_codes(&deck));
-    codes.extend(old.iter().flat_map(crate::deck_view::deck_codes));
     codes.sort();
     codes.dedup();
-    let pool = Pool::load_unstamped(&sets, &codes);
+    let pool = pools.0.entry(codes).or_insert_with_key(|codes| pools::current(&sets, codes, None)).clone();
+    let mut more: Vec<String> = crate::deck_view::deck_codes(&deck);
+    more.extend(old.iter().flat_map(crate::deck_view::deck_codes));
+    more.retain(|code| !pool.codes().contains(code));
+    more.sort();
+    more.dedup();
+    let others = (!more.is_empty()).then(|| Pool::load_unstamped(&sets, &more));
+    // Only the cards the decks name are looked at.
+    let cards: BTreeMap<String, Card> = (Part::ALL.iter())
+        .flat_map(|&part| deck.lines(part).0.into_iter().chain(old.iter().flat_map(move |old| old.lines(part).0)))
+        .map(|line| line.key())
+        .filter_map(|key| {
+            let card = pool.get(&key).or_else(|| others.as_ref()?.get(&key))?;
+            Some((key, card.clone()))
+        })
+        .collect();
     let found = |deck: &DeckFile| {
-        let names = |key: &str| pool.get(key).map(|card| card.full_name());
+        let names = |key: &str| cards.get(key).map(|card| card.full_name());
         let illegal = legality(deck, &collection, names).into_iter().map(|illegal| (None, illegal.message));
-        let hints = card::decks::check_kinds(deck, &pool.cards).into_iter().map(|hint| (Some(hint.kind), hint.message));
+        let hints = card::decks::check_kinds(deck, &cards).into_iter().map(|hint| (Some(hint.kind), hint.message));
         illegal.chain(hints).collect::<Vec<_>>()
     };
-    let known: Vec<String> = old.as_ref().map(&found).unwrap_or_default().into_iter().map(|(_, text)| text).collect();
+    let known: Vec<String> = old.as_ref().map(found).unwrap_or_default().into_iter().map(|(_, text)| text).collect();
     // A size it already broke (a deck half built, a big sideboard) isn't the
     // answer's; an empty deck is one it filled.
     let was_main = old.as_ref().map_or(0, DeckFile::main_count);

@@ -17,8 +17,10 @@ pub mod deleted;
 pub mod desk;
 pub mod flagged;
 pub mod guide;
+pub mod index;
 pub mod moving;
 pub mod placing;
+pub mod pools;
 pub mod reading;
 pub mod sorting;
 pub mod stub;
@@ -36,8 +38,8 @@ use card::decks::{Basics, DeckFile, Part, dir_of, in_dir};
 use card::play::{Collection, How, Library, Pool, Sets, split_key};
 
 use super::prompt_parts::{Priority, Section};
+use super::relevance;
 use super::review::FieldChange;
-use super::{AgentContext, relevance};
 use crate::deck_view::DeckFacts;
 
 /// The field of a change that says where a deck or folder goes.
@@ -114,6 +116,10 @@ pub struct PlayContext {
     /// The open format's cards (and those of other sets its open decks
     /// name), read off the main thread ([`Self::load`]).
     pub pool: Arc<Pool>,
+    /// The sets [`Self::pool`] was read from when a view of the workspace
+    /// read it (the open deck's, the collection's cards): [`Self::load`]
+    /// keeps it while it is as read.
+    pub pool_sets: Option<Sets>,
 }
 
 impl PlayContext {
@@ -121,18 +127,13 @@ impl PlayContext {
     /// window (the evals); `open`: the open deck's key, or a collection's folder.
     pub fn of_library(library: &Library, open: Option<&str>) -> anyhow::Result<PlayContext> {
         let (sets, _) = library.sets();
-        let decks = library.all_decks(&sets).into_iter().map(|(_, deck)| Listed {
-            key: deck.stem,
-            name: deck.name,
-            main: deck.main,
-            flagged: deck.flagged,
-        });
+        let collections = library.collections().0.list;
         let mut context = PlayContext {
             root: library.root().to_path_buf(),
-            decks: decks.collect(),
+            decks: Listed::of_library(library, &collections),
             dirs: library.deck_folders(),
             shared: PlayContext::shared_of(library),
-            collections: library.collections().0.list,
+            collections,
             sets,
             ..Default::default()
         };
@@ -186,8 +187,12 @@ impl PlayContext {
         self.collection_in(self.collection.as_deref()?)
     }
 
-    /// Reads the open format's cards ([`Self::pool`]).
+    /// Reads the open format's cards ([`Self::pool`]) as their files have
+    /// them now: the pool a view read, or one read for an earlier request,
+    /// while it is as read ([`pools::current`]); its sets as the views read
+    /// them ([`Sets::for_format`]).
     pub fn load(&mut self) {
+        let offered = self.pool_sets.take().map(|from| (self.pool.clone(), from));
         let Some(collection) = self.open_collection() else { return };
         let mut codes = collection.format.sets.clone();
         for open in self.open.iter().chain(&self.tabs) {
@@ -195,40 +200,53 @@ impl PlayContext {
         }
         codes.sort();
         codes.dedup();
-        self.pool = Arc::new(Pool::load_unstamped(&self.sets, &codes));
+        let sets = self.sets.clone().for_format(Some(&collection.format));
+        self.pool = pools::current(&sets, &codes, offered);
     }
 
-    /// The format's cards a deck may hold: no tokens, none of another
-    /// set's an old line names.
-    fn legal_cards(&self) -> impl Iterator<Item = (&str, &Card)> {
-        let collection = self.open_collection();
-        self.pool
-            .iter()
-            .filter(move |card| {
-                !card.is_token() && collection.is_none_or(|collection| collection.format.allows(card.key))
-            })
-            .map(|card| (card.key, card.card))
+    /// The format's cards a deck may hold, a reprint once: no tokens, none
+    /// of another set's an old line names ([`index`], made once a pool).
+    pub fn index(&self) -> Arc<index::CardIndex> {
+        let format = self.open_collection().map(|collection| collection.format.sets.as_slice());
+        index::of(&self.pool, format)
     }
 
-    /// The format's cards as a set's, for the ranking and the card list's
-    /// smaller forms ([`relevance`], [`super::card_map`]): each by its key.
-    fn as_set(&self) -> AgentContext {
-        let cards = self.legal_cards().map(|(key, card)| (PathBuf::from(key), card.clone())).collect();
-        AgentContext { cards, ..Default::default() }
-    }
-
-    /// How many cards the request is about, for its size budget.
+    /// How many cards the request is about, for its size budget: a reprint
+    /// once.
     pub fn card_count(&self) -> usize {
-        self.legal_cards().count()
+        self.index().len()
+    }
+}
+
+impl Listed {
+    /// Every deck of `collections` of `library`, in the sidebar's order, as
+    /// its file has it (no cards read).
+    pub fn of_library(library: &Library, collections: &[Collection]) -> Vec<Listed> {
+        let mut out = Vec::new();
+        for collection in collections {
+            for stem in card::decks::stems(&library.collection_dir(&collection.folder)) {
+                let key = card::play::deck_key(&collection.folder, &stem);
+                let name = card::decks::base_of(&stem);
+                out.push(match library.deck(&key) {
+                    Ok(deck) => Listed {
+                        name: match deck.name.trim() {
+                            "" => name.to_owned(),
+                            own => own.to_owned(),
+                        },
+                        main: deck.main_count(),
+                        flagged: deck.is_flagged(),
+                        key,
+                    },
+                    Err(_) => Listed { key, name: name.to_owned(), main: 0, flagged: false },
+                });
+            }
+        }
+        out
     }
 }
 
 /// Notes are cut to this many characters in a request.
 const NOTES_CHARS: usize = 8_000;
-/// A card's rules text is cut to this many in the collection's card list, as
-/// in a set's.
-const RULES_CHARS: usize = 160;
-
 fn cut(text: &str, max: usize) -> String {
     match text.char_indices().nth(max) {
         Some((at, _)) => format!("{}…", &text[..at]),
@@ -240,7 +258,7 @@ fn cut(text: &str, max: usize) -> String {
 /// text of every face, the rules cut to `rules` characters.
 pub(in crate::agent) fn describe(card: &Card, rules: usize) -> String {
     let faces: Vec<String> = card
-        .face_cards()
+        .each_face()
         .iter()
         .map(|face| {
             let mut out = face.name.clone();
@@ -270,18 +288,20 @@ pub(in crate::agent) fn describe(card: &Card, rules: usize) -> String {
 /// The request's parts: the library's collections and decks, the other decks
 /// open in tabs, the collection's card list, its cards the message is most
 /// about in full, and the open deck. The budget trims the card list to its
-/// smaller forms as it does a set's.
+/// smaller forms as it does a set's; a form that can't fit in the budget at
+/// all isn't made, and a format too big for every form gets a summary that
+/// points at the lookup tools ([`index::CardIndex::forms`]).
 /// AI prompt: constructed-request
 pub fn sections(play: &PlayContext, message: &str) -> Vec<Section> {
     use Priority::*;
     let mut out = vec![library_section(play)];
     out.push(Section::new("other decks", "The other decks open in tabs", tabs_text(play)).priority(LorePages));
-    let set = play.as_set();
-    if !set.cards.is_empty() {
-        let note = "(What the list calls a card's file is the card as the actions name it: SWE:shock.)\n";
-        let smaller = super::card_map::smaller(&set).into_iter().map(|form| format!("\n{note}{form}")).collect();
-        out.push(Section::new("cards", "The format's cards", card_list(play)).priority(SetMap).smaller(smaller));
-        let relevant = relevant_text(play, &set, message);
+    let index = play.index();
+    if !index.is_empty() {
+        let mut forms = index.forms(super::prompt_parts::budget_chars(index.len()), !play.no_tools).into_iter();
+        let list = forms.next().unwrap_or_default();
+        out.push(Section::new("cards", "The format's cards", list).priority(SetMap).smaller(forms.collect()));
+        let relevant = relevant_text(play, &index, message);
         out.push(Section::new("relevant", "The cards for this request", relevant).per_message().priority(LorePages));
     }
     if play.no_tools {
@@ -412,22 +432,12 @@ fn tabs_text(play: &PlayContext) -> String {
     out
 }
 
-fn card_list(play: &PlayContext) -> String {
-    let mut out = format!(
-        "\n# The format's cards ({}): card | name, cost, type, stats and rules text (cut) | rarity\n",
-        play.card_count()
-    );
-    for (key, card) in play.legal_cards() {
-        let rarity = card.rarity.as_deref().unwrap_or_default();
-        let _ = writeln!(out, "{key} | {} | {rarity}", describe(card, RULES_CHARS));
-    }
-    out
-}
-
 /// The format's cards most like what `message` asks, whole, by the set
-/// editor's ranking; the open deck's own are in its list. A message naming
-/// no color asks for the open deck's.
-fn relevant_text(play: &PlayContext, set: &AgentContext, message: &str) -> String {
+/// editor's ranking (over the facts `index` took of them once); the open
+/// deck's own are in its list, and a card goes in once, however many
+/// printings or versions it has. A message naming no color asks for the
+/// open deck's.
+fn relevant_text(play: &PlayContext, index: &index::CardIndex, message: &str) -> String {
     let lower = message.to_lowercase();
     let words = ["white", "blue", "black", "red", "green"];
     let mut asked = message.to_owned();
@@ -445,19 +455,26 @@ fn relevant_text(play: &PlayContext, set: &AgentContext, message: &str) -> Strin
         .flat_map(|open| Part::ALL.into_iter().flat_map(|part| open.deck.lines(part).0))
         .map(|line| line.key())
         .collect();
-    let mut ranked = relevance::rank_cards(set, &asked);
-    ranked.retain(|card| !held.contains(card.path.to_string_lossy().as_ref()));
-    let chosen = relevance::top_of(set, ranked);
+    let mut names = std::collections::HashSet::new();
+    let ranked: Vec<relevance::Scored> = relevance::rank_corpus(&index.corpus, &asked)
+        .into_iter()
+        .filter(|scored| !index.entries[scored.at].keys.iter().any(|key| held.contains(key)))
+        .filter(|scored| {
+            let name = play.pool.get(index.entries[scored.at].key()).map(Card::full_name);
+            names.insert(name.unwrap_or_default())
+        })
+        .collect();
+    let chosen = relevance::top_n(index.len(), ranked, |scored| scored.score);
     if chosen.is_empty() {
         return String::new();
     }
     let mut out = String::from(
         "\n# The format's cards this request is most about, whole (chosen by the app; the list above has every card)\n",
     );
-    for ranked in chosen {
-        let key = ranked.path.to_string_lossy();
-        if let Some(card) = play.pool.get(&key) {
-            let _ = writeln!(out, "{key} | {} ({})", describe(card, usize::MAX), ranked.why.join(", "));
+    for scored in chosen {
+        let key = index.entries[scored.at].key();
+        if let Some(card) = play.pool.get(key) {
+            let _ = writeln!(out, "{key} | {} ({})", describe(card, usize::MAX), scored.why.join(", "));
         }
     }
     out
@@ -573,5 +590,9 @@ pub fn label(change: &card::play::PlayChange) -> &'static str {
     }
 }
 
+#[cfg(test)]
+mod big_tests;
+#[cfg(test)]
+mod perf_tests;
 #[cfg(test)]
 pub(crate) mod tests;

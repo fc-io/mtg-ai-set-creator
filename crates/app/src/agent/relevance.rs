@@ -12,6 +12,10 @@
 //! named or shared, and rules text that shares rare words with the
 //! message. The open card and the files referenced with `@` are already
 //! whole in the prompt and aren't ranked.
+//!
+//! What the ranking reads of a card is taken once ([`Facts`]), so a
+//! format's thousands of cards can be ranked for every message from facts
+//! taken once for them all ([`Corpus`], [`rank_corpus`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -27,6 +31,14 @@ pub struct Ranked {
     pub path: PathBuf,
     pub score: u32,
     /// The strongest reasons first: "named in the message", "open in a tab".
+    pub why: Vec<&'static str>,
+}
+
+/// A card of a [`Corpus`] the request is about: its place there, with why.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Scored {
+    pub at: usize,
+    pub score: u32,
     pub why: Vec<&'static str>,
 }
 
@@ -75,14 +87,115 @@ pub fn top_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
 
 /// [`top_cards`] of the cards `ranked` ([`rank_cards`]) for a request.
 pub fn top_of(context: &AgentContext, ranked: Vec<Ranked>) -> Vec<Ranked> {
-    let k = top_k(context.cards.len());
-    let mut out: Vec<Ranked> = Vec::new();
-    for card in ranked.into_iter().filter(|card| card.score >= MIN_SCORE) {
-        if out.len() < k || (card.score >= MUST && out.len() < super::refs::MAX_FILES) {
+    top_n(context.cards.len(), ranked, |card| card.score)
+}
+
+/// Those of `ranked` (best first) a request of `cards` cards gives in full:
+/// at most [`top_k`] over [`MIN_SCORE`], and the must-haves beyond it.
+pub fn top_n<T>(cards: usize, ranked: Vec<T>, score: impl Fn(&T) -> u32) -> Vec<T> {
+    let k = top_k(cards);
+    let mut out: Vec<T> = Vec::new();
+    for card in ranked.into_iter().filter(|card| score(card) >= MIN_SCORE) {
+        if out.len() < k || (score(&card) >= MUST && out.len() < super::refs::MAX_FILES) {
             out.push(card);
         }
     }
     out
+}
+
+/// What a card is as the ranking reads it, taken once: the names a message
+/// may call it by, the words of its name, type and rules, its creature
+/// types, card types, keywords, colors and rarity.
+#[derive(Clone, Debug, Default)]
+pub struct Facts {
+    names: Vec<String>,
+    words: BTreeSet<String>,
+    subtypes: BTreeSet<String>,
+    kinds: BTreeSet<String>,
+    keywords: BTreeSet<String>,
+    colors: BTreeSet<char>,
+    rarity: Option<String>,
+}
+
+impl Facts {
+    /// `card`'s facts: its files `stems` (a format's card by its key,
+    /// `SWE:shock`) and its `translated` name among its names, the set's
+    /// `keywords` (lower case) among its keywords.
+    pub fn of(card: &Card, stems: &[&str], translated: Option<String>, keywords: &[String]) -> Facts {
+        let faces = || {
+            std::iter::once((card.name.as_str(), card.type_line.as_deref(), card.rules_text.as_deref())).chain(
+                card.faces
+                    .iter()
+                    .map(|face| (face.name.as_str(), face.type_line.as_deref(), face.rules_text.as_deref())),
+            )
+        };
+        let mut names: Vec<String> = faces().map(|(name, ..)| name.to_owned()).collect();
+        names.push(card.full_name());
+        names.extend(translated);
+        for stem in stems {
+            names.push(format!("{stem}.toml"));
+            if stem.contains('_') {
+                names.push(stem.to_string());
+            }
+        }
+        names.retain(|name| name.trim().chars().count() >= 3);
+        let rules = faces().filter_map(|(_, _, rules)| rules).collect::<Vec<_>>().join("\n").to_lowercase();
+        let mut subtypes = BTreeSet::new();
+        let mut kinds = BTreeSet::new();
+        for (_, line, _) in faces() {
+            let line = line.unwrap_or("").to_lowercase();
+            if let Some((_, after)) = line.split_once('—') {
+                subtypes.extend(after.split_whitespace().map(str::to_string));
+            }
+            kinds.extend(line.split(|c: char| !c.is_alphanumeric()).filter(|w| KINDS.contains(w)).map(str::to_string));
+        }
+        if card.layout.as_deref() == Some("adventure") {
+            kinds.insert("adventure".into());
+        }
+        let keywords = EVERGREEN
+            .iter()
+            .map(|word| word.to_string())
+            .chain(keywords.iter().cloned())
+            .filter(|word| card::lore::mentions_lower(&rules, word.trim()))
+            .collect();
+        Facts {
+            names,
+            words: words(&format!("{}\n{}\n{rules}", card.full_name(), card.type_line.as_deref().unwrap_or(""))),
+            subtypes,
+            kinds,
+            keywords,
+            colors: colors_of(card),
+            rarity: card.rarity.clone(),
+        }
+    }
+
+    /// Whether it is of the card type `kind` ([`KINDS`]: `creature`).
+    pub fn has_kind(&self, kind: &str) -> bool {
+        self.kinds.contains(kind)
+    }
+}
+
+/// The cards a ranking is over, their [`Facts`] taken once, with how many
+/// cards each word is on (for the words' weights) and every creature type.
+#[derive(Clone, Debug, Default)]
+pub struct Corpus {
+    pub facts: Vec<Facts>,
+    seen: BTreeMap<String, usize>,
+    types: BTreeSet<String>,
+}
+
+impl Corpus {
+    pub fn of(facts: Vec<Facts>) -> Corpus {
+        let mut seen: BTreeMap<String, usize> = BTreeMap::new();
+        let mut types = BTreeSet::new();
+        for card in &facts {
+            for word in &card.words {
+                *seen.entry(word.clone()).or_default() += 1;
+            }
+            types.extend(card.subtypes.iter().cloned());
+        }
+        Corpus { facts, seen, types }
+    }
 }
 
 /// What the request asks for, read from the message and the open card.
@@ -193,42 +306,15 @@ fn colors_of(card: &Card) -> BTreeSet<char> {
     card.colors().into_iter().map(|color| color.letter()).collect()
 }
 
-/// The words of a type line after its dash, lower case.
-fn subtypes(card: &Card) -> BTreeSet<String> {
-    card.face_cards()
-        .iter()
-        .filter_map(|face| face.type_line.as_deref()?.split_once('—').map(|(_, after)| after.to_lowercase()))
-        .flat_map(|after| after.split_whitespace().map(str::to_string).collect::<Vec<_>>())
-        .collect()
-}
-
-/// The words of a type line before its dash and after it, lower case.
-fn kinds_of(card: &Card) -> BTreeSet<String> {
-    let mut out = BTreeSet::new();
-    for face in card.face_cards() {
-        let line = face.type_line.as_deref().unwrap_or("").to_lowercase();
-        out.extend(line.split(|c: char| !c.is_alphanumeric()).filter(|w| KINDS.contains(w)).map(str::to_string));
-    }
-    if card.layout.as_deref() == Some("adventure") {
-        out.insert("adventure".into());
-    }
-    out
-}
-
 /// The card's rules text, every face, lower case.
 fn rules_of(card: &Card) -> String {
-    card.face_cards().iter().filter_map(|face| face.rules_text.clone()).collect::<Vec<_>>().join("\n").to_lowercase()
+    let faces = std::iter::once(card.rules_text.as_deref()).chain(card.faces.iter().map(|f| f.rules_text.as_deref()));
+    faces.flatten().collect::<Vec<_>>().join("\n").to_lowercase()
 }
 
-/// The keywords (evergreen and the set's) the card's rules text has.
-fn keywords_of(card: &Card, set_keywords: &[String]) -> BTreeSet<String> {
-    let rules = rules_of(card);
-    EVERGREEN
-        .iter()
-        .map(|word| word.to_string())
-        .chain(set_keywords.iter().cloned())
-        .filter(|word| card::lore::mentions(&rules, word))
-        .collect()
+/// The words of a type line after its dash, lower case.
+fn subtypes(card: &Card) -> BTreeSet<String> {
+    Facts::of(card, &[], None, &[]).subtypes
 }
 
 /// The words of `text` a request is about: lower case, 4 letters or
@@ -242,54 +328,40 @@ fn words(text: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// The names `message` may call a card by: its names, its faces', its
-/// translation and its file (`bolt.toml`, `fire_ice`).
-fn names_of(context: &AgentContext, path: &Path, card: &Card) -> Vec<String> {
-    let mut names: Vec<String> = card.face_cards().iter().map(|face| face.name.clone()).collect();
-    names.push(card.full_name());
-    if !context.set.locale.is_english() {
-        names.push(card::lang::full_name_in(card, &context.set.locale.code));
-    }
-    if let Some(stem) = path.file_stem() {
-        let stem = stem.to_string_lossy();
-        names.push(format!("{stem}.toml"));
-        if stem.contains('_') {
-            names.push(stem.to_string());
-        }
-    }
-    names.retain(|name| name.trim().chars().count() >= 3);
-    names
-}
-
-fn wants(context: &AgentContext, message: &str, set_keywords: &[String], df: &BTreeMap<String, usize>) -> Wants {
+/// What `message` asks of the cards of `corpus`: with the open card `open`
+/// (its facts `facts`) for what it doesn't say, and the set's `archetypes`.
+fn wants(
+    message: &str,
+    open: Option<(&Card, &Facts)>,
+    archetypes: &[card::targets::Archetype],
+    keywords: &[String],
+    corpus: &Corpus,
+) -> Wants {
     let lower = message.to_lowercase();
-    let open = context.active_card().map(|(_, card)| card);
-    let mentioned = |word: &str| card::lore::mentions(&lower, word);
+    let mentioned = |word: &str| card::lore::mentions_lower(&lower, word);
     let mut colors: BTreeSet<char> =
         COLOR_WORDS.iter().filter(|(word, _)| mentioned(word)).map(|(_, letter)| *letter).collect();
     if colors.is_empty()
-        && let Some(open) = &open
+        && let Some((_, facts)) = open
     {
-        colors = colors_of(open);
+        colors = facts.colors.clone();
     }
     let rarity = RARITIES
         .iter()
         .find(|word| mentioned(word))
         .map(|word| word.to_string())
-        .or_else(|| open.as_ref().and_then(|card| card.rarity.clone()));
+        .or_else(|| open.and_then(|(card, _)| card.rarity.clone()));
     let mut kinds: BTreeSet<String> = KINDS
         .iter()
         .filter(|word| mentioned(word) || mentioned(&format!("{word}s")) || mentioned(&format!("{word}es")))
         .map(|word| word.to_string())
         .collect();
     if kinds.is_empty()
-        && let Some(open) = &open
+        && let Some((_, facts)) = open
     {
-        kinds = kinds_of(open);
+        kinds = facts.kinds.clone();
     }
-    let all_types: BTreeSet<String> = context.cards.iter().flat_map(|(_, card)| subtypes(card)).collect();
-    let types_named = all_types
-        .iter()
+    let types_named = (corpus.types.iter())
         .filter(|word| !KINDS.contains(&word.as_str()))
         .filter(|word| mentioned(word) || mentioned(&format!("{word}s")) || mentioned(&format!("{word}es")))
         .cloned()
@@ -297,26 +369,25 @@ fn wants(context: &AgentContext, message: &str, set_keywords: &[String], df: &BT
     let keywords_named = EVERGREEN
         .iter()
         .map(|word| word.to_string())
-        .chain(set_keywords.iter().cloned())
-        .filter(|word| mentioned(word))
+        .chain(keywords.iter().cloned())
+        .filter(|word| mentioned(word.trim()))
         .collect();
-    let archetypes_named = context
-        .set
-        .archetypes
+    let archetypes_named = archetypes
         .iter()
         .filter(|archetype| {
             message.split(|c: char| !c.is_alphanumeric()).any(|word| word == archetype.pair)
-                || (!archetype.name.trim().is_empty() && mentioned(&archetype.name))
+                || (!archetype.name.trim().is_empty() && card::lore::mentions(&lower, &archetype.name))
         })
         .map(|archetype| archetype.pair.clone())
         .collect();
-    let n = context.cards.len().max(1) as f64;
+    let cards = corpus.facts.len();
+    let n = cards.max(1) as f64;
     let words = words(message)
         .into_iter()
         .filter_map(|word| {
-            let seen = *df.get(&word)?;
+            let seen = *corpus.seen.get(&word)?;
             // A word on most cards tells nothing; one on few, much.
-            (seen * 4 <= context.cards.len().max(4)).then(|| (word, (n / seen as f64).ln().max(0.5)))
+            (seen * 4 <= cards.max(4)).then(|| (word, (n / seen as f64).ln().max(0.5)))
         })
         .collect();
     Wants {
@@ -325,64 +396,43 @@ fn wants(context: &AgentContext, message: &str, set_keywords: &[String], df: &BT
         rarity,
         kinds,
         types_named,
-        open_types: open.as_ref().map(subtypes).unwrap_or_default(),
-        open_keywords: open.as_ref().map(|card| keywords_of(card, set_keywords)).unwrap_or_default(),
-        open_lore: open.as_ref().map(|card| card.lore.iter().cloned().collect()).unwrap_or_default(),
+        open_types: open.map(|(_, facts)| facts.subtypes.clone()).unwrap_or_default(),
+        open_keywords: open.map(|(_, facts)| facts.keywords.clone()).unwrap_or_default(),
+        open_lore: open.map(|(card, _)| card.lore.iter().cloned().collect()).unwrap_or_default(),
         keywords_named,
         archetypes_named,
         words,
     }
 }
 
-/// Every card but the open one and those referenced with `@`, scored for
-/// `message`, best first (then by file). Cards that score nothing are
-/// left out.
-pub fn rank_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
-    let set_keywords: Vec<String> =
-        context.set.keywords.iter().map(|keyword| keyword.name.trim().to_lowercase()).collect();
-    // How many cards each word is on, for the words' weights.
-    let mut df: BTreeMap<String, usize> = BTreeMap::new();
-    let texts: Vec<BTreeSet<String>> = context
-        .cards
-        .iter()
-        .map(|(_, card)| {
-            words(&format!("{}\n{}\n{}", card.full_name(), card.type_line.as_deref().unwrap_or(""), rules_of(card)))
-        })
-        .collect();
-    for text in &texts {
-        for word in text {
-            *df.entry(word.clone()).or_default() += 1;
+/// A card of a set being ranked, for the signals only a set has: the
+/// context, the card's file and the card.
+struct InSet<'a> {
+    context: &'a AgentContext,
+    path: &'a Path,
+    card: &'a Card,
+    open: Option<&'a Card>,
+}
+
+/// The score of the card of `facts` for `wants` (of `message`), with why;
+/// `set`, the card of a set, for what only a set has.
+fn score(facts: &Facts, wants: &Wants, message: &str, set: Option<InSet>) -> (u32, Vec<&'static str>) {
+    let mut score = 0;
+    let mut why = Vec::new();
+    let mut add = |points: u32, reason: &'static str| {
+        score += points;
+        if !why.contains(&reason) {
+            why.push(reason);
         }
+    };
+    if facts.names.iter().any(|name| named(message, &wants.message, name)) {
+        add(NAMED, "named in the message");
     }
-    let wants = wants(context, message, &set_keywords, &df);
-    let open = context.active.as_ref().map(|(path, _)| path.clone());
-    let open_card = context.active_card().map(|(_, card)| card);
-    let referenced: BTreeSet<String> = context.references.iter().map(|attachment| attachment.rel.clone()).collect();
-    // A big job's round: the cards it did already aren't its items.
-    let done = context.round.as_ref().map(|round| round.done_paths(context)).unwrap_or_default();
-    let mut out = Vec::new();
-    for ((path, card), text) in context.cards.iter().zip(&texts) {
-        if Some(path) == open.as_ref()
-            || referenced.contains(&card::paths::rel(&context.root, path))
-            || done.contains(path)
-        {
-            continue;
-        }
-        let mut score = 0;
-        let mut why = Vec::new();
-        let mut add = |points: u32, reason: &'static str| {
-            score += points;
-            if !why.contains(&reason) {
-                why.push(reason);
-            }
-        };
-        if names_of(context, path, card).iter().any(|name| named(message, &wants.message, name)) {
-            add(NAMED, "named in the message");
-        }
-        if context.open_tabs.contains(path) {
+    if let Some(InSet { context, path, card, open }) = &set {
+        if context.open_tabs.iter().any(|tab| tab.as_path() == *path) {
             add(TAB, "open in a tab");
         }
-        if let Some(open) = &open_card {
+        if let Some(open) = open {
             if makes_token(open, card) || makes_token(card, open) {
                 add(TOKEN, "a token of the open card's");
             }
@@ -394,53 +444,100 @@ pub fn rank_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
                 add(SAME_LORE, "shares a lore page with the open card");
             }
         }
-        let types = subtypes(card);
-        if types.iter().any(|word| wants.types_named.contains(word)) {
-            add(TYPE_NAMED, "of a creature type the message names");
+    }
+    if facts.subtypes.iter().any(|word| wants.types_named.contains(word)) {
+        add(TYPE_NAMED, "of a creature type the message names");
+    }
+    if facts.keywords.iter().any(|word| wants.keywords_named.contains(word)) {
+        add(KEYWORD_NAMED, "has a keyword the message names");
+    }
+    if let Some(InSet { card, .. }) = &set
+        && wants.archetypes_named.iter().any(|pair| card::design::tagged_for(card, pair))
+    {
+        add(ARCHETYPE_NAMED, "tagged for the archetype");
+    }
+    if !wants.colors.is_empty() {
+        if facts.colors == wants.colors {
+            add(SAME_COLOR, "same color");
+        } else if facts.colors.intersection(&wants.colors).next().is_some() {
+            add(NEAR_COLOR, "shares a color");
         }
-        let keywords = keywords_of(card, &set_keywords);
-        if keywords.iter().any(|word| wants.keywords_named.contains(word)) {
-            add(KEYWORD_NAMED, "has a keyword the message names");
-        }
-        if wants.archetypes_named.iter().any(|pair| card::design::tagged_for(card, pair)) {
-            add(ARCHETYPE_NAMED, "tagged for the archetype");
-        }
-        let colors = colors_of(card);
-        if !wants.colors.is_empty() {
-            if colors == wants.colors {
-                add(SAME_COLOR, "same color");
-            } else if colors.intersection(&wants.colors).next().is_some() {
-                add(NEAR_COLOR, "shares a color");
-            }
-        }
-        if wants
-            .rarity
-            .as_deref()
-            .is_some_and(|want| card.rarity.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(want)))
+    }
+    if (wants.rarity.as_deref())
+        .is_some_and(|want| facts.rarity.as_deref().is_some_and(|r| r.eq_ignore_ascii_case(want)))
+    {
+        add(SAME_RARITY, "same rarity");
+    }
+    let shared_kinds = facts.kinds.intersection(&wants.kinds).count().min(2) as u32;
+    if shared_kinds > 0 {
+        add(SAME_KIND * shared_kinds, "same card type");
+    }
+    let shared = facts.keywords.intersection(&wants.open_keywords).count() as u32;
+    if shared > 0 {
+        add(SHARED_KEYWORD * shared.min(2), "shares a keyword with the open card");
+    }
+    if facts.subtypes.iter().any(|word| wants.open_types.contains(word) && !KINDS.contains(&word.as_str())) {
+        add(SHARED_TYPE, "shares a creature type with the open card");
+    }
+    let lexical: f64 =
+        wants.words.iter().filter(|(word, _)| facts.words.contains(*word)).map(|(_, weight)| weight).sum();
+    if lexical >= 1.0 {
+        add((lexical * 2.0).min(WORDS_MAX).round() as u32, "words like the message's");
+    }
+    (score, why)
+}
+
+/// Every card but the open one and those referenced with `@`, scored for
+/// `message`, best first (then by file). Cards that score nothing are
+/// left out.
+pub fn rank_cards(context: &AgentContext, message: &str) -> Vec<Ranked> {
+    let set_keywords: Vec<String> =
+        context.set.keywords.iter().map(|keyword| keyword.name.trim().to_lowercase()).collect();
+    let locale = (!context.set.locale.is_english()).then_some(&context.set.locale.code);
+    let facts = |path: &Path, card: &Card| {
+        let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned());
+        let translated = locale.map(|code| card::lang::full_name_in(card, code));
+        Facts::of(card, &stem.iter().map(String::as_str).collect::<Vec<_>>(), translated, &set_keywords)
+    };
+    let corpus = Corpus::of(context.cards.iter().map(|(path, card)| facts(path, card)).collect());
+    let open_card = context.active_card().map(|(_, card)| card);
+    let open_facts = open_card.as_ref().map(|card| Facts::of(card, &[], None, &set_keywords));
+    let open = open_card.as_ref().zip(open_facts.as_ref());
+    let wants = wants(message, open, &context.set.archetypes, &set_keywords, &corpus);
+    let open_path = context.active.as_ref().map(|(path, _)| path.clone());
+    let referenced: BTreeSet<String> = context.references.iter().map(|attachment| attachment.rel.clone()).collect();
+    // A big job's round: the cards it did already aren't its items.
+    let done = context.round.as_ref().map(|round| round.done_paths(context)).unwrap_or_default();
+    let mut out = Vec::new();
+    for ((path, card), facts) in context.cards.iter().zip(&corpus.facts) {
+        if Some(path) == open_path.as_ref()
+            || referenced.contains(&card::paths::rel(&context.root, path))
+            || done.contains(path)
         {
-            add(SAME_RARITY, "same rarity");
+            continue;
         }
-        let kinds = kinds_of(card);
-        let shared_kinds = kinds.intersection(&wants.kinds).count().min(2) as u32;
-        if shared_kinds > 0 {
-            add(SAME_KIND * shared_kinds, "same card type");
-        }
-        let shared = keywords.intersection(&wants.open_keywords).count() as u32;
-        if shared > 0 {
-            add(SHARED_KEYWORD * shared.min(2), "shares a keyword with the open card");
-        }
-        if types.iter().any(|word| wants.open_types.contains(word) && !KINDS.contains(&word.as_str())) {
-            add(SHARED_TYPE, "shares a creature type with the open card");
-        }
-        let lexical: f64 = wants.words.iter().filter(|(word, _)| text.contains(*word)).map(|(_, weight)| weight).sum();
-        if lexical >= 1.0 {
-            add((lexical * 2.0).min(WORDS_MAX).round() as u32, "words like the message's");
-        }
+        let set = InSet { context, path, card, open: open_card.as_ref() };
+        let (score, why) = score(facts, &wants, message, Some(set));
         if score > 0 {
             out.push(Ranked { path: path.clone(), score, why });
         }
     }
     out.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.path.cmp(&b.path)));
+    out
+}
+
+/// The cards of `corpus` scored for `message`, as [`rank_cards`] scores a
+/// set's without an open card, archetypes or keywords of its own: best
+/// first, then in the corpus's order. Cards that score nothing are left out.
+pub fn rank_corpus(corpus: &Corpus, message: &str) -> Vec<Scored> {
+    let wants = wants(message, None, &[], &[], corpus);
+    let mut out: Vec<Scored> = (corpus.facts.iter().enumerate())
+        .filter_map(|(at, facts)| {
+            let (score, why) = score(facts, &wants, message, None);
+            (score > 0).then_some(Scored { at, score, why })
+        })
+        .collect();
+    out.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.at.cmp(&b.at)));
     out
 }
 

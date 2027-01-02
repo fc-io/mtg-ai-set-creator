@@ -119,11 +119,13 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
     }
     // What the repair round's request may carry ([`super::linked`]).
     let set = super::linked::load_set(root).unwrap_or_default();
+    // A deck's format's cards, read (or found kept) once for every deck.
+    let mut pools = super::play::check::Pools::default();
     let mut found: Vec<FileProblems> = files
         .into_iter()
         .filter_map(|(path, before)| {
             let path = if path.is_absolute() { path } else { root.join(path) };
-            check_file(root, &set, &path, before.as_deref())
+            check_file(root, &set, &path, before.as_deref(), &mut pools)
         })
         .collect();
     // Who wrote the fields of the cards with problems, from the history.
@@ -144,14 +146,20 @@ pub fn check(root: &Path, applied: &[Applied]) -> Vec<FileProblems> {
 
 /// The problems the answer brought to the file at `path`, whose text was
 /// `before` it.
-fn check_file(root: &Path, set: &SetMeta, path: &Path, before: Option<&str>) -> Option<FileProblems> {
+fn check_file(
+    root: &Path,
+    set: &SetMeta,
+    path: &Path,
+    before: Option<&str>,
+    pools: &mut super::play::check::Pools,
+) -> Option<FileProblems> {
     if path.extension().is_none_or(|ext| ext != "toml") {
         return None;
     }
     let text = super::linked::read(path)?;
     let file = card::paths::rel(root, path);
-    let play =
-        super::play::check::is_play_file(&file).then(|| super::play::check::problems(root, &file, &text, before));
+    let play = super::play::check::is_play_file(&file)
+        .then(|| super::play::check::problems_with(root, &file, &text, before, pools));
     let found = |name, problems: Vec<Problem>| {
         (!problems.is_empty()).then_some(FileProblems { file, name, problems, user_written: Vec::new() })
     };

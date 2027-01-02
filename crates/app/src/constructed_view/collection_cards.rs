@@ -120,6 +120,11 @@ impl CollectionCards {
     pub(crate) fn pool(&self) -> &Pool {
         &self.data.pool
     }
+    /// The pool once read, with the sets it was read from: what the agent's
+    /// request takes while it is as read (`agent::play::pools`).
+    pub(crate) fn read_pool(&self) -> Option<(Arc<Pool>, Sets)> {
+        self.data.loaded.then(|| (self.data.pool.clone(), self.data.sets.clone()))
+    }
     pub(crate) fn loaded(&self) -> bool {
         self.data.loaded
     }
