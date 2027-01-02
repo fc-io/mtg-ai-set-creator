@@ -647,34 +647,50 @@ impl Library {
     /// (the collection's cards); their stems are keys ([`deck_key`]).
     pub fn collection_decks(&self, folder: &str, sets: &super::Sets, pool: &super::Pool) -> Vec<super::DeckSummary> {
         let collection = self.collection(folder).ok();
-        files::stems(&self.collection_dir(folder))
-            .into_iter()
+        let format = collection.as_ref().map(|c| &c.format);
+        let decks = self.read_decks(folder);
+        decks.into_iter().map(|(stem, key, deck)| summed(stem, key, deck, sets, pool, format)).collect()
+    }
+
+    /// [`Self::collection_decks`] of `collection`, summed up against only the
+    /// cards its decks name of its sets, read now: the same summaries for a
+    /// fraction of the reads, and none for a collection without decks.
+    pub fn deck_summaries(&self, collection: &Collection, sets: &super::Sets) -> Vec<super::DeckSummary> {
+        let decks = self.read_decks(&collection.folder);
+        let named = decks.iter().filter_map(|(_, _, deck)| deck.as_ref().ok());
+        let keys: std::collections::BTreeSet<String> = named
+            .flat_map(|deck| files::Part::ALL.into_iter().flat_map(|part| deck.lines(part).0))
+            .map(|line| line.key())
+            .collect();
+        let cards = match keys.is_empty() {
+            true => BTreeMap::new(),
+            false => files::pool_of_keys(&sets.roots_of(&collection.format.sets), keys.iter().map(String::as_str)),
+        };
+        let (pool, format) = (super::Pool::of(cards), Some(&collection.format));
+        decks.into_iter().map(|(stem, key, deck)| summed(stem, key, deck, sets, &pool, format)).collect()
+    }
+
+    /// The decks in the collection's folders, in the sidebar's order: each
+    /// stem, key and file as read.
+    fn read_decks(&self, folder: &str) -> Vec<(String, String, Result<files::DeckFile>)> {
+        let stems = files::stems(&self.collection_dir(folder)).into_iter();
+        stems
             .map(|stem| {
                 let key = deck_key(folder, &stem);
-                match self.deck(&key) {
-                    Ok(deck) => {
-                        super::DeckSummary::in_format(&key, &deck, sets, pool, collection.as_ref().map(|c| &c.format))
-                    }
-                    Err(err) => super::DeckSummary {
-                        name: files::base_of(&stem).to_owned(),
-                        stem: key,
-                        error: Some(format!("{err:#}")),
-                        ..Default::default()
-                    },
-                }
+                let deck = self.deck(&key);
+                (stem, key, deck)
             })
             .collect()
     }
 
-    /// Every collection's decks, collection by collection, each summed up against its
-    /// collection's cards (read now, without a stamp): Home's list and a
-    /// game's seats.
+    /// Every collection's decks, collection by collection, each summed up
+    /// against the cards it names of its collection's sets (read now, those
+    /// alone: [`Self::deck_summaries`]): Home's list and a game's seats.
     pub fn all_decks(&self, sets: &super::Sets) -> Vec<(Collection, super::DeckSummary)> {
         let (collections, _) = self.collections();
         let mut out = Vec::new();
         for collection in collections.list {
-            let pool = super::Pool::load_unstamped(sets, &collection.format.sets);
-            for deck in self.collection_decks(&collection.folder, sets, &pool) {
+            for deck in self.deck_summaries(&collection, sets) {
                 out.push((collection.clone(), deck));
             }
         }
@@ -729,6 +745,27 @@ impl Library {
             }
             None => Ok((self.root.clone(), key.to_owned())),
         }
+    }
+}
+
+/// The summary of the deck `key` as read, against `pool`: why it doesn't
+/// read, when it doesn't.
+fn summed(
+    stem: String,
+    key: String,
+    deck: Result<files::DeckFile>,
+    sets: &super::Sets,
+    pool: &super::Pool,
+    format: Option<&Format>,
+) -> super::DeckSummary {
+    match deck {
+        Ok(deck) => super::DeckSummary::in_format(&key, &deck, sets, pool, format),
+        Err(err) => super::DeckSummary {
+            name: files::base_of(&stem).to_owned(),
+            stem: key,
+            error: Some(format!("{err:#}")),
+            ..Default::default()
+        },
     }
 }
 

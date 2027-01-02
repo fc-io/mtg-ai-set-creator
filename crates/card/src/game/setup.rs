@@ -81,7 +81,34 @@ pub fn from_build(d: &Draft, b: &Build, name: &str) -> Result<Deck> {
 /// a link out of the set nobody allowed, as a game keeps its cards in the
 /// Play library and sends them to its AI opponents.
 pub fn set(root: &Path) -> BTreeMap<String, Card> {
+    #[cfg(test)]
+    SET_READS.with(|reads| reads.set(reads.get() + 1));
     set_cards_taking(root, &crate::links::may_take).into_iter().map(|c| (c.name, freeze(c.card))).collect()
+}
+
+/// [`set`]'s cards with the ids `wanted` alone: their files read and no
+/// other, nor the set's art. What a list of decks needs of a set.
+pub fn set_named(root: &Path, wanted: &std::collections::BTreeSet<String>) -> BTreeMap<String, Card> {
+    if wanted.is_empty() {
+        return BTreeMap::new();
+    }
+    let ids = crate::card_ids::ids(root).into_iter().filter(|id| wanted.contains(&id.id));
+    ids.filter(|id| crate::links::may_take(&id.path))
+        .filter_map(|id| {
+            #[cfg(test)]
+            NAMED_READS.with(|reads| reads.set(reads.get() + 1));
+            let card = Card::from_toml(&crate::platform::read_text(&id.path).ok()?).ok()?;
+            Some((id.id, freeze(card)))
+        })
+        .collect()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: how many times this thread read a whole set's cards
+    /// ([`set`]), and how many card files it read one by one ([`set_named`]).
+    pub(crate) static SET_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    pub(crate) static NAMED_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 pub fn is_token(card: &Card) -> bool {

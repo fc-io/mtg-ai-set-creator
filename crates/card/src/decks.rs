@@ -218,6 +218,28 @@ pub fn pool(home: Option<&Path>, others: &[(String, PathBuf)]) -> BTreeMap<Strin
     cards
 }
 
+/// [`pool`] of `others` with only the cards `keys` name (`SWE:shock`): their
+/// files read, no other. As good as the whole pool for what looks up only
+/// those keys, such as a deck's summary and [`check`].
+pub fn pool_of_keys<'a>(
+    others: &[(String, PathBuf)],
+    keys: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, Card> {
+    let mut wanted: BTreeMap<&str, std::collections::BTreeSet<String>> = BTreeMap::new();
+    for (code, id) in keys.into_iter().filter_map(split_key) {
+        wanted.entry(code).or_default().insert(id.to_owned());
+    }
+    let mut cards = BTreeMap::new();
+    for (code, root) in others {
+        if let Some(ids) = wanted.get(code.as_str())
+            && is_code(code)
+        {
+            cards.extend(setup::set_named(root, ids).into_iter().map(|(id, card)| (format!("{code}:{id}"), card)));
+        }
+    }
+    cards
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct DeckFile {
     #[serde(default)]

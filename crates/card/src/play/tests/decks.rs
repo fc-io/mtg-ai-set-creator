@@ -53,6 +53,30 @@ fn decks_are_listed_with_counts_colors_and_hints() {
     assert!(huge.error.is_some(), "{huge:?}");
 }
 
+/// Summing up every collection's decks (the sidebar's read of the library)
+/// reads the cards they name and no other: none at all for a collection
+/// without decks, however big its sets.
+#[test]
+fn every_decks_summary_reads_only_the_cards_it_names() {
+    use crate::game::setup::{NAMED_READS, SET_READS};
+    let (_dir, library, sets) = with_sets();
+    let empty = library.new_collection(&codes(&["SWE", "NOR"]), Some("Empty")).unwrap().folder;
+    let folder = library.new_collection(&swe(), Some("Burn")).unwrap().folder;
+    let mut burn = deck("Burn", &["4 SWE:shock", "2 SWE:missing", "1 NOR:troll"]);
+    burn.sideboard = vec!["2 SWE:goblin".into()];
+    library.save_deck(&deck_key(&folder, "burn"), &burn).unwrap();
+    let whole = library.collection_decks(&folder, &sets, &Pool::load(&sets, &swe()));
+    SET_READS.set(0);
+    NAMED_READS.set(0);
+    let all = library.all_decks(&sets);
+    assert_eq!(SET_READS.get(), 0, "no set is read whole");
+    assert_eq!(NAMED_READS.get(), 2, "Shock and Goblin: SWE:missing has no file, NOR isn't the collection's");
+    let summed: Vec<DeckSummary> = all.iter().filter(|(c, _)| c.folder == folder).map(|(_, d)| d.clone()).collect();
+    assert_eq!(summed, whole, "as against the collection's whole pool");
+    assert!(summed[0].hints.iter().any(|h| h.contains("Goblin is a token")), "{:?}", summed[0].hints);
+    assert!(all.iter().all(|(c, _)| c.folder != empty));
+}
+
 #[test]
 fn a_pool_lists_its_cards_and_knows_when_they_changed() {
     let (dir, _library, sets) = with_sets();
