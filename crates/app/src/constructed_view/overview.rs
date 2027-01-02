@@ -27,6 +27,7 @@ use gpui_kit::component::Sizable as _;
 use gpui_kit::component::button::Button;
 use gpui_kit::component::input::Input;
 use gpui_kit::component::menu::{ContextMenuExt as _, PopupMenuItem};
+use gpui_kit::component::tooltip::Tooltip;
 use gpui_kit::prelude::FluentBuilder as _;
 use std::rc::Rc;
 
@@ -67,7 +68,7 @@ pub struct FormatCards {
     pub(crate) filters: Entity<FilterState>,
     pub(crate) search: Option<Entity<InputState>>,
     /// The cards the filter lets through, by key, in order: the
-    /// collection's, shared ([`CollectionCards::shown`]).
+    /// collection's, shared ([`CollectionCards::overview_shown`]).
     shown: Shown,
     list: ListState,
     columns: usize,
@@ -200,7 +201,7 @@ impl FormatCards {
         self.data = source.data.clone();
         self.path = source.dir().join(crate::cards_view::TAB_FILE);
         let top = self.top_card();
-        let before = std::mem::replace(&mut self.shown, source.shown().clone());
+        let before = std::mem::replace(&mut self.shown, source.overview_shown().clone());
         self.imports = Imports::of(&self.data, crate::magic_set::jobs::jobs(cx).read(cx));
         if self.data.loaded {
             self.selection.keep(&self.shown);
@@ -298,6 +299,19 @@ impl FormatCards {
         heading
     }
 
+    /// "One printing per card", before the count: each card once, or
+    /// every printing of it.
+    fn one_printing_toggle(&self, on: bool, cx: &mut Context<Self>) -> Stateful<Div> {
+        let colors = theme::colors(cx);
+        let source = self.source.clone();
+        let tip = "Each card once, in the newest of its printings the filter lets through (your own sets first). \
+                   Off: every printing.";
+        crate::filters::chip("format-one-printing", "One printing per card", on, true, &colors)
+            .debug_selector(|| "format-one-printing".into())
+            .tooltip(move |window, cx| Tooltip::new(tip).build(window, cx))
+            .on_click(move |_, _, cx| source.update(cx, |source, cx| source.set_one_printing(!on, cx)))
+    }
+
     /// What stands where the cards would when none show.
     pub(crate) fn nothing_shown(&self) -> &'static str {
         if !self.data.loaded {
@@ -323,8 +337,12 @@ impl FormatCards {
             return full(self.render_heading(cx)).into_any_element();
         }
         if ix == FIRST_ROW - 1 {
-            let (shown, total) = (self.shown.len(), self.source.read(cx).total);
-            return full(crate::filter_bar::render("format-cards-filter", &self.filters, shown, total, cx))
+            let (count, on) = {
+                let source = self.source.read(cx);
+                (source.overview_counts(), source.one_printing())
+            };
+            let toggle = self.one_printing_toggle(on, cx).into_any_element();
+            return full(crate::filter_bar::render_with("format-cards-filter", &self.filters, count, Some(toggle), cx))
                 .into_any_element();
         }
         let columns = self.columns.max(1);

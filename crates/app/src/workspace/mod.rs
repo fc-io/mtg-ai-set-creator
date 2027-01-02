@@ -219,7 +219,9 @@ pub use panes::*;
 pub use print_page::Print;
 pub use print_runs::{NewBoosters, NewPrintRun, OpenPrintRun};
 pub use sample::{NewSetFromSample, OpenSampleSet, ResetSampleSet};
-pub use session::{load_card_filter, load_skeleton_type, save_card_filter, save_skeleton_type};
+pub use session::{
+    load_card_filter, load_one_printing, load_skeleton_type, save_card_filter, save_one_printing, save_skeleton_type,
+};
 pub use set_views::{OpenCards, OpenCreatures, OpenIssues, OpenManaCosts, OpenPlayConstructed, OpenPlayLimited};
 pub use settings::{OpenSettings, ToggleCardNames};
 pub use setup::{SetUpAi, SetUpGitHub};

@@ -763,7 +763,13 @@ The sidebar mirrors the files. Each collection is a folder holding:
   with **Set** to show only the cards of [the sets you tick](features.md#filters),
   and a search box for names, type lines and rules text. Tokens are left
   out. Each collection has its own, with its own filter; **View ▸ Filters…**
-  opens it as a tab.
+  opens it as a tab. **One printing per card** in the filter bar (on at
+  first) shows each card once, in the newest of its printings the filter
+  lets through (your own sets first, then Magic's, the newest first), the
+  first by collector number there; the count then says both, "812 of
+  31,204 cards · 3,110 printings". Turn it off for every printing; each
+  collection keeps its choice. Adding or dragging a card takes the printing
+  shown. The Creature and Mana cost overviews count every printing.
 - **Creature overview** and **Mana cost overview** use the same cards and
   filters as Cards overview. They summarize this collection, not an open
   deck or a set editor's goals. To move the results, ask the agent

@@ -165,18 +165,26 @@ pub(crate) fn clear_button(id: &'static str, filters: &Entity<FilterState>) -> B
         })
 }
 
-/// "`shown` of `total` cards", at the row's end.
-pub(crate) fn count<V: 'static>(shown: usize, total: usize, filters: &Entity<FilterState>, cx: &mut Context<V>) -> Div {
+/// "`shown` of `total` cards" ([`super::Count::text`]) at the row's end,
+/// `extra` before it.
+pub(crate) fn count<V: 'static>(
+    count: super::Count,
+    extra: Option<AnyElement>,
+    filters: &Entity<FilterState>,
+    cx: &mut Context<V>,
+) -> Div {
     let colors = theme::colors(cx);
     let filtered = !filters.read(cx).with_search().is_empty();
     div()
         .flex_none()
         .ml_auto()
         .flex()
+        .items_center()
+        .gap_2()
         .justify_end()
         .text_size(theme::TEXT_UI_SM_SIZE)
-        .text_color(if filtered { colors.text } else { colors.text_placeholder })
-        .child(format!("{shown} of {total} cards"))
+        .children(extra)
+        .child(div().text_color(if filtered { colors.text } else { colors.text_placeholder }).child(count.text()))
 }
 
 /// Type, color pips (including L for land), cost modes and rarities.

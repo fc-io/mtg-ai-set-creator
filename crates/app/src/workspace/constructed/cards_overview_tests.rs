@@ -1,14 +1,16 @@
-//! A collection's Cards overview: filtering once per change off the UI
-//! thread, waiting while the search box is typed in, and the view kept on
-//! the card first in it when cards above it go.
+//! A collection's Cards overview of sets that reprint cards: one printing
+//! per card (the newest set's, the first by collector number there) or
+//! every printing, the count saying both, the choice kept; filtering once
+//! per change off the UI thread, waiting while the search box is typed in;
+//! and the view kept on the card first in it when cards above it go.
 use std::fs;
 
-use card::decks::DeckFile;
+use card::decks::{DeckFile, Part};
 use card::play::{Candidate, Library};
-use gpui_kit::{Entity, TestAppContext, VisualTestContext, px, size};
+use gpui_kit::{Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
 
 use super::super::Workspace;
-use super::tests::{overview, settle, window};
+use super::tests::{at, open, overview, settle, window};
 use crate::constructed_view::{CollectionCards, FormatCards};
 
 const BOLT: &str = "name='Lightning Bolt'\nmana_cost='{R}'\ntype_line='Instant'\n\
@@ -82,6 +84,10 @@ fn shown(cards: &Entity<FormatCards>, cx: &mut VisualTestContext) -> Vec<String>
     cards.read_with(cx, |o, _| o.shown_keys())
 }
 
+fn count(source: &Entity<CollectionCards>, cx: &mut VisualTestContext) -> String {
+    source.read_with(cx, |s, _| s.overview_counts().text())
+}
+
 fn search(cards: &Entity<FormatCards>, text: &str, typed: bool, cx: &mut VisualTestContext) {
     cards.update(cx, |o, cx| {
         if typed {
@@ -90,6 +96,45 @@ fn search(cards: &Entity<FormatCards>, text: &str, typed: bool, cx: &mut VisualT
         o.filters.update(cx, |f, cx| f.set_search(text.into(), false, cx));
     });
     settle(cx);
+}
+
+#[gpui_kit::test]
+fn one_printing_per_card_is_the_newest_sets_or_every_printing(cx: &mut TestAppContext) {
+    let (_dir, library) = reprints();
+    let (view, vcx) = window(cx, &library);
+    let (cards, source) = opened(&view, "Mixed", vcx);
+    // On at first: Bolt in New, the newest set, its first by number; each
+    // card where its set is in the format.
+    assert_eq!(shown(&cards, vcx), ["OLD:shock", "NEW:bolt", "BRW:fizz"]);
+    assert_eq!(count(&source, vcx), "3 cards · 5 printings");
+    // Of the printings the filter lets through.
+    let rare = |f: &mut card::filter::CardFilter| f.rarities = vec!["rare".into()];
+    cards.update(vcx, |o, cx| o.filters.update(cx, |f, cx| f.change(rare, cx)));
+    settle(vcx);
+    assert_eq!(shown(&cards, vcx), ["NEW:bolt2"]);
+    assert_eq!(count(&source, vcx), "1 of 3 cards · 1 printing");
+    // Adding a card takes the printing shown.
+    let add = at(vcx, "format-card NEW:bolt2".into());
+    vcx.simulate_click(add, Modifiers::default());
+    settle(vcx);
+    cards.update(vcx, |o, cx| o.choose_deck("Mixed/Burn", Part::Main, 1, cx));
+    settle(vcx);
+    assert_eq!(library.deck("Mixed/Burn").unwrap().count_of(Part::Main, "NEW:bolt2"), 1);
+    cards.update(vcx, |o, cx| o.filters.update(cx, |f, cx| f.clear(cx)));
+    settle(vcx);
+    // Off: every printing, in the format's order and by collector number.
+    let scans = source.read_with(vcx, |s, _| s.scans());
+    let toggle = at(vcx, "format-one-printing".into());
+    vcx.simulate_click(toggle, Modifiers::default());
+    settle(vcx);
+    assert_eq!(shown(&cards, vcx), ["OLD:bolt", "OLD:shock", "NEW:bolt", "NEW:bolt2", "BRW:fizz"]);
+    assert_eq!(count(&source, vcx), "5 of 5 cards");
+    assert_eq!(source.read_with(vcx, |s, _| s.scans()), scans, "the toggle filters nothing again");
+    // Kept for the collection, for the next session.
+    assert_eq!(crate::workspace::load_one_printing(&library.collection_dir("Mixed")), Some(false));
+    let (restored, vcx) = open(cx, &library);
+    let (cards, _) = opened(&restored, "Mixed", vcx);
+    assert_eq!(shown(&cards, vcx).len(), 5);
 }
 
 #[gpui_kit::test]
@@ -105,7 +150,7 @@ fn the_cards_are_filtered_once_per_change_and_a_typed_search_waits_for_a_pause(c
     settle(vcx);
     assert_eq!(scans(vcx), first);
     search(&cards, "bolt", false, vcx);
-    assert_eq!(shown(&cards, vcx), ["OLD:bolt", "NEW:bolt", "NEW:bolt2"]);
+    assert_eq!(shown(&cards, vcx), ["NEW:bolt"]);
     assert_eq!(scans(vcx), first + 1, "once, though it set the counts");
     search(&cards, "bolt", false, vcx);
     assert_eq!(scans(vcx), first + 1);

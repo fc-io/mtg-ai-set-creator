@@ -5,8 +5,9 @@
 //! docks' and the card sidebar's widths (`[widths]`, [`super::resize`]);
 //! the folders open in the file tree (none at first in the set editor),
 //! the card filter every card view shares (`[filter]`, `card::filter`)
-//! and the style batch's "Use the new art right away" (`use_new_art`,
-//! [`super::art_batch`]).
+//! the style batch's "Use the new art right away" (`use_new_art`,
+//! [`super::art_batch`]) and, for a deck collection, whether its Cards
+//! overview shows one printing per card (`one_printing`).
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -57,6 +58,10 @@ pub(super) struct Session {
     /// "Not Now" to turning on syncing in a GitHub copy (`docs/github.md`).
     #[serde(default, skip_serializing_if = "is_default")]
     pub sync_not_now: bool,
+    /// A collection's Cards overview shows one printing per card; left out
+    /// until it is turned on or off.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_printing: Option<bool>,
 }
 
 /// A pane's tabs: the first `pinned` are pinned; `read_only` lists those
@@ -86,6 +91,19 @@ pub fn load_card_filter(root: &Path) -> CardFilter {
 pub fn save_card_filter(root: &Path, filter: &CardFilter) {
     let mut session = Session::load(root);
     session.filter = filter.clone();
+    session.save(root);
+}
+
+/// Whether a collection's Cards overview showed one printing per card
+/// last time; none if it was never turned on or off.
+pub fn load_one_printing(root: &Path) -> Option<bool> {
+    Session::load(root).one_printing
+}
+
+/// Keeps whether the Cards overview shows one printing per card.
+pub fn save_one_printing(root: &Path, on: bool) {
+    let mut session = Session::load(root);
+    session.one_printing = Some(on);
     session.save(root);
 }
 

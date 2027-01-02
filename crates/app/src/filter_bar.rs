@@ -228,6 +228,52 @@ pub fn toggle_label(open: bool, hidden: usize) -> String {
     }
 }
 
+/// What the bar's count says: "`shown` of `total` cards", and, where a
+/// card has several printings (a collection's Cards overview showing one
+/// of each), "· `printings`" of them shown, of how many.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Count {
+    pub shown: usize,
+    pub total: usize,
+    pub printings: Option<(usize, usize)>,
+}
+
+impl Count {
+    /// "812 of 31,204 cards · 3,110 printings"; with every card shown,
+    /// "31,204 cards · 92,110 printings".
+    pub fn text(&self) -> String {
+        let cards = format!("{} of {} cards", grouped(self.shown), grouped(self.total));
+        match self.printings {
+            None => cards,
+            Some((shown, total)) if shown == total && self.shown == self.total => {
+                format!("{} · {}", counted(self.total, "card"), counted(total, "printing"))
+            }
+            Some((shown, _)) => format!("{cards} · {}", counted(shown, "printing")),
+        }
+    }
+}
+
+/// "1 printing", "3,110 printings".
+fn counted(n: usize, what: &str) -> String {
+    match n {
+        1 => format!("1 {what}"),
+        n => format!("{} {what}s", grouped(n)),
+    }
+}
+
+/// `n` with a comma between thousands: "92,110".
+pub fn grouped(n: usize) -> String {
+    let digits = n.to_string();
+    let mut text = String::with_capacity(digits.len() + digits.len() / 3);
+    for (ix, digit) in digits.chars().enumerate() {
+        if ix > 0 && (digits.len() - ix) % 3 == 0 {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text
+}
+
 /// The bar on `filters`, saying "`shown` of `total` cards"; `id` keeps a
 /// page's elements apart (and names the debug selectors: `{id}-more`,
 /// `{id}-more-{criterion}`, `{id}-more-{criterion}-{n}`, a select's
@@ -239,17 +285,28 @@ pub fn render<V: 'static>(
     total: usize,
     cx: &mut Context<V>,
 ) -> Div {
-    bar(id, filters, (shown, total), Layout::Page, cx)
+    bar(id, filters, Count { shown, total, printings: None }, None, Layout::Page, cx)
+}
+
+/// [`render`] saying `count`, with `extra` (a page's own toggle) before it.
+pub fn render_with<V: 'static>(
+    id: &'static str,
+    filters: &Entity<FilterState>,
+    count: Count,
+    extra: Option<AnyElement>,
+    cx: &mut Context<V>,
+) -> Div {
+    bar(id, filters, count, extra, Layout::Page, cx)
 }
 
 /// Inside a panel or dialog that already has padding.
 pub fn inset<V: 'static>(
     id: &'static str,
     filters: &Entity<FilterState>,
-    counts: (usize, usize),
+    (shown, total): (usize, usize),
     cx: &mut Context<V>,
 ) -> Div {
-    bar(id, filters, counts, Layout::Inset, cx)
+    bar(id, filters, Count { shown, total, printings: None }, None, Layout::Inset, cx)
 }
 
 enum Layout {
@@ -260,13 +317,15 @@ enum Layout {
 
 /// The same controls in the narrow project dock, with labels above the choices.
 pub fn sidebar<V: 'static>(filters: &Entity<FilterState>, cx: &mut Context<V>) -> Div {
-    bar("tree-filter", filters, filters.read(cx).counts(), Layout::Sidebar, cx)
+    let (shown, total) = filters.read(cx).counts();
+    bar("tree-filter", filters, Count { shown, total, printings: None }, None, Layout::Sidebar, cx)
 }
 
 fn bar<V: 'static>(
     id: &'static str,
     filters: &Entity<FilterState>,
-    (shown, total): (usize, usize),
+    count: Count,
+    extra: Option<AnyElement>,
     layout: Layout,
     cx: &mut Context<V>,
 ) -> Div {
@@ -332,7 +391,7 @@ fn bar<V: 'static>(
             el.child(div().id((id, 41usize)).child(crate::filters::recent_filters(filters, narrow)))
         })
         .when(filtered, |el| el.child(row::clear_button(id, filters)))
-        .child(row::count(shown, total, filters, cx));
+        .child(row::count(count, extra, filters, cx));
     // A row per criterion, on an inset panel as the Filters tab's sections
     // are (smaller, tighter).
     let more = open.then(|| {
@@ -419,9 +478,28 @@ fn render_group(
 #[cfg(test)]
 mod tests {
     use super::{
-        CardFilter, Criterion, Item, Pick, Place, hidden, mana_choices, more_groups, place, row, toggle_label,
+        CardFilter, Count, Criterion, Item, Pick, Place, grouped, hidden, mana_choices, more_groups, place, row,
+        toggle_label,
     };
     use card::filter::{ArtFilter, RulesFilter};
+
+    #[test]
+    fn the_count_says_cards_and_printings_in_thousands() {
+        assert_eq!(grouped(0), "0");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(1000), "1,000");
+        assert_eq!(grouped(92_110), "92,110");
+        assert_eq!(grouped(1_234_567), "1,234,567");
+        assert_eq!(Count { shown: 5, total: 7, printings: None }.text(), "5 of 7 cards");
+        assert_eq!(Count { shown: 92_110, total: 92_110, printings: None }.text(), "92,110 of 92,110 cards");
+        let all = Count { shown: 31_204, total: 31_204, printings: Some((92_110, 92_110)) };
+        assert_eq!(all.text(), "31,204 cards · 92,110 printings");
+        let some = Count { shown: 812, total: 31_204, printings: Some((3_110, 92_110)) };
+        assert_eq!(some.text(), "812 of 31,204 cards · 3,110 printings");
+        let one = Count { shown: 1, total: 3, printings: Some((1, 5)) };
+        assert_eq!(one.text(), "1 of 3 cards · 1 printing");
+        assert_eq!(Count { shown: 1, total: 1, printings: Some((1, 1)) }.text(), "1 card · 1 printing");
+    }
 
     #[test]
     fn every_criterion_is_in_the_row_or_more_filters() {

@@ -19,6 +19,12 @@ use crate::magic_set::jobs::{Added, jobs};
 
 const POLL: Duration = Duration::from_secs(3);
 
+/// Whether the collection in `dir` shows one printing per card: as last
+/// chosen, else yes.
+fn one_printing(dir: &Path) -> bool {
+    crate::workspace::load_one_printing(dir).unwrap_or(true)
+}
+
 /// The grid keeps a handle on the same snapshot as its visible keys.
 #[derive(Clone)]
 pub(super) struct CollectionData {
@@ -58,10 +64,16 @@ pub(crate) struct CollectionCards {
     library: Library,
     pub(super) data: Rc<CollectionData>,
     pub filters: Entity<FilterState>,
-    /// What the filter lets through ([`Self::shown`]).
+    /// Every printing the filter lets through ([`Self::shown`]), and one
+    /// per card of them.
     pub(super) shown: Shown,
-    /// How many cards the pool has, tokens left out.
+    pub(super) unique: Shown,
+    /// How many cards the pool has, tokens left out, and how many names.
     pub total: usize,
+    pub(super) names: usize,
+    /// The Cards overview shows one printing per card (kept in the
+    /// collection's `.mtg/session.toml`; on until turned off).
+    one_printing: bool,
     pub(super) filtering: Filtering,
     loading: Option<Task<()>>,
     reload_pending: bool,
@@ -98,13 +110,17 @@ impl CollectionCards {
                 });
             }
         });
+        let one_printing = one_printing(&library.collection_dir(folder));
         let mut cards = Self {
             data: Rc::new(CollectionData::new(&library, folder)),
             library,
             _filters: cx.observe(&filters, |this, _, cx| this.refilter(cx)),
             filters,
             shown: Shown::default(),
+            unique: Shown::default(),
             total: 0,
+            names: 0,
+            one_printing,
             filtering: Filtering::default(),
             loading: None,
             reload_pending: false,
@@ -143,7 +159,38 @@ impl CollectionCards {
         &self.shown
     }
 
+    /// What the Cards overview shows: [`Self::shown`], or one printing per
+    /// card of them (`card::filter_index`).
+    pub(crate) fn overview_shown(&self) -> &Shown {
+        if self.one_printing { &self.unique } else { &self.shown }
+    }
+
+    /// What the Cards overview's count says: cards shown of how many, and,
+    /// with one printing per card, printings shown of how many.
+    pub(crate) fn overview_counts(&self) -> crate::filter_bar::Count {
+        let printings = self.one_printing.then_some((self.shown.len(), self.total));
+        crate::filter_bar::Count { shown: self.overview_shown().len(), total: self.overview_total(), printings }
+    }
+
+    fn overview_total(&self) -> usize {
+        if self.one_printing { self.names } else { self.total }
+    }
+
+    pub(crate) fn one_printing(&self) -> bool {
+        self.one_printing
+    }
+
+    /// Shows one printing per card, or every printing, and keeps it.
+    pub(crate) fn set_one_printing(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.one_printing != on {
+            self.one_printing = on;
+            crate::workspace::save_one_printing(&self.data.dir, on);
+            cx.notify();
+        }
+    }
+
     pub(crate) fn collection_changed(&mut self, folder: &str, cx: &mut Context<Self>) {
+        self.one_printing = one_printing(&self.library.collection_dir(folder));
         self.data = Rc::new(CollectionData::new(&self.library, folder));
         self.load(cx);
         self.refilter(cx);

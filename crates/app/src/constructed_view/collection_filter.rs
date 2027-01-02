@@ -158,7 +158,7 @@ impl CollectionCards {
                 scans,
                 ..Filtering::default()
             };
-            (self.shown, self.total) = Default::default();
+            (self.shown, self.unique, self.total, self.names) = Default::default();
             cx.notify();
             return;
         }
@@ -198,21 +198,24 @@ impl CollectionCards {
                 let keep = |key: &str| hits.as_ref().is_none_or(|hits| hits.contains(Path::new(key)));
                 let before = before.as_ref().map(|(filter, rows)| (filter, &rows[..]));
                 let rows = scan.index.filter(&scan.filter, &keep, before, &stop)?;
-                Some(Shown::new(scan.index, rows))
+                let unique = scan.index.one_per_name(&rows);
+                Some((Shown::new(scan.index.clone(), rows), Shown::new(scan.index, unique)))
             });
-            let Some(shown) = found.await else { return };
+            let Some((all, unique)) = found.await else { return };
             this.update(cx, |this, cx| {
                 if this.filtering.generation.load(Ordering::SeqCst) == generation {
-                    this.show(want, shown, cx);
+                    this.show(want, all, unique, cx);
                 }
             })
             .ok();
         }));
     }
 
-    fn show(&mut self, applied: Applied, shown: Shown, cx: &mut Context<Self>) {
+    fn show(&mut self, applied: Applied, all: Shown, unique: Shown, cx: &mut Context<Self>) {
         self.total = applied.index.total();
-        self.shown = shown;
+        self.names = applied.index.names();
+        self.shown = all;
+        self.unique = unique;
         self.filtering.showing = Some(applied);
         if self.data.loaded {
             // The filter's own notice changes nothing here (`refilter`).
@@ -228,9 +231,10 @@ impl CollectionCards {
             return;
         }
         let listed = self.data.collection.as_ref().map(|c| c.format.sets.clone()).unwrap_or_default();
+        let preferred = self.preferred_sets();
         let made = cx.background_spawn({
             let pool = pool.clone();
-            async move { Arc::new(FilterIndex::new(pool, &listed, &listed)) }
+            async move { Arc::new(FilterIndex::new(pool, &listed, &preferred)) }
         });
         let task = cx.spawn(async move |this, cx| {
             let index = made.await;
@@ -244,6 +248,18 @@ impl CollectionCards {
             .ok();
         });
         self.filtering.indexing = Some((pool, task));
+    }
+
+    /// The format's sets, the one whose printing shows first when one
+    /// printing per card does: as the Set filter lists them
+    /// (`Format::set_choices`), a person's own first, as the format lists
+    /// them, then Magic's, the newest first.
+    fn preferred_sets(&self) -> Vec<String> {
+        let codes = self.data.collection.as_ref().map(|c| c.format.sets.clone()).unwrap_or_default();
+        let released = |code: &String| self.data.looks.get(code).and_then(|(_, meta)| card::magic_set::released(meta));
+        let mut sets: Vec<(Option<String>, String)> = codes.into_iter().map(|code| (released(&code), code)).collect();
+        sets.sort_by(|(a, _), (b, _)| a.is_some().cmp(&b.is_some()).then_with(|| b.cmp(a)));
+        sets.into_iter().map(|(_, code)| code).collect()
     }
 
     /// `ai`'s paths, the same set for every scan of the same result.
