@@ -754,12 +754,23 @@ impl Prepared {
 }
 
 /// The text a search looks for its words in (module docs): the name, type
-/// line and rules text, the faces' and every translation's, lowercased and
-/// as name keys, a line each.
+/// line and rules text, the faces' and every translation's, as name keys, a
+/// line each, and what a word with no name key can be found in.
+///
+/// A word is found as typed in the lowercased text or by its name key in
+/// the keys. A word with a key is found by the keys alone: where it is in
+/// the lowercased text, its key is in that line's key. One without (digits,
+/// punctuation, other scripts: `4711`, `ゴブリン`) has no Latin letter in
+/// it, so of the lowercased text only the rest is kept, each run of Latin
+/// letters and spaces a line break, which no word has. Where a line's
+/// lowercased key isn't its key (a letter that lowercases into a Latin one,
+/// as `K`, the Kelvin sign, does), the lowercased text is kept whole.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct SearchText {
-    lower: Box<str>,
     key: Box<str>,
+    /// The lowercased text without its Latin letters, or all of it (`whole`).
+    rest: Box<str>,
+    whole: bool,
 }
 
 impl SearchText {
@@ -790,14 +801,43 @@ impl SearchText {
 
     /// [`SearchText::of`] a card whose [`SearchText::joined`] is `text`.
     pub fn of_text(text: &str) -> SearchText {
-        let lower = text.to_lowercase().into();
-        let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n").into();
-        SearchText { lower, key }
+        let lower = text.to_lowercase();
+        let keys: Vec<String> = text.lines().map(normalize).collect();
+        let whole = !text.chars().all(crate::fold::lowercase_keeps_key);
+        let rest = match whole {
+            true => lower,
+            false => {
+                let mut rest = String::new();
+                let mut gap = false;
+                for ch in lower.chars() {
+                    let letter = match ch.is_ascii() {
+                        true => ch.is_ascii_alphabetic() || ch.is_ascii_whitespace(),
+                        false => ch.is_whitespace() || crate::fold::is_latin_letter(ch),
+                    };
+                    if !letter {
+                        if gap {
+                            rest.push('\n');
+                            gap = false;
+                        }
+                        rest.push(ch);
+                    } else {
+                        gap = !rest.is_empty();
+                    }
+                }
+                rest
+            }
+        };
+        SearchText { key: keys.join("\n").into(), rest: rest.into(), whole }
     }
 
     /// How many bytes it holds.
     pub fn size(&self) -> usize {
-        self.lower.len() + self.key.len()
+        self.rest.len() + self.key.len()
+    }
+
+    /// Whether it keeps the lowercased text whole.
+    pub fn is_whole(&self) -> bool {
+        self.whole
     }
 }
 
@@ -822,8 +862,10 @@ impl Words {
 
     /// Whether every word is in `text`, as typed or as a name key.
     pub fn found_in(&self, text: &SearchText) -> bool {
-        self.0.iter().all(|(word, key)| {
-            text.lower.contains(word.as_str()) || (!key.is_empty() && text.key.contains(key.as_str()))
+        self.0.iter().all(|(word, key)| match (text.whole, key.is_empty()) {
+            (true, _) => text.rest.contains(word.as_str()) || (!key.is_empty() && text.key.contains(key.as_str())),
+            (false, true) => text.rest.contains(word.as_str()),
+            (false, false) => text.key.contains(key.as_str()),
         })
     }
 

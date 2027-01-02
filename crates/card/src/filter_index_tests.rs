@@ -65,7 +65,7 @@ const TYPES: [&str; 14] = [
 
 const COSTS: [&str; 9] = ["", "{R}", "{1}{U}", "{W}{W}", "{2}{B}{G}", "{X}{R}{R}", "{5}", "{U}{R}", "{3}{G}{G}"];
 
-const RULES: [&str; 7] = [
+const RULES: [&str; 8] = [
     "",
     "Flying",
     "Flying, haste",
@@ -73,6 +73,8 @@ const RULES: [&str; 7] = [
     "When this enters, draw a card.\nTrample",
     "This card is red.",
     "Æther Vial gets a charge counter.",
+    // The Kelvin sign lowercases into a Latin `k`: the text is kept whole.
+    "It burns at 300\u{212A}: 4711 damage.",
 ];
 
 /// The languages a Magic card may be printed in: each card's
@@ -232,7 +234,7 @@ fn old_matches_text(filter: &CardFilter, card: &Card) -> bool {
     })
 }
 
-const SEARCHES: [&str; 22] = [
+const SEARCHES: [&str; 33] = [
     "",
     "g",
     "gob",
@@ -255,6 +257,17 @@ const SEARCHES: [&str; 22] = [
     "bolt deals",
     "a_b",
     "ice",
+    "3",
+    "300",
+    "300k",
+    "k",
+    "4711",
+    "ゴブ",
+    "飛行",
+    "—",
+    ".",
+    "3 damage",
+    "{",
 ];
 
 /// Filters of every part, picked at random.
@@ -369,6 +382,38 @@ fn matching_by_the_prepared_facts_agrees_with_the_card_itself() {
         }
     }
     assert!(passed > 2_000, "the filters let some cards through: {passed}");
+}
+
+#[test]
+fn the_search_text_keeps_of_the_lowercased_text_only_what_a_key_cant_find() {
+    let card = |rules: &str| {
+        let mut card = Card::named("Lim-Dûl's Vault");
+        card.rules_text = Some(rules.into());
+        card.lang.insert("ja".into(), Translation { name: Some("リム＝ドゥールの櫃".into()), ..Default::default() });
+        card
+    };
+    let text = SearchText::of(&card("Look at the top 5 cards of your library."));
+    assert!(!text.is_whole());
+    let lower = SearchText::joined(&card("Look at the top 5 cards of your library.")).to_lowercase();
+    assert!(text.size() < lower.len() + lower.len() * 3 / 4, "{} of {}", text.size(), lower.len() * 2);
+    let found = |words: &str, text: &SearchText| crate::filter::Words::of(words).found_in(text);
+    for words in ["limduls", "lim-dûl's", "5", "リム", "top 5 cards", "櫃 vault"] {
+        assert!(found(words, &text), "{words}");
+    }
+    // "5c" would be found by its key, "c", as before.
+    for words in ["6", "56", "リムx", "vaults"] {
+        assert!(!found(words, &text), "{words}");
+    }
+    assert!(SearchText::of(&card("300\u{212A}")).is_whole());
+    // Whole just where lowercasing changes a line's key, as the lines' keys tell.
+    let changes_key = |ch: char| {
+        let text = ch.to_string();
+        normalize(&text.to_lowercase()) != normalize(&text)
+    };
+    let chars = ('\u{0}'..='\u{2FFF}').chain('\u{FF00}'..='\u{FFEF}');
+    for ch in chars {
+        assert_eq!(crate::fold::lowercase_keeps_key(ch), !changes_key(ch), "{ch:?} {:x}", ch as u32);
+    }
 }
 
 #[test]
@@ -548,6 +593,27 @@ fn time_filtering_a_big_pool() {
     println!("type words made in {:?}", started.elapsed());
     let (shared, total) = index.text_bytes();
     println!("search text: {} MB shared, {} MB unshared", shared >> 20, total >> 20);
+    let lowered: usize = pool
+        .iter()
+        .filter(|card| !card.is_token())
+        .map(|card| SearchText::joined(card.card))
+        .collect::<std::collections::HashSet<_>>()
+        .iter()
+        .map(|text| text.to_lowercase().len())
+        .sum();
+    println!("of it the lowercased text whole would be {} MB", lowered >> 20);
+    let texts: Vec<String> =
+        pool.iter().filter(|card| !card.is_token()).map(|card| SearchText::joined(card.card)).collect();
+    let texts: Vec<&String> = texts.iter().collect::<std::collections::HashSet<_>>().into_iter().collect();
+    let started = std::time::Instant::now();
+    let old: usize = texts
+        .iter()
+        .map(|text| text.to_lowercase().len() + text.lines().map(normalize).collect::<Vec<_>>().join("\n").len())
+        .sum();
+    println!("before, {} texts made in {:?}: {} MB", texts.len(), started.elapsed(), old >> 20);
+    let started = std::time::Instant::now();
+    let new: usize = texts.iter().map(|text| SearchText::of_text(text).size()).sum();
+    println!("after, {} texts made in {:?}: {} MB", texts.len(), started.elapsed(), new >> 20);
     for (what, filter) in &searches {
         time(&format!("after, {what}"), 20, Box::new(|| index.filter(filter, &all, None, &never).unwrap().len()));
     }

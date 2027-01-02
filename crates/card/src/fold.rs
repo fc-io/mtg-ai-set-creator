@@ -64,6 +64,36 @@ pub fn fold_letter(ch: char) -> char {
 
 /// One letter without its accent (`ß` → `ss`), or `None` when it has no
 /// folding.
+/// Whether `ch` is a Latin letter, accented or not: one [`fold`] gives as
+/// ASCII letters, which a name key keeps ([`crate::art_match::normalize`]).
+pub(crate) fn is_latin_letter(ch: char) -> bool {
+    ch.is_ascii_alphabetic() || fold_char(ch).is_some()
+}
+
+/// Whether `ch` and its lowercase have the same name key letters: true but
+/// for the few that lowercase into a Latin letter they aren't (`K`, the
+/// Kelvin sign, into `k`) or out of one.
+pub(crate) fn lowercase_keeps_key(ch: char) -> bool {
+    if ch.is_ascii() || ch.is_lowercase() {
+        return true;
+    }
+    let letters = |ch: char| -> (Option<char>, Option<&'static str>) {
+        match ch.is_ascii_alphabetic() {
+            true => (Some(ch.to_ascii_lowercase()), None),
+            false => (None, fold_char(ch)),
+        }
+    };
+    let mut lower = ch.to_lowercase();
+    if lower.len() == 1 && lower.clone().next() == Some(ch) {
+        return true;
+    }
+    let key = |(ascii, folded): (Option<char>, Option<&'static str>)| -> String {
+        ascii.map(String::from).or(folded.map(str::to_ascii_lowercase)).unwrap_or_default()
+    };
+    let lowered: String = lower.by_ref().map(|ch| key(letters(ch))).collect();
+    key(letters(ch)) == lowered
+}
+
 fn fold_char(ch: char) -> Option<&'static str> {
     Some(match ch {
         'à' | 'á' | 'â' | 'ã' | 'ä' | 'å' | 'ā' | 'ă' | 'ą' => "a",

@@ -1083,9 +1083,10 @@ A collection may hold a hundred thousand printings, so its cards are
 filtered off the UI thread (`constructed_view/collection_filter.rs`). When a
 pool arrives, `card::filter_index::FilterIndex` makes a row per card, in the
 overview's order, with what the filter asks of it (`filter::Prepared`), then
-works out the search text (lowercased and as name keys, translations
-included, one copy for the printings that read the same) and the type words
-(`filter::TypeWords`). Each change of the filter, the search or the AI's
+works out the search text (as name keys, translations included, and of the
+lowercased text only what a word without a key can be found in:
+`filter::SearchText`; one copy for the printings that read the same) and
+the type words (`filter::TypeWords`). Each change of the filter, the search or the AI's
 result is one background scan of it, with a generation counter so a stale
 scan stops; a notice that changes none of them (More filters, the counts)
 scans nothing. While the overview's search box is typed in, a scan waits
