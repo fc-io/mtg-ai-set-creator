@@ -400,3 +400,21 @@ fn cards_of(
         }
     }
 }
+
+#[cfg(test)]
+impl Job {
+    /// A queue entry without a worker, so tests can hold an import at each
+    /// stage without sleeping or making requests.
+    pub(crate) fn fixture(code: &str, state: State) -> Self {
+        let info = SetInfo { code: code.into(), name: code.to_uppercase(), ..Default::default() };
+        Self {
+            info,
+            code: code.to_uppercase(),
+            state,
+            root: None,
+            progress: Arc::default(),
+            update: false,
+            _task: None,
+        }
+    }
+}

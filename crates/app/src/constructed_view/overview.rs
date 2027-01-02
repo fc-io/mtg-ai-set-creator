@@ -35,7 +35,9 @@ use super::deck_menu;
 use crate::compare_view::Kind;
 use crate::deck_sections::{self, Grab};
 
+mod imports;
 mod select;
+use imports::Imports;
 
 /// The list's items before the first row of cards: the heading, the
 /// search box and the filter bar.
@@ -59,6 +61,7 @@ pub struct FormatCards {
     selection: select::Selection,
     source: Entity<CollectionCards>,
     data: Rc<CollectionData>,
+    imports: Option<Imports>,
     path: PathBuf,
     pub(crate) filters: Entity<FilterState>,
     pub(crate) search: Option<Entity<InputState>>,
@@ -81,9 +84,20 @@ impl Focusable for FormatCards {
 
 impl FormatCards {
     pub(crate) fn new(library: Library, source: Entity<CollectionCards>, cx: &mut Context<Self>) -> Self {
-        let subscriptions = vec![cx.observe(&source, |this, _, cx| this.refresh(cx))];
+        let jobs = crate::magic_set::jobs::jobs(cx);
+        let subscriptions = vec![
+            cx.observe(&source, |this, _, cx| this.refresh(cx)),
+            cx.observe(&jobs, |this, jobs, cx| {
+                let imports = Imports::of(&this.data, jobs.read(cx));
+                if this.imports != imports {
+                    this.imports = imports;
+                    cx.notify();
+                }
+            }),
+        ];
         let mut view = Self {
             data: source.read(cx).data.clone(),
+            imports: None,
             path: source.read(cx).dir().join(crate::cards_view::TAB_FILE),
             filters: source.read(cx).filters.clone(),
             library,
@@ -147,6 +161,7 @@ impl FormatCards {
         self.data = source.data.clone();
         self.path = source.dir().join(crate::cards_view::TAB_FILE);
         self.shown.clone_from(&source.shown);
+        self.imports = Imports::of(&self.data, crate::magic_set::jobs::jobs(cx).read(cx));
         if self.data.loaded {
             self.selection.keep(&self.shown);
         }
@@ -207,6 +222,9 @@ impl FormatCards {
         );
         let row = div().flex().flex_wrap().items_center().gap_2().child(title).children(links);
         let mut heading = div().px_6().pt_5().pb_2().flex().flex_col().gap_1().child(row);
+        if let Some(imports) = &self.imports {
+            heading = heading.child(imports.render(&self.collection_name(), cx));
+        }
         if let Some(search) = &self.search {
             heading = heading.child(div().pt_2().max_w(pt(420.)).child(Input::new(search).small()));
         }
@@ -221,7 +239,10 @@ impl FormatCards {
             "This collection has no sets yet: right-click it in the sidebar for Edit Format's Sets…, or pick them in \
              its format.toml."
         } else if self.data.pool.cards.is_empty() {
-            "No cards: this format's sets have none, or their folders are missing."
+            self.imports
+                .as_ref()
+                .map(Imports::empty_message)
+                .unwrap_or("No cards: this format's sets have none, or their folders are missing.")
         } else {
             "No card matches the filter."
         }

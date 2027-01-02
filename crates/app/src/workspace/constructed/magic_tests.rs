@@ -641,3 +641,99 @@ fn the_overview_shows_its_cards_and_the_status_bar_the_set_while_one_comes(cx: &
     // Whole now, art and all.
     assert_eq!(notice(&view, cx), "Added Dominaria Remastered.");
 }
+
+#[gpui_kit::test]
+fn importing_sets_show_progress_instead_of_missing_folders(cx: &mut TestAppContext) {
+    use crate::magic_set::jobs::{Job, State, jobs};
+    let world = World::new(cx);
+    let library = &world.library;
+    library.new_collection(&["ICE".into(), "CMD".into()], Some("Legacy")).unwrap();
+    fs::write(
+        library.collection_dir("Legacy").join("format.toml"),
+        "sets=['ICE','CMD']\n[magic_sets]\nICE='ice'\nCMD='cmd'\n",
+    )
+    .unwrap();
+    let queue = cx.update(|cx| jobs(cx));
+    queue.update(cx, |j, cx| {
+        j.list = vec![
+            Job::fixture("ice", State::Waiting),
+            Job::fixture("cmd", State::Waiting),
+            Job::fixture("dsk", State::Running),
+        ];
+        cx.notify();
+    });
+    let (view, cx) = window(cx, library);
+    view.update_in(cx, |w, window, cx| w.open_format_cards("Legacy", window, cx));
+    settle(cx);
+    let grid = super::tests::overview(&view, "Legacy", cx);
+    grid.read_with(cx, |g, _| assert!(!g.nothing_shown().contains("folders are missing"), "{}", g.nothing_shown()));
+    assert!(drawn(cx, "format-import-0-of-2"));
+    assert!(drawn(cx, "format-import-bar"));
+    queue.update(cx, |j, cx| {
+        j.list[0].state = State::AwaitingData("paused".into());
+        j.list[1].state = State::Stopped;
+        cx.notify();
+    });
+    settle(cx);
+    assert!(drawn(cx, "format-import-paused"));
+    assert!(!drawn(cx, "format-import-bar"), "an unrelated running job cannot keep this collection busy");
+    queue.update(cx, |j, cx| {
+        j.list.clear();
+        cx.notify();
+    });
+    settle(cx);
+    assert!(drawn(cx, "format-import-missing"));
+    assert!(!drawn(cx, "format-import-bar"));
+    assert!(world.scryfall.asked.lock().unwrap().is_empty());
+}
+
+#[gpui_kit::test]
+fn importing_sets_publish_partial_cards_before_art_or_the_last_set_arrives(cx: &mut TestAppContext) {
+    use crate::magic_set::jobs::{Added, Job, State, jobs};
+    let world = World::new(cx);
+    let library = &world.library;
+    let mut format = card::play::Format::of(&["ICE2".into(), "CMD".into()]);
+    format.expect_magic_set("ICE2", "ice", "Ice Age");
+    format.expect_magic_set("CMD", "cmd", "Commander");
+    library.new_collection_with_format(format, Some("Test Format")).unwrap();
+    let queue = cx.update(|cx| jobs(cx));
+    queue.update(cx, |j, cx| {
+        j.list = vec![Job::fixture("ice", State::Running), Job::fixture("cmd", State::Waiting)];
+        cx.notify();
+    });
+    let (view, cx) = window(cx, library);
+    view.update_in(cx, |w, window, cx| w.open_format_cards("Test Format", window, cx));
+    settle(cx);
+    let grid = super::tests::overview(&view, "Test Format", cx);
+    assert!(drawn(cx, "format-import-0-of-2"));
+    for (i, (code, id, name)) in [("ICE", "ice", "Drift"), ("CMD", "cmd", "Wave")].into_iter().enumerate() {
+        let root = world.sets().join(name);
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("set.toml"), format!("name='{name}'\ncode='{code}'\n[scryfall]\nset='{id}'\n")).unwrap();
+        fs::write(root.join("card/sample.toml"), format!("name='{name}'\ntype_line='Instant'\nmana_cost='{{U}}'\n"))
+            .unwrap();
+        library.know_set(&root, name, code).unwrap();
+        queue.update(cx, |j, cx| {
+            j.list[i].state = State::Running;
+            j.list[i].root = Some(root.clone());
+            cx.emit(Added {
+                root,
+                name: name.into(),
+                code: code.into(),
+                scryfall: id.into(),
+                update: false,
+                notes: vec![],
+            });
+            cx.notify();
+        });
+        settle(cx);
+        grid.read_with(cx, |g, _| {
+            assert_eq!(g.shown.len(), i + 1, "publish each arrival without reopening the overview");
+            assert!(g.shown.iter().any(|k| k == "ICE2:sample"), "resolve the collection's own code");
+        });
+        assert_eq!(drawn(cx, "format-import-1-of-2"), i == 0);
+        assert_eq!(drawn(cx, "format-import-bar"), i == 0);
+    }
+    assert!(!drawn(cx, "format-import-missing"));
+    assert!(world.scryfall.asked.lock().unwrap().is_empty());
+}

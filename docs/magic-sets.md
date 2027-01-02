@@ -132,7 +132,11 @@ in any mix: **Your Sets**, all on this computer, and **Magic Sets**. What is
 picked shows as chips, and the bottom line says what there is to download
 (and the room on the disk, when that is short). A new collection's
 name is offered after them, to type over. It is made at once:
-build decks with the sets that are here while the others come. A set that
+build decks with the sets that are here while the others come. **Cards overview**
+shows how many of the collection's Magic sets are ready, with a progress
+bar while they import. Each set's cards appear as soon as they're ready,
+without waiting for art or the rest of the collection. The bar disappears
+when all the sets are ready. A set that
 hasn't come, or whose download was cancelled, is listed as **not
 downloaded**, with **Download**, in Edit Format's Sets… and in the Preview of
 `format.toml`; so are the Magic sets of a format someone shared with you,

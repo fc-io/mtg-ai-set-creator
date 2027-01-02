@@ -13,6 +13,7 @@ use card::play::{Collection, Library, Pool, Sets};
 use gpui_kit::*;
 
 use crate::filters::FilterState;
+use crate::magic_set::jobs::{Added, jobs};
 
 const POLL: Duration = Duration::from_secs(3);
 
@@ -59,6 +60,8 @@ pub(crate) struct CollectionCards {
     pub shown: Vec<String>,
     pub total: usize,
     loading: Option<Task<()>>,
+    reload_pending: bool,
+    _added: Subscription,
     polling: Option<Task<()>>,
     drawn: Option<std::time::Instant>,
     _filters: Subscription,
@@ -66,6 +69,31 @@ pub(crate) struct CollectionCards {
 
 impl CollectionCards {
     pub(crate) fn new(library: Library, folder: &str, filters: Entity<FilterState>, cx: &mut Context<Self>) -> Self {
+        let downloads = jobs(cx);
+        let added = cx.subscribe(&downloads, |this, _, added: &Added, cx| {
+            let Some(collection) = &this.data.collection else { return };
+            let format = &collection.format;
+            if format
+                .sets
+                .iter()
+                .any(|code| format.magic_set(code).is_some_and(|id| id.eq_ignore_ascii_case(&added.scryfall)))
+            {
+                // The workspace registers the folder on the same event.
+                // Let it finish before taking the next library snapshot.
+                let cards = cx.weak_entity();
+                cx.defer(move |cx| {
+                    cards
+                        .update(cx, |this, cx| {
+                            if this.loading.is_some() {
+                                this.reload_pending = true;
+                            } else {
+                                this.load(cx);
+                            }
+                        })
+                        .ok();
+                });
+            }
+        });
         let mut cards = Self {
             data: Rc::new(CollectionData::new(&library, folder)),
             library,
@@ -74,6 +102,8 @@ impl CollectionCards {
             shown: Vec::new(),
             total: 0,
             loading: None,
+            reload_pending: false,
+            _added: added,
             polling: None,
             drawn: None,
         };
@@ -105,11 +135,12 @@ impl CollectionCards {
 
     /// Reads the format's cards, off the main thread.
     fn load(&mut self, cx: &mut Context<Self>) {
-        let (sets, _) = self.library.sets();
+        self.reload_pending = false;
+        let library = self.library.clone();
         let format = self.data.collection.as_ref().map(|collection| collection.format.clone());
         let codes = self.data.collection.as_ref().map(|collection| collection.format.sets.clone()).unwrap_or_default();
         let task = cx.background_spawn(async move {
-            let sets = sets.for_format(format.as_ref());
+            let sets = library.sets().0.for_format(format.as_ref());
             let pool = Pool::load(&sets, &codes);
             let looks: HashMap<String, (PathBuf, card::SetMeta)> = sets
                 .roots_of(&codes)
@@ -136,6 +167,11 @@ impl CollectionCards {
                 });
                 this.loading = None;
                 this.refilter(cx);
+                // Publish this batch before starting another. A stream of
+                // arrivals must not keep cancelling the only visible load.
+                if this.reload_pending {
+                    this.load(cx);
+                }
             })
             .ok();
         }));
@@ -191,15 +227,28 @@ impl CollectionCards {
                 let Ok(check) = this.update(cx, |this, cx| {
                     let now = cx.background_executor().now();
                     let showing = this.drawn.is_some_and(|drawn| now.saturating_duration_since(drawn) < POLL * 2);
-                    (showing && this.data.loaded && this.loading.is_none())
-                        .then(|| (this.data.pool.clone(), this.library.clone()))
+                    (showing && this.data.loaded && this.loading.is_none()).then(|| {
+                        (
+                            this.data.pool.clone(),
+                            this.library.clone(),
+                            this.data.collection.as_ref().map(|c| c.format.clone()),
+                        )
+                    })
                 }) else {
                     break;
                 };
-                let Some((pool, library)) = check else { continue };
-                let stale = cx.background_spawn(async move { pool.is_stale(&library.sets().0) }).await;
+                let Some((pool, library, format)) = check else { continue };
+                let snapshot = pool.clone();
+                let stale = cx
+                    .background_spawn(async move { pool.is_stale(&library.sets().0.for_format(format.as_ref())) })
+                    .await;
                 if stale {
-                    this.update(cx, |this, cx| this.load(cx)).ok();
+                    this.update(cx, |this, cx| {
+                        if this.loading.is_none() && Arc::ptr_eq(&this.data.pool, &snapshot) {
+                            this.load(cx);
+                        }
+                    })
+                    .ok();
                 }
             }
         }));
