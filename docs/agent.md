@@ -127,10 +127,12 @@ just because they share words.
 
 The chat turn itself is separate from checking individual cards. Only
 cards that still need AI count toward the warning. A card several sets
-print the same way (a Magic card's reprints) is checked once, and its
+print (a Magic card's reprints, at any rarity) is checked once, and its
 answer is kept for every set with the same keywords, language and card
 types, so a set added to a collection later asks only about cards not
-checked yet. If a search
+checked yet. The AI is shown a card's rarity only when the question is
+about rarity (common, rare, pauper, sällsynt…); then each rarity is
+checked. If a search
 would send **five or more messages**
 to AI, the agent sidebar opens and shows the card and message counts
 under your search before sending any. Click **Cancel**, **Allow Once**,
@@ -142,7 +144,8 @@ filter; it can't take back messages already sent.
 For those additional checks the selected model sees up to 32 cards per
 message, up to three
 messages at a time, without tools or chat history. It receives the filter,
-card faces, costs, rules and reminders, not decks or design notes. Its
+card faces, costs, rules and reminders (and rarity, for a question about
+it), not decks or design notes. Its
 answers can only select cards, never edit them. The built-in helper also
 recognizes burn spells and common card roles locally. It treats burn as
 instants or sorceries that can deal direct damage to an opponent, including

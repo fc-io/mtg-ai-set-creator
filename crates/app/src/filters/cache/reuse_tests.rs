@@ -391,3 +391,26 @@ fn reprints_are_asked_about_once_across_sets() {
     sorted.sort_by_key(|name| format!("card/c{}.toml", &name[7..]));
     search(&store, &sets[3], q, &sorted);
 }
+
+/// A card two sets print at other rarities is one card to the AI, unless
+/// the question is about rarity: then each printing is asked about.
+#[test]
+fn reprints_at_other_rarities_are_one_card_unless_rarity_is_asked() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    for (code, rarity) in [("ONE", "common"), ("TWO", "uncommon")] {
+        let set = project(&dir.path().join(code), code);
+        let text = format!("name='Shock'\ntype_line='Instant'\nmana_cost='{{R}}'\nrarity='{rarity}'");
+        fs::write(set.root.join("card/shock.toml"), text).unwrap();
+        library.register(&[Candidate { name: code.into(), code: code.into(), path: set.root.clone() }]).unwrap();
+    }
+    library.new_collection(&["ONE".into(), "TWO".into()], Some("Both")).unwrap();
+    let both = AgentContext {
+        play: Some(Box::new(PlayContext::of_library(&library, Some("Both")).unwrap())),
+        ..Default::default()
+    };
+    assert_eq!(search(&store, &both, "/filter burn spells", &["Shock"]).paths.len(), 2);
+    assert_eq!(search(&store, &both, "/filter burn spells for pauper", &["Shock", "Shock"]).paths.len(), 2);
+    assert_eq!(search(&store, &both, "/filter burn spells", &[]).paths.len(), 2);
+}

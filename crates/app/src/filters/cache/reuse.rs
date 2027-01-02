@@ -82,6 +82,7 @@ impl Store {
         let path = self.path(&source, version, &query.base, offline);
         let shared_path = (!local && !offline).then(|| self.shared_path(version, &query.base, &data.shared_rules));
         let shared_path = shared_path.flatten();
+        let rarity = card_filter::asks_rarity(&query.base);
         let mut keys = Vec::with_capacity(data.cards.len());
         for card in &data.cards {
             // File paths, order and design notes are not classifier inputs.
@@ -89,7 +90,8 @@ impl Store {
             keys.push(if local || offline {
                 blake3::hash(&serde_json::to_vec(card)?).to_hex().to_string()
             } else {
-                key(&card_filter::input("", std::slice::from_ref(card)))
+                // With its rarity only when the question is about rarity.
+                key(&card_filter::input_with("", std::slice::from_ref(card), rarity))
             });
         }
         let cached = path.as_ref().and_then(|path| std::fs::read(path).ok());
