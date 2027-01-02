@@ -132,6 +132,26 @@ impl Catalog {
     }
 }
 
+/// One refresh at a time, in any app. Released by unlocking, not only by
+/// closing the file: the lock belongs to the open file, and a process that
+/// another thread is starting holds a copy of it until its program runs,
+/// so the next refresh would find it still held.
+struct UpdateLock(File);
+
+impl UpdateLock {
+    fn take(path: &Path) -> Result<Self> {
+        let file = File::options().create(true).truncate(false).write(true).open(path)?;
+        file.try_lock().context("Another catalog download is in progress")?;
+        Ok(Self(file))
+    }
+}
+
+impl Drop for UpdateLock {
+    fn drop(&mut self) {
+        self.0.unlock().ok();
+    }
+}
+
 /// A verified feed file at a time; the compressed temporary file goes
 /// away immediately after it has been indexed.
 pub fn install(
@@ -151,8 +171,7 @@ pub fn install(
         feed.validate()?;
     }
     fs::create_dir_all(dir)?;
-    let guard = File::options().create(true).truncate(false).write(true).open(dir.join("update.lock"))?;
-    guard.try_lock().context("Another catalog download is in progress")?;
+    let _guard = UpdateLock::take(&dir.join("update.lock"))?;
     let old = Catalog::open(dir).ok().flatten().and_then(|db| db.details().ok());
     if let Some(details) = &old {
         for feed in &manifest.0 {

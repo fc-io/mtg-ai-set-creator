@@ -48,6 +48,12 @@ fn fixture() -> (Manifest, Vec<Vec<u8>>) {
     (Manifest::parse(&json!({"object":"list","data":entries}).to_string()).unwrap(), files)
 }
 
+/// The error `result` failed with; a refresh failing for another reason
+/// (the lock of the one before, say) must not pass for it.
+fn error(result: Result<impl std::fmt::Debug>) -> String {
+    format!("{:#}", result.unwrap_err())
+}
+
 fn sets() -> Vec<SetInfo> {
     vec![SetInfo { code: "abc".into(), name: "Example".into(), card_count: 1, ..Default::default() }]
 }
@@ -117,7 +123,7 @@ fn only_changed_files_download_and_tags_are_optional() {
     assert!(!cards[0].references.contains_key("scryfall_art_tags"));
     m.0[1].updated_at = "2026-12-02T00:00:00Z".into();
     assert_eq!(write(dir.path(), &files, &m.with_tags(false)).unwrap(), ["rulings"]);
-    assert!(write(dir.path(), &files, &basic).is_err());
+    assert!(error(write(dir.path(), &files, &basic)).contains("older than the installed version"));
 }
 
 #[test]
@@ -138,13 +144,67 @@ fn interrupted_corrupt_and_wrong_host_refreshes_never_replace_a_working_index() 
             Ok(())
         },
     );
-    assert!(failed.unwrap_err().to_string().contains("cancel"));
+    assert_eq!(error(failed), "cancel");
     files[0][0] = 0;
-    assert!(write(dir.path(), &files, &m).is_err());
+    assert!(error(write(dir.path(), &files, &m)).starts_with("Reading All Cards: "));
     files[0].pop();
-    assert!(write(dir.path(), &files, &m).is_err());
+    assert_eq!(error(write(dir.path(), &files, &m)), "All Cards download is incomplete");
     m.0[0].jsonl_download_uri = "https://data.scryfall.io.invalid/all-cards/all-cards-20261201120000.jsonl.gz".into();
-    assert!(install(dir.path(), &m, &sets(), "today", |_, _| panic!("untrusted download"), |_, _| Ok(())).is_err());
+    let untrusted = install(dir.path(), &m, &sets(), "today", |_, _| panic!("untrusted download"), |_, _| Ok(()));
+    assert_eq!(error(untrusted), "Unexpected Scryfall download address");
     assert_eq!(old, fs::read(dir.path().join(DB)).unwrap());
     assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 2);
+}
+
+/// A process another thread starts during a refresh has a copy of the lock
+/// file from its fork until its program runs. Here one is held there, in
+/// `pre_exec`, until the next refresh is done: that one must find the lock
+/// free, as it does once the process runs (under load, in a test run, the
+/// next refresh came in that gap now and then).
+#[cfg(unix)]
+#[test]
+fn a_finished_refresh_leaves_no_lock_in_a_process_started_during_it() {
+    use std::io::Read;
+    use std::os::fd::AsRawFd;
+    use std::os::unix::process::CommandExt;
+    let dir = tempfile::tempdir().unwrap();
+    let (m, files) = fixture();
+    let (forked, forked_tx) = std::io::pipe().unwrap();
+    let (go_rx, go) = std::io::pipe().unwrap();
+    let (tx, rx, go_tx) = (forked_tx.as_raw_fd(), go_rx.as_raw_fd(), go.as_raw_fd());
+    let forked_tx = RefCell::new(Some(forked_tx));
+    let starting = RefCell::new(None);
+    let fetch = |feed: &Feed, path: &Path| -> Result<()> {
+        if let Some(forked_tx) = forked_tx.take() {
+            let mut command = std::process::Command::new("/bin/sh");
+            command.args(["-c", "exit 0"]);
+            // SAFETY: only close(2), write(2) and read(2) between the fork
+            // and exec. With its own copy of `go` closed, the process goes on
+            // as soon as this test writes to it or drops it, even panicking.
+            unsafe {
+                command.pre_exec(move || {
+                    libc::close(go_tx);
+                    libc::write(tx, [1_u8].as_ptr().cast(), 1);
+                    let mut byte = 0_u8;
+                    libc::read(rx, (&raw mut byte).cast(), 1);
+                    Ok(())
+                });
+            }
+            // `spawn` returns once the program runs, so on a thread of its own.
+            starting.replace(Some(std::thread::spawn(move || -> std::io::Result<_> {
+                let started = command.spawn();
+                drop(forked_tx); // The read below ends even if it didn't fork.
+                started?.wait()
+            })));
+            (&forked).read_exact(&mut [0]).expect("the process forked");
+        }
+        fs::write(path, &files[KINDS.iter().position(|k| *k == feed.kind).unwrap()])?;
+        Ok(())
+    };
+    install(dir.path(), &m, &sets(), "today", fetch, |_, _| Ok(())).unwrap();
+    let next = write(dir.path(), &files, &m);
+    (&go).write_all(&[1]).unwrap();
+    let status = starting.take().unwrap().join().unwrap().unwrap();
+    assert!(status.success());
+    assert_eq!(next.unwrap(), Vec::<String>::new());
 }
