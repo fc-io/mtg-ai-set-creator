@@ -216,6 +216,23 @@ pub struct CardImages(RefCell<State>);
 
 impl Global for CardImages {}
 
+/// Tests only: the card images' state, with no render workers: the views
+/// get their keys, and no image is drawn.
+#[cfg(test)]
+pub(crate) fn keys_only(cx: &mut App) {
+    cx.set_global(CardImages(RefCell::new(State::default())));
+}
+
+/// Tests only: how many keys the views asked for, and the key each view
+/// whose slot starts with `prefix` shows.
+#[cfg(test)]
+pub(crate) fn slot_keys(prefix: &str, cx: &App) -> (u64, std::collections::BTreeMap<String, blake3::Hash>) {
+    let Some(images) = cx.try_global::<CardImages>() else { return Default::default() };
+    let state = images.0.borrow();
+    let memos = state.keys.memos.iter().filter(|(slot, _)| slot.starts_with(prefix));
+    (state.keys.asked(), memos.map(|(slot, memo)| (slot.to_string(), memo.key)).collect())
+}
+
 pub fn init(cx: &mut App) {
     let (disk, thumbs) = (store::disk_dir(), thumbs::dir());
     for (dir, budget) in [(disk.clone(), DISK_BUDGET), (thumbs.clone(), thumbs::BUDGET)] {

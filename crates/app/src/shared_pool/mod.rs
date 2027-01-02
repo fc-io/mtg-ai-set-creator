@@ -342,7 +342,7 @@ impl SharedPool {
             self.log.push("begin".into());
         }
         let (library, folder, base) = (self.library.clone(), self.folder.clone(), self.pool.clone());
-        let (by_parts, every) = (!self.loaded, self.every);
+        let (by_parts, every, had) = (!self.loaded, self.every, self.looks.clone());
         let (send, mut parts) = futures::channel::mpsc::unbounded::<Part>();
         let work = cx.background_spawn(async move {
             let collection = library.collection(&folder).ok();
@@ -351,7 +351,7 @@ impl SharedPool {
             let listed = library.sets().0;
             let roots = listed.roots_of(&codes);
             let sets = listed.for_format(format.as_ref());
-            let looks = Arc::new(looks_of(&sets, &codes));
+            let looks = looks_of(&sets, &codes, &had);
             let pool = match by_parts {
                 true => {
                     let mut looks = Some(looks.clone());
@@ -379,6 +379,21 @@ impl SharedPool {
             let read = work.await;
             this.update(cx, |this, cx| this.take_read(read, cx)).ok();
         }));
+    }
+
+    /// Tests only: shows `pool` as a first read's part, `read` of its sets.
+    #[cfg(test)]
+    pub(crate) fn show_part(&mut self, pool: Arc<Pool>, read: (usize, usize), cx: &mut Context<Self>) {
+        self.loaded = false;
+        self.take_part((pool, read, None), cx);
+    }
+
+    /// Tests only: shows `pool` as a first read's whole pool.
+    #[cfg(test)]
+    pub(crate) fn show_whole(&mut self, pool: Arc<Pool>, cx: &mut Context<Self>) {
+        (self.pool, self.loaded, self.progress) = (pool, true, None);
+        self.version += 1;
+        cx.notify();
     }
 
     fn take_part(&mut self, (pool, read, looks): Part, cx: &mut Context<Self>) {
@@ -428,13 +443,25 @@ fn stale(pool: &Pool, library: &Library, folder: &str) -> bool {
     codes != pool.codes() || pool.is_stale(&library.sets().0.for_format(format))
 }
 
-/// The folder and `set.toml` of each set of `codes` in `sets`.
-pub(crate) fn looks_of(sets: &Sets, codes: &[String]) -> Looks {
+/// The folder and `set.toml` of each set of `codes` in `sets`: those of
+/// `had` that are as they were, the same `Arc`s (the card images know a set
+/// by its `Arc`, so a set read again as it was keeps its cards' images), and
+/// `had` itself when every one is.
+pub(crate) fn looks_of(sets: &Sets, codes: &[String], had: &Arc<Looks>) -> Arc<Looks> {
     let roots = sets.roots_of(codes).into_iter();
-    roots
+    let looks: Looks = roots
         .map(|(code, root)| {
             let meta = card::project::load_set(&root).unwrap_or_default();
-            (code, (root, Arc::new(meta)))
+            let kept = had.get(&code).filter(|(at, old)| *at == root && **old == meta);
+            let look = kept.cloned().unwrap_or_else(|| (root, Arc::new(meta)));
+            (code, look)
         })
-        .collect()
+        .collect();
+    let same = |(code, (_, meta)): (&String, &(PathBuf, Arc<SetMeta>))| {
+        had.get(code).is_some_and(|(_, old)| Arc::ptr_eq(old, meta))
+    };
+    match looks.len() == had.len() && looks.iter().all(same) {
+        true => had.clone(),
+        false => Arc::new(looks),
+    }
 }

@@ -460,6 +460,12 @@ impl Keys {
     /// Makes every key asked for now, on this thread: what the tests and
     /// the measurements do in place of [`make_keys`]. Returns the views to
     /// draw again.
+    /// Tests only: how many keys views asked for.
+    #[cfg(test)]
+    pub(super) fn asked(&self) -> u64 {
+        self.generation
+    }
+
     #[cfg(test)]
     pub(super) fn make_now(&mut self) -> Vec<EntityId> {
         let asks = self.take_asks();
