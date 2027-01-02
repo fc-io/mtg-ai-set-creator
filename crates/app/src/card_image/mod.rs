@@ -32,6 +32,7 @@ use image::RgbaImage;
 
 #[cfg(test)]
 mod bench_tests;
+mod cell;
 mod job;
 mod keys;
 pub mod play;
@@ -348,67 +349,14 @@ fn view_opts(
         return skeleton(width, height, cx).into_any_element();
     };
     let view = window.current_view();
-    let (shown, to_drop, job, hold, make_keys) = {
+    let (drawn, to_drop, make_keys) = {
         let mut state = images.0.borrow_mut();
-        state.sweep();
-        let clock = state.clock(view);
-        let set_id = state.keys.sets.id(set, root);
-        let epoch = state.files_epoch;
-        let key = state.keys.key_for(&slot, card, set_id, &opts, epoch, Some(view));
-        let mut job = None;
-        let image = if let Some(key) = key {
-            let wanted = (key, pw);
-            if let Some(ticket) = state.tickets.get(&wanted) {
-                // Still on screen: its job keeps its place ahead of the rest.
-                ticket.touch();
-            }
-            let mut image = state.touch(&wanted);
-            if image.is_some() {
-                state.show(slot.clone(), wanted);
-            } else {
-                let (stand_in, exact) = state.stand_in(key, pw, &slot);
-                image = stand_in;
-                if !exact {
-                    state.watch(wanted, view);
-                }
-                let start = !exact
-                    && !state.pending.contains(&wanted)
-                    && !state.busy.contains(&slot)
-                    && state.failed.get(&key).is_none_or(|failed| failed.at.elapsed() > RETRY_FAILED);
-                if start && let Some((set, root)) = state.keys.sets.get(set_id) {
-                    state.pending.insert(wanted);
-                    state.busy.insert(slot.clone());
-                    let what = (card.to_arc(), set, root);
-                    job = Some(state.job(key, opts, (pw, ph), what, slot.clone(), queue::Class::View, Some(clock)));
-                }
-            }
-            image
-        } else {
-            // Its key is being made: what it showed, meanwhile.
-            state.slots.get(&slot).and_then(|old| state.sized.get(old)).map(|sized| sized.image.clone())
-        };
-        let mut hold = None;
-        let shown = match image {
-            Some(image) if !turns.is_multiple_of(4) => {
-                let fade = state.arrived(&slot, pw);
-                Shown::Image(turn::turned(&mut state, &slot, image, turns), fade)
-            }
-            Some(image) => Shown::Image(image, state.arrived(&slot, pw)),
-            None => match key.and_then(|key| state.failed.get(&key)) {
-                Some(failed) => Shown::Failed(failed.message.clone()),
-                None => {
-                    let waited = state.wait(&slot);
-                    // One timer a view, to draw its outlines when their hold is over.
-                    if waited < HOLD && state.holding.insert(view) {
-                        hold = Some(HOLD - waited);
-                    }
-                    Shown::Waiting(waited)
-                }
-            },
-        };
+        let cell = cell::Cell { card, set, root, opts, size: (pw, ph), turns, slot, view };
+        let drawn = state.cell(cell);
         let make_keys = state.keys.start_making();
-        (shown, std::mem::take(&mut state.to_drop), job, hold, make_keys)
+        (drawn, std::mem::take(&mut state.to_drop), make_keys)
     };
+    let cell::Drawn { shown, job, hold } = drawn;
     for old in to_drop {
         cx.drop_image(old, Some(window));
     }
