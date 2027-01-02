@@ -90,7 +90,8 @@ impl Workspace {
     /// The cards of the collection in `folder` a view has read already, with
     /// the sets they were read from, for the agent to take while they are as
     /// read ([`crate::agent::play::pools::current`]): the open deck's, else
-    /// another open deck's of it, else the collection's card overview's.
+    /// another open deck's of it, else the collection's shared pool
+    /// (`crate::shared_pool`), once read whole.
     fn read_pool(&self, folder: Option<&str>, cx: &App) -> Option<(Arc<card::play::Pool>, card::play::Sets)> {
         let folder = folder?;
         let of_deck = |view: &Entity<DeckView>| {
@@ -100,7 +101,11 @@ impl Workspace {
             own.then(|| (view.pool.clone(), view.sets.clone()))
         };
         let views = self.active_deck(cx).into_iter().chain(self.open_deck_views().into_iter().map(|(_, view)| view));
-        let overview = || self.constructed.as_ref()?.pools.get(folder)?.upgrade()?.read(cx).read_pool();
+        let overview = || {
+            let shared = crate::shared_pool::existing(self.library()?, folder, cx)?;
+            let shared = shared.read(cx);
+            Some((shared.complete()?.clone(), shared.sets().clone()))
+        };
         views.filter_map(|view| of_deck(&view)).next().or_else(overview)
     }
 

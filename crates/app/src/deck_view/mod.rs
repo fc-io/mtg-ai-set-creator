@@ -9,7 +9,10 @@
 //! ([`quick_add`]). Its TOML is the tab's, on the same deck. Cards come from the
 //! collection's card overview: dragged onto a section, or onto the deck in the
 //! sidebar. The cards it draws are its format's sets', and every set its
-//! cards name ([`deck_codes`]).
+//! cards name ([`deck_codes`]): the collection's shared pool
+//! (`crate::shared_pool`), with the other sets read here; what it makes of
+//! them (its catalog, Quick add's names, the basic lands) is made once per
+//! pool, for every open deck of it ([`indexes`]).
 //!
 //! Events, for the view around it ([`DeckEvent`]):
 //!
@@ -34,10 +37,12 @@
 //! a deck deleted elsewhere is written again. Either way the preview says
 //! so (`write_pending`); edits that can't be saved at all stay open here,
 //! and it says that. While it shows, every few seconds and off the main
-//! thread, it looks for changed cards or sets (`Pool::is_stale`, then the
-//! cards are read again) and for a deck file changed by someone else,
+//! thread, it looks for changed cards of the other sets its deck names
+//! (the shared pool looks for the format's) and for a deck file changed by
+//! someone else,
 //! which is read again, or, when edits wait, saved at once as above.
 
+use crate::shared_pool::SharedPool;
 use crate::{deck_sections, theme, ui, zoom::pt};
 use anyhow::{Context as _, Result};
 use card::decks::{Counts, DeckCards, DeckFile, Part, Slot};
@@ -54,10 +59,12 @@ pub(crate) mod area;
 pub(crate) mod clipboard;
 mod facts;
 mod group;
+pub(crate) mod indexes;
 pub(crate) use facts::DeckFacts;
 pub(crate) use group::add_each;
 mod menu;
 mod missing_card;
+mod pool;
 pub(crate) mod quick_add;
 mod saving;
 mod steps;
@@ -167,7 +174,16 @@ pub struct DeckView {
     /// The deck's collection (its folder is the key's), for its legality and
     /// its cards; none for a deck of no collection.
     pub(crate) collection: Option<Collection>,
+    /// Its cards: its collection's shared pool with `extras`.
     pub(crate) pool: Arc<Pool>,
+    /// The collection's pool, once asked for, and the whole one `pool` was
+    /// made of.
+    shared: Option<(Entity<SharedPool>, Subscription)>,
+    base: Option<Arc<Pool>>,
+    /// The sets its deck names beside its format's, read here.
+    extras: Arc<Pool>,
+    /// It waits for its collection's pool to be read again.
+    waiting: bool,
     /// The pool's cards by name, for Match Now.
     catalog: Arc<card::deck_list::Catalog>,
     /// The names Quick add finds, and its fields.
@@ -401,6 +417,10 @@ impl DeckView {
             sets,
             collection,
             pool: Arc::new(Pool::default()),
+            shared: None,
+            base: None,
+            extras: Arc::new(Pool::default()),
+            waiting: false,
             catalog: Arc::default(),
             names: Arc::default(),
             quick: Default::default(),
@@ -547,48 +567,6 @@ impl DeckView {
         }
     }
 
-    /// Reads the pool again, off the main thread.
-    pub(crate) fn load_pool(&mut self, cx: &mut Context<Self>) {
-        let present = self.library.sets().0;
-        let source_format = self.collection.as_ref().map(|collection| collection.format.clone());
-        let codes = self.wanted_codes();
-        let format = self.collection.as_ref().map(|collection| collection.format.sets.clone());
-        let task = cx.background_spawn(async move {
-            let sets = present.for_format(source_format.as_ref());
-            let pool = Pool::load(&sets, &codes);
-            let looks: HashMap<String, Look> = sets
-                .roots_of(&codes)
-                .into_iter()
-                .map(|(code, root)| {
-                    let meta = card::project::load_set(&root).unwrap_or_default();
-                    (code, Look { root, meta })
-                })
-                .collect();
-            let metas = looks.iter().map(|(code, look)| (code.clone(), look.meta.clone())).collect();
-            let catalog = card::deck_list::Catalog::new(&pool.cards, &metas);
-            let names = card::deck_list::search::Names::new(&pool.cards, &metas, format.as_deref());
-            let basics = card::decks::BasicLands::new(&pool.cards, &metas, &format.unwrap_or_default());
-            (pool, looks, catalog, names, basics, sets)
-        });
-        self.loading = Some(cx.spawn(async move |this, cx| {
-            let (pool, looks, catalog, names, basics, sets) = task.await;
-            this.update(cx, |this, cx| {
-                this.sets = sets;
-                this.pool = Arc::new(pool);
-                this.catalog = Arc::new(catalog);
-                this.names = Arc::new(names);
-                this.looks = looks;
-                this.basic_lands = Arc::new(basics);
-                (0..5).for_each(|index| this.roll_land(index));
-                this.pool_loaded = true;
-                this.loading = None;
-                this.find_again(cx);
-                cx.notify();
-            })
-            .ok();
-        }));
-    }
-
     /// Picks what the land icon `index` adds next.
     fn roll_land(&mut self, index: usize) {
         self.rolled[index] = self.basic_lands.random(index, &mut self.chance);
@@ -606,10 +584,12 @@ impl DeckView {
         self.looks.get(code).cloned().unwrap_or_else(|| self.basic_look())
     }
 
-    /// What added basics are drawn with: the first pool set's look, else
-    /// a plain one.
+    /// What added basics are drawn with: the first pool set's look (by
+    /// code), else a plain one.
     pub(crate) fn basic_look(&self) -> Look {
-        let first = self.pool.codes().iter().find_map(|code| self.looks.get(code).cloned());
+        let mut codes: Vec<&String> = self.pool.codes().iter().collect();
+        codes.sort();
+        let first = codes.into_iter().find_map(|code| self.looks.get(code).cloned());
         first.unwrap_or_else(|| self.plain_look())
     }
 
@@ -646,7 +626,7 @@ impl DeckView {
         self.deck_scroll = ScrollHandle::new();
         self.collection = card::play::split_key(stem).and_then(|(folder, _)| self.library.collection(folder).ok());
         // Its cards: the collection's, and every set it names.
-        if !self.pool_loaded || self.wanted_codes() != self.pool.codes() {
+        if !self.pool_loaded || !self.pool_is_wanted() {
             self.load_pool(cx);
         }
         self.start_polling(cx);
@@ -843,6 +823,9 @@ impl Render for DeckView {
             self.poll_now(cx);
         }
         self.start_polling(cx);
+        if let Some((shared, _)) = &self.shared {
+            shared.update(cx, |shared, cx| shared.drawn(cx));
+        }
         // Drawn, the notice has been seen.
         self.notice_unseen = false;
         self.told = None;

@@ -7,12 +7,16 @@
 //! in its collection's history ([`Library::new_deck_from_in`]), and gives the
 //! collection the sets added here for the cards it lacked.
 //!
-//! Reading and matching are `card::deck_list`'s; the format's cards are
-//! read in the background when the dialog opens.
+//! Reading and matching are `card::deck_list`'s; the format's cards are the
+//! collection's shared pool's (`crate::shared_pool`), made into a catalog
+//! in the background when the dialog opens; the library's other sets,
+//! which say where a card the format lacks is, only once a line needs them.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
+#[cfg(test)]
+mod perf_tests;
 mod shared;
 
 use anyhow::{Context as _, Result, ensure};
@@ -20,11 +24,14 @@ use card::SetMeta;
 use card::deck_list::{self, Catalog, Choices, Draft, Found, Pick, Row, matching};
 use card::decks::{DeckFile, Part, split_key};
 use card::magic_set::cover::Wanted;
+use std::sync::Arc;
+
 use card::play::{Collection, Library, Pool};
 use gpui_kit::component::input::{Input, InputEvent, InputState, TextareaState};
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
+use crate::shared_pool::{self, SharedPool};
 use crate::theme;
 use crate::ui::{note, small_button};
 use shared::Github;
@@ -59,26 +66,44 @@ impl EventEmitter<ImportEvent> for DeckImport {}
 /// The format's cards, read.
 #[derive(Default)]
 struct Known {
-    pool: Pool,
+    pool: Arc<Pool>,
     sets: BTreeMap<String, SetMeta>,
     catalog: Catalog,
     /// The sets' basic lands, for those a list names no set of.
     lands: card::decks::BasicLands,
-    /// The cards of the library's other sets, by name.
-    others: Catalog,
-    /// Those sets' names, by code.
-    other_sets: BTreeMap<String, String>,
+}
+
+/// The cards of the library's other sets, by name, and those sets' names by
+/// code: where a card the format lacks is.
+#[derive(Default)]
+struct Others {
+    catalog: Catalog,
+    sets: BTreeMap<String, String>,
 }
 
 impl Known {
-    fn read(library: &Library, codes: &[String]) -> Known {
+    /// The cards of `codes`: `base`'s (the collection's shared pool), and
+    /// those of the other sets of `codes`, read now.
+    fn read(library: &Library, base: Arc<Pool>, codes: &[String]) -> Known {
         let (sets, _) = library.sets();
-        let pool = Pool::load_unstamped(&sets, codes);
+        let extra: Vec<String> = codes.iter().filter(|code| !base.codes().contains(code)).cloned().collect();
+        let pool = match extra.is_empty() {
+            true => base,
+            false => Arc::new(base.with(&Pool::load_unstamped(&sets, &extra))),
+        };
         let metas = sets.roots_of(codes).into_iter();
         let metas: BTreeMap<String, SetMeta> =
             metas.filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?))).collect();
         let catalog = Catalog::new(&pool.cards, &metas);
         let lands = card::decks::BasicLands::new(&pool.cards, &metas, codes);
+        Known { pool, sets: metas, catalog, lands }
+    }
+}
+
+impl Others {
+    /// The library's sets but `codes`, read now.
+    fn read(library: &Library, codes: &[String]) -> Others {
+        let (sets, _) = library.sets();
         let rest = sets.list().iter().filter(|set| !set.is_missing() && !codes.contains(&set.code));
         let rest: Vec<String> = rest.map(|set| set.code.clone()).collect();
         let metas_of_rest: BTreeMap<String, SetMeta> = sets
@@ -86,11 +111,13 @@ impl Known {
             .into_iter()
             .filter_map(|(code, root)| Some((code, card::project::load_set(&root).ok()?)))
             .collect();
-        let others = Catalog::new(&Pool::load_unstamped(&sets, &rest).cards, &metas_of_rest);
-        let other_sets = metas_of_rest.into_iter().map(|(code, meta)| (code, meta.name)).collect();
-        Known { pool, sets: metas, catalog, lands, others, other_sets }
+        let catalog = Catalog::new(&Pool::load_unstamped(&sets, &rest).cards, &metas_of_rest);
+        let sets = metas_of_rest.into_iter().map(|(code, meta)| (code, meta.name)).collect();
+        Others { catalog, sets }
     }
+}
 
+impl Known {
     /// A card's name, and its set's when `with_set`.
     fn label(&self, key: &str, with_set: bool) -> String {
         let name = self.pool.get(key).map_or_else(|| key.to_owned(), |card| card.full_name());
@@ -121,6 +148,11 @@ pub struct DeckImport {
     /// The name the list gave last: the box follows it until typed in.
     given: String,
     known: Option<Known>,
+    /// The collection's shared pool, which `known` is made of once read.
+    shared: Entity<SharedPool>,
+    /// The library's other sets, once a line needs them, and their read.
+    others: Option<Others>,
+    reading_others: Option<Task<()>>,
     choices: Choices,
     /// The list as it stands, matched once the cards are read.
     draft: Option<Draft>,
@@ -133,6 +165,7 @@ pub struct DeckImport {
     focus: FocusHandle,
     _reading: Task<()>,
     _inputs: Vec<Subscription>,
+    _shared: Subscription,
 }
 
 /// A deck list's file read: its deck's name, without one the file's.
@@ -176,7 +209,13 @@ impl DeckImport {
                 Source::Paste(text)
             }
         };
+        let shared = shared_pool::of(&library, &collection.folder, cx);
+        let observed = Self::observe(&shared, window, cx);
         let mut this = DeckImport {
+            shared,
+            others: None,
+            reading_others: None,
+            _shared: observed,
             library,
             collection,
             extra: Vec::new(),
@@ -202,16 +241,33 @@ impl DeckImport {
         this
     }
 
+    /// Reads the cards once the collection's are.
+    fn observe(shared: &Entity<SharedPool>, window: &mut Window, cx: &mut Context<Self>) -> Subscription {
+        cx.observe_in(shared, window, |this: &mut Self, shared, window, cx| {
+            if this.known.is_none() && shared.read(cx).complete().is_some() {
+                this.read_cards(window, cx);
+            }
+        })
+    }
+
+    /// The cards it matches the list against, once read.
+    #[cfg(test)]
+    pub fn known_pool(&self) -> Option<Arc<Pool>> {
+        self.known.as_ref().map(|known| known.pool.clone())
+    }
+
     /// The folder of the collection the deck is for.
     pub fn collection_folder(&self) -> &str {
         &self.collection.folder
     }
 
-    /// Reads the cards of the format's sets and of those it is to get.
+    /// Reads the cards of the format's sets and of those it is to get, once
+    /// the collection's shared pool is read.
     fn read_cards(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(base) = self.shared.read(cx).complete().cloned() else { return };
         let library = self.library.clone();
         let codes: Vec<String> = self.collection.format.sets.iter().chain(&self.extra).cloned().collect();
-        let read = cx.background_spawn(async move { Known::read(&library, &codes) });
+        let read = cx.background_spawn(async move { Known::read(&library, base, &codes) });
         self._reading = cx.spawn_in(window, async move |this, cx| {
             let known = read.await;
             this.update_in(cx, |this, window, cx| {
@@ -235,6 +291,10 @@ impl DeckImport {
     /// The collection has changed under the dialog: its folder and sets now.
     pub fn set_collection(&mut self, collection: Collection, window: &mut Window, cx: &mut Context<Self>) {
         self.extra.retain(|code| !collection.format.sets.contains(code));
+        if collection.folder != self.collection.folder {
+            self.shared = shared_pool::of(&self.library, &collection.folder, cx);
+            self._shared = Self::observe(&self.shared, window, cx);
+        }
         self.collection = collection;
         self.read_cards(window, cx);
     }
@@ -290,7 +350,28 @@ impl DeckImport {
                 known.as_ref().map(|known| Draft::new(list, &known.catalog, &self.choices))
             }
         };
+        self.read_others(cx);
         cx.notify();
+    }
+
+    /// Reads the library's other sets in the background, once a line needs
+    /// them: a card the format lacks.
+    fn read_others(&mut self, cx: &mut Context<Self>) {
+        let missing = self.draft.as_ref().is_some_and(|draft| !draft.missing().is_empty());
+        if !missing || self.others.is_some() || self.reading_others.is_some() {
+            return;
+        }
+        let library = self.library.clone();
+        let codes = self.collection.format.sets.clone();
+        let read = cx.background_spawn(async move { Others::read(&library, &codes) });
+        self.reading_others = Some(cx.spawn(async move |this, cx| {
+            let others = read.await;
+            this.update(cx, |this, cx| {
+                (this.others, this.reading_others) = (Some(others), None);
+                cx.notify();
+            })
+            .ok();
+        }));
     }
 
     /// Puts `text` in the box, as pasting does.
@@ -429,7 +510,7 @@ impl DeckImport {
             .child(note(ask, cx))
             .children(self.said_of(row).map(|said| div().text_color(colors.text_accent).child(said.to_owned())))
             .when(!keys.is_empty(), |el| el.child(buttons))
-            .children(row.is_missing().then(|| self.render_offers(ix, row, known, cx)))
+            .children(row.is_missing().then(|| self.render_offers(ix, row, cx)))
     }
 
     /// What a lookup found of a card that is still missing.
@@ -440,17 +521,20 @@ impl DeckImport {
 
     /// Where a card the collection hasn't may come from: another set on this
     /// computer, one of the account's on GitHub, a Magic set.
-    fn render_offers(&self, ix: usize, row: &Row, known: &Known, cx: &mut Context<Self>) -> Div {
+    fn render_offers(&self, ix: usize, row: &Row, cx: &mut Context<Self>) -> Div {
         let mut offers = div().flex().flex_row().flex_wrap().gap_1();
-        let keys = match known.others.find(&row.entry) {
-            Found::Card(key) => vec![key],
-            Found::Choose(keys) => keys,
+        let others = self.others.as_ref();
+        let keys = match others.map(|others| others.catalog.find(&row.entry)) {
+            Some(Found::Card(key)) => vec![key],
+            Some(Found::Choose(keys)) => keys,
             _ => Vec::new(),
         };
         let mut codes: Vec<&str> = keys.iter().filter_map(|key| Some(split_key(key)?.0)).collect();
+        // A set given to the collection here is in the format's cards now.
+        codes.retain(|code| !self.extra.iter().any(|extra| extra == code));
         codes.dedup();
         for (n, code) in codes.into_iter().take(4).enumerate() {
-            let name = known.other_sets.get(code).filter(|name| !name.trim().is_empty());
+            let name = others.and_then(|others| others.sets.get(code)).filter(|name| !name.trim().is_empty());
             let (label, code) = (format!("Add {} to the Collection", name.map_or(code, |name| name)), code.to_owned());
             let selector = format!("import-add-set {code}");
             offers = offers.child(

@@ -8,7 +8,8 @@
 //!
 //! The decks are read off the main thread, again whenever the workspace
 //! reads the library ([`DecksOverview::reload`]) and when a card of them
-//! changed.
+//! changed. Their cards are the collection's shared pool's
+//! (`crate::shared_pool`), with the other sets they name read here.
 use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -22,13 +23,15 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::*;
 
 use crate::deck_view::{DeckFacts, deck_codes};
+use crate::shared_pool::{self, SharedPool};
 use crate::theme;
 use crate::ui::{self, note, stack};
 use crate::zoom::pt;
 
 /// Its tab's path in the collection's folder: no file, a name only.
 pub const TAB_FILE: &str = ".mtg/decks-overview";
-/// How often an overview that shows looks for changed cards.
+/// How often an overview that shows looks for changed cards of the sets
+/// its decks name beside the format's (the format's are its shared pool's).
 const POLL: Duration = Duration::from_secs(3);
 /// The table's width at least: a narrower pane scrolls sideways.
 const MIN_WIDTH: f32 = 840.;
@@ -135,11 +138,15 @@ struct Read {
     name: String,
     error: Option<String>,
     rows: Vec<Row>,
-    pool: Arc<Pool>,
+    extras: Arc<Pool>,
+    /// The codes of the sets the decks name.
+    named: Vec<String>,
 }
 
-/// Reads the collection in `folder`; its cards only if `had` isn't them.
-fn read(library: &Library, folder: &str, had: Arc<Pool>) -> Read {
+/// Reads the collection in `folder`, its decks summed up against `base`
+/// (its format's cards, shared) and the other sets they name: those of
+/// `had` as they are, the rest read.
+fn read(library: &Library, folder: &str, base: Arc<Pool>, had: Arc<Pool>) -> Read {
     let (sets, _) = library.sets();
     let collection = library.collection(folder).ok();
     let sets = sets.for_format(collection.as_ref().map(|c| &c.format));
@@ -152,14 +159,17 @@ fn read(library: &Library, folder: &str, had: Arc<Pool>) -> Read {
         })
         .collect();
     // As a deck's own tab: the format's sets and those the decks name.
-    let mut codes: Vec<String> = collection.iter().flat_map(|collection| collection.format.sets.clone()).collect();
-    codes.extend(decks.iter().filter_map(|(_, _, deck)| deck.as_ref().ok()).flat_map(deck_codes));
-    codes.sort();
-    codes.dedup();
-    let pool = match had.codes() == codes && !had.is_stale(&sets) {
+    let mut named: Vec<String> =
+        decks.iter().filter_map(|(_, _, deck)| deck.as_ref().ok()).flat_map(deck_codes).collect();
+    named.sort();
+    named.dedup();
+    let format = collection.as_ref().map(|collection| collection.format.sets.as_slice()).unwrap_or_default();
+    let codes: Vec<String> = named.iter().filter(|code| !format.contains(code)).cloned().collect();
+    let extras = match had.codes() == codes && !had.is_stale(&sets) {
         true => had,
-        false => Arc::new(Pool::load(&sets, &codes)),
+        false => Arc::new(had.reload(&sets, &codes)),
     };
+    let pool = if codes.is_empty() { base } else { Arc::new(base.with(&extras)) };
     let rows = decks.into_iter().map(|(stem, key, deck)| {
         let name = deck.as_ref().map(|deck| deck.name.trim().to_owned()).unwrap_or_default();
         Row {
@@ -173,7 +183,8 @@ fn read(library: &Library, folder: &str, had: Arc<Pool>) -> Read {
         rows: rows.collect(),
         name: collection.as_ref().map_or_else(|| folder.to_owned(), |collection| collection.name.clone()),
         error: collection.as_ref().and_then(|collection| collection.problem().map(str::to_owned)),
-        pool,
+        extras,
+        named,
     }
 }
 
@@ -188,12 +199,22 @@ pub struct DecksOverview {
     error: Option<String>,
     /// In the sidebar's order.
     rows: Vec<Row>,
-    pool: Arc<Pool>,
+    /// The collection's cards, and the pool they were last summed up
+    /// against (the whole one).
+    shared: Entity<SharedPool>,
+    base: Option<Arc<Pool>>,
+    /// The other sets the decks name, read here.
+    extras: Arc<Pool>,
+    /// The codes of the sets its decks name, as last read.
+    named: Vec<String>,
+    /// It waits for the collection's pool to be read, or read again.
+    waiting: bool,
     sort: Option<(Column, bool)>,
     loaded: bool,
     loading: Option<Task<()>>,
     polling: Option<Task<()>>,
     drawn: Option<std::time::Instant>,
+    _shared: Subscription,
     /// Tests only: how many times it read its decks.
     #[cfg(test)]
     pub(crate) reloads: usize,
@@ -203,6 +224,7 @@ impl EventEmitter<OpenDeck> for DecksOverview {}
 
 impl DecksOverview {
     pub(crate) fn new(library: Library, folder: &str, cx: &mut Context<Self>) -> Self {
+        let shared = shared_pool::of(&library, folder, cx);
         let mut view = Self {
             path: library.collection_dir(folder).join(TAB_FILE),
             name: library.collection(folder).map_or_else(|_| folder.to_owned(), |collection| collection.name),
@@ -210,7 +232,12 @@ impl DecksOverview {
             folder: folder.to_owned(),
             error: None,
             rows: Vec::new(),
-            pool: Arc::new(Pool::default()),
+            _shared: Self::observe(&shared, cx),
+            shared,
+            base: None,
+            extras: Arc::new(Pool::default()),
+            named: Vec::new(),
+            waiting: false,
             sort: None,
             loaded: false,
             loading: None,
@@ -227,6 +254,12 @@ impl DecksOverview {
         &self.path
     }
 
+    /// The collection's cards its decks were last summed up against.
+    #[cfg(test)]
+    pub(crate) fn pool(&self) -> Option<Arc<Pool>> {
+        self.base.clone()
+    }
+
     pub(crate) fn folder(&self) -> &str {
         &self.folder
     }
@@ -235,27 +268,57 @@ impl DecksOverview {
         &self.name
     }
 
+    /// Reads the decks again once the shared pool it waits for is read,
+    /// or when it has new cards of a set they name.
+    fn observe(shared: &Entity<SharedPool>, cx: &mut Context<Self>) -> Subscription {
+        cx.observe(shared, |this, shared, cx| {
+            let shared = shared.read(cx);
+            let Some(pool) = shared.complete().filter(|_| !shared.busy()).cloned() else { return };
+            let named = |base: &Arc<Pool>| {
+                let mut changed = pool.read_since(base).into_iter().chain(base.read_since(&pool));
+                changed.any(|code| this.named.contains(&code))
+            };
+            match &this.base {
+                _ if this.waiting => this.reload(cx),
+                Some(base) if Arc::ptr_eq(base, &pool) => {}
+                Some(base) if !named(base) => this.base = Some(pool),
+                _ => this.reload(cx),
+            }
+        })
+    }
+
     /// The collection's folder is `new` now.
     pub(crate) fn refolder(&mut self, new: &str, cx: &mut Context<Self>) {
         self.folder = new.to_owned();
+        if self.shared.read(cx).folder() != new {
+            self.shared = shared_pool::of(&self.library, new, cx);
+            self._shared = Self::observe(&self.shared, cx);
+        }
         self.path = self.library.collection_dir(new).join(TAB_FILE);
         self.name = self.library.collection(new).map_or_else(|_| new.to_owned(), |collection| collection.name);
         self.reload(cx);
         cx.notify();
     }
 
-    /// Reads the decks again, off the main thread.
+    /// Reads the decks again, off the main thread, once the collection's
+    /// cards are read.
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        let shared = self.shared.read(cx);
+        // What a read under way brings is newer: the decks are read after it.
+        self.waiting = shared.busy() || shared.complete().is_none();
+        let Some(base) = shared.complete().cloned().filter(|_| !self.waiting) else { return };
         #[cfg(test)]
         {
             self.reloads += 1;
         }
-        let (library, folder, pool) = (self.library.clone(), self.folder.clone(), self.pool.clone());
-        let task = cx.background_spawn(async move { read(&library, &folder, pool) });
+        self.base = Some(base.clone());
+        let (library, folder, extras) = (self.library.clone(), self.folder.clone(), self.extras.clone());
+        let task = cx.background_spawn(async move { read(&library, &folder, base, extras) });
         self.loading = Some(cx.spawn(async move |this, cx| {
             let read = task.await;
             this.update(cx, |this, cx| {
-                (this.name, this.error, this.rows, this.pool) = (read.name, read.error, read.rows, read.pool);
+                (this.name, this.error, this.rows, this.extras) = (read.name, read.error, read.rows, read.extras);
+                this.named = read.named;
                 (this.loaded, this.loading) = (true, None);
                 cx.notify();
             })
@@ -274,7 +337,8 @@ impl DecksOverview {
                 let Ok(check) = this.update(cx, |this, cx| {
                     let now = cx.background_executor().now();
                     let showing = this.drawn.is_some_and(|drawn| now.saturating_duration_since(drawn) < POLL * 2);
-                    (showing && this.loading.is_none()).then(|| (this.pool.clone(), this.library.clone()))
+                    let named = !this.extras.codes().is_empty();
+                    (showing && named && this.loading.is_none()).then(|| (this.extras.clone(), this.library.clone()))
                 }) else {
                     break;
                 };
@@ -514,6 +578,7 @@ impl Render for DecksOverview {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn = Some(cx.background_executor().now());
         self.start_polling(cx);
+        self.shared.update(cx, |shared, cx| shared.drawn(cx));
         let c = theme::colors(cx);
         let title = div().text_size(pt(20.)).font_weight(FontWeight::SEMIBOLD);
         let title = title.child(format!("{} · Collection overview", self.name));

@@ -771,7 +771,10 @@ The sidebar mirrors the files. Each collection is a folder holding:
   31,204 cards · 3,110 printings". Turn it off for every printing; each
   collection keeps its choice. Adding or dragging a card takes the printing
   shown. The Creature and Mana cost overviews count the same way, each
-  card once or every printing, and say which beside their heading.
+  card once or every printing, and say which beside their heading. A big
+  format's cards show as they are read, set by set in the format's order,
+  under "Reading cards… (120 of 410 sets)"; the view stays on the cards
+  you look at as more come below them.
 - **Creature overview** and **Mana cost overview** use the same cards and
   filters as Cards overview. They summarize this collection, not an open
   deck or a set editor's goals. To move the results, ask the agent

@@ -249,9 +249,12 @@ impl CollectionCards {
         }
         let listed = self.data.collection.as_ref().map(|c| c.format.sets.clone()).unwrap_or_default();
         let preferred = self.preferred_sets();
+        // What it shares with the pool before (the sets not read again) is
+        // taken over, not made again.
+        let before = self.filtering.index.clone();
         let made = cx.background_spawn({
             let pool = pool.clone();
-            async move { Arc::new(FilterIndex::new(pool, &listed, &preferred)) }
+            async move { Arc::new(FilterIndex::renew(before.as_deref(), pool, &listed, &preferred)) }
         });
         let task = cx.spawn(async move |this, cx| {
             let index = made.await;

@@ -1079,14 +1079,39 @@ by its overviews and its Filters tab (`collections/<folder>/.mtg/filters`).
 lets go of a chosen set the format lost. A set's own editor offers none, so
 `Criterion::shown` leaves `Criterion::Set` out there.
 
-A collection may hold a hundred thousand printings, so its cards are
-filtered off the UI thread (`constructed_view/collection_filter.rs`). When a
-pool arrives, `card::filter_index::FilterIndex` makes a row per card, in the
-overview's order, with what the filter asks of it (`filter::Prepared`), then
-works out the search text (as name keys, translations included, and of the
+A collection may hold a hundred thousand printings (some 700 MB read), so
+the app reads its cards once: one shared pool per collection
+(`shared_pool/`, by library and folder), which its Cards, Creature and Mana
+cost overviews, its Collection overview, each of its open decks, Paste Deck
+List… and the agent take. A view that needs other sets too (a deck naming
+a set outside the format) reads only those and joins them to it
+(`Pool::with`, sharing both's sets); what the deck builder makes of a pool
+(its catalog, Quick add's names, the basic lands) is made once per pool
+for every open deck (`deck_view/indexes.rs`), and the agent reads again
+from a view's or a shared pool (`agent/play/pools.rs`). The first read
+publishes the pool so far every 500 ms, the sets in the format's order
+(`Pool::reload_by_parts`), so the Cards overview fills in as it reads; the
+views that check decks wait for the whole pool. One poller per pool looks
+for changed cards every 3 s while a view of it shows, and a set an import
+brings (the jobs' `Added`) or a library read that moved the format's sets
+asks for a read too: at most one read runs, one more follows when anything
+asked meanwhile, and a read reads only the sets that changed or came
+(`Pool::reload`), each pool a new `Arc` sharing the others (a read that
+found nothing keeps the one it had). A big set's cards are freed on a
+thread of their own (`card::play::pool::away`), so letting go of a pool
+costs the UI thread little.
+
+Its cards are filtered off the UI thread
+(`constructed_view/collection_filter.rs`). When a pool arrives,
+`card::filter_index::FilterIndex` makes a row per card, in the overview's
+order, with what the filter asks of it (`filter::Prepared`), then works
+out the search text (as name keys, translations included, and of the
 lowercased text only what a word without a key can be found in:
 `filter::SearchText`; one copy for the printings that read the same) and
-the type words (`filter::TypeWords`). Each change of the filter, the search or the AI's
+the type words (`filter::TypeWords`), a set at a time: the index of a pool
+read again takes over the rows, texts and type words of every set it
+shares with the one before (`FilterIndex::renew`), so a reload of one set
+makes that set's alone. Each change of the filter, the search or the AI's
 result is one background scan of it, with a generation counter so a stale
 scan stops; a notice that changes none of them (More filters, the counts)
 scans nothing. While the overview's search box is typed in, a scan waits

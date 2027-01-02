@@ -6,7 +6,9 @@
 //! as it is. Whether a pool is still as read is its stamp's
 //! ([`Pool::is_stale`]: a walk of the card folders and a `stat` a file, no
 //! reads once the stamp has settled), so a card changed on disk is read
-//! again with the next request.
+//! again with the next request: only its set, the others shared with the
+//! pool it is read again from (`Pool::reload`), a view's when one has those
+//! sets, or a collection's shared pool ([`offer`]).
 //!
 //! Also what is made of a pool once for every request on it, by the pool
 //! ([`PerPool`]): the card list and its ranking ([`super::index`]), the names
@@ -23,6 +25,29 @@ const KEPT: usize = 1;
 
 static POOLS: LazyLock<Mutex<Vec<Arc<Pool>>>> = LazyLock::new(Default::default);
 
+/// The collections' shared pools as last read whole (`crate::shared_pool`),
+/// held by their views: what a request reads again from, sharing their sets.
+static OFFERED: Mutex<Vec<Weak<Pool>>> = Mutex::new(Vec::new());
+
+/// How many shared pools are remembered.
+const OFFERED_KEPT: usize = 8;
+
+/// `pool` is a collection's shared pool, read whole: a request for its sets
+/// shares them. Held no longer than its views hold it.
+pub fn offer(pool: &Arc<Pool>) {
+    let Ok(mut offered) = OFFERED.lock() else { return };
+    offered.retain(|other| other.strong_count() > 0 && !std::ptr::eq(other.as_ptr(), Arc::as_ptr(pool)));
+    offered.insert(0, Arc::downgrade(pool));
+    offered.truncate(OFFERED_KEPT);
+}
+
+/// Of `pools`, the one with the most of `codes`: what to read them again from.
+fn best_of(pools: impl IntoIterator<Item = Arc<Pool>>, codes: &[String]) -> Option<Arc<Pool>> {
+    let shared = |pool: &Arc<Pool>| codes.iter().filter(|code| pool.codes().contains(code)).count();
+    let counted = pools.into_iter().map(|pool| (shared(&pool), pool)).filter(|(n, _)| *n > 0);
+    counted.max_by_key(|(n, _)| *n).map(|(_, pool)| pool)
+}
+
 /// Held while a pool is read, so a second request for it (the tool server's
 /// first call while it reads ahead) waits for that read instead of reading
 /// the same files again.
@@ -37,19 +62,23 @@ thread_local! {
 /// The cards of the sets `codes` of `sets` as their files have them now:
 /// `offered` (a view's pool, with the sets it was read from) when it has
 /// them all and is still as read, else a pool read before that is, else
-/// read now. Reads files: never on the UI thread.
+/// read now: read again from `offered`, a pool kept or a collection's
+/// shared one ([`offer`]), so only the sets none of them has as they are
+/// now are read. Reads files: never on the UI thread.
 pub fn current(sets: &Sets, codes: &[String], offered: Option<(Arc<Pool>, Sets)>) -> Arc<Pool> {
     let has = |pool: &Pool| codes.iter().all(|code| pool.codes().contains(code));
     // From the same folders: a view reads a shared format's sets as it
     // calls them ([`Sets::for_format`]), as the caller does.
-    if let Some((pool, from)) = offered
-        && has(&pool)
-        && from.roots_of(codes) == sets.roots_of(codes)
-        && !pool.is_stale(&from)
-    {
-        keep(&pool);
-        return pool;
-    }
+    let offered = match offered {
+        Some((pool, from)) if has(&pool) && from.roots_of(codes) == sets.roots_of(codes) => {
+            if !pool.is_stale(&from) {
+                keep(&pool);
+                return pool;
+            }
+            Some(pool)
+        }
+        other => other.map(|(pool, _)| pool),
+    };
     let fresh = || {
         let kept: Vec<Arc<Pool>> = POOLS.lock().map(|pools| pools.clone()).unwrap_or_default();
         kept.into_iter().find(|pool| has(pool) && !pool.is_stale(sets))
@@ -66,7 +95,11 @@ pub fn current(sets: &Sets, codes: &[String], offered: Option<(Arc<Pool>, Sets)>
     }
     #[cfg(test)]
     READS.with(|reads| reads.set(reads.get() + 1));
-    let pool = Arc::new(Pool::load(sets, codes));
+    let kept: Vec<Arc<Pool>> = POOLS.lock().map(|pools| pools.clone()).unwrap_or_default();
+    let shared: Vec<Arc<Pool>> =
+        OFFERED.lock().map(|offered| offered.iter().filter_map(Weak::upgrade).collect()).unwrap_or_default();
+    let base = best_of(offered.into_iter().chain(kept).chain(shared), codes).unwrap_or_default();
+    let pool = Arc::new(base.reload(sets, codes));
     keep(&pool);
     pool
 }

@@ -103,6 +103,7 @@ mod set_toml_view;
 mod settings;
 mod settings_view;
 mod setup;
+mod shared_pool;
 mod shortcuts;
 mod shown_cards;
 #[cfg(test)]

@@ -297,6 +297,9 @@ impl FormatCards {
         if let Some(imports) = &self.imports {
             heading = heading.child(imports.render(&self.collection_name(), cx));
         }
+        if let Some(progress) = self.data.progress {
+            heading = heading.child(reading(progress, cx));
+        }
         if let Some(search) = &self.search {
             heading = heading.child(div().pt_2().max_w(pt(420.)).child(Input::new(search).small()));
         }
@@ -578,4 +581,22 @@ impl Render for FormatCards {
             );
         self.boxed(cards, cx).children(deck_sections::select::line(self.selection.len(), cx))
     }
+}
+
+/// While a big pool is first read, a part at a time: how far it is, and a
+/// bar. Its cards show as they come, set by set in the format's order.
+fn reading((read, of): (usize, usize), cx: &App) -> Div {
+    let colors = theme::colors(cx);
+    let count = format!("Reading cards… ({read} of {})", crate::ui::count(of, "set", "sets"));
+    let bar = crate::art_progress::bar(read as f32 / of.max(1) as f32, &colors);
+    div()
+        .flex()
+        .flex_row()
+        .flex_wrap()
+        .items_center()
+        .gap_2()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .debug_selector(move || format!("format-reading-{read}-of-{of}"))
+        .child(div().text_color(colors.text_muted).child(count))
+        .child(bar)
 }

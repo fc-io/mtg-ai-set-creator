@@ -27,7 +27,7 @@ impl DeckView {
         })?;
         self.selecting.set(now.into_iter().map(|copy| (copy.part, copy.slot, copy.nth)).collect());
         // Cards of a set the deck didn't name before.
-        if self.pool_loaded && self.wanted_codes() != self.pool.codes() {
+        if self.pool_loaded && !self.pool_is_wanted() {
             self.load_pool(cx);
         }
         Ok(())

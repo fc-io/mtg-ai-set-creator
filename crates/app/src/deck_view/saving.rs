@@ -184,7 +184,7 @@ impl DeckView {
         self.hand.clear();
         self.selecting.clear();
         // Cards of sets it didn't name before.
-        if self.wanted_codes() != self.pool.codes() {
+        if !self.pool_is_wanted() {
             self.load_pool(cx);
         }
         cx.emit(DeckEvent::Changed);
@@ -314,14 +314,18 @@ impl DeckView {
         }));
     }
 
-    /// Looks, off the main thread, for changed sets or cards (the pool is
-    /// read again) and for the open deck's file changed on disk.
+    /// Looks, off the main thread, for changed cards of the other sets the
+    /// deck names, or other sets named (the pool is read again; the format's
+    /// are the shared pool's to look at), and for the open deck's file
+    /// changed on disk.
     pub(crate) fn poll_now(&mut self, cx: &mut Context<Self>) {
         if self.checking {
             return;
         }
         self.checking = true;
-        let (library, pool) = (self.library.clone(), self.pool.clone());
+        let (library, pool) = (self.library.clone(), self.extras.clone());
+        // The format's sets as the collection's pool has them.
+        let read: Option<Vec<String>> = self.base.as_ref().map(|base| base.codes().to_vec());
         let file = self.open.as_ref().map(|open| (open.stem.clone(), open.stamp));
         let named = self.open.as_ref().map(|open| deck_codes(&open.deck)).unwrap_or_default();
         let task = cx.background_spawn(async move {
@@ -330,10 +334,12 @@ impl DeckView {
             let folder = file.as_ref().and_then(|(stem, _)| card::play::split_key(stem).map(|(f, _)| f.to_owned()));
             let collection = folder.and_then(|folder| library.collection(&folder).ok());
             let sets = sets.for_format(collection.as_ref().map(|c| &c.format));
-            let mut wanted: Vec<String> = collection.iter().flat_map(|f| f.format.sets.clone()).chain(named).collect();
+            let format = collection.as_ref().map(|c| c.format.sets.as_slice()).unwrap_or_default();
+            let mut wanted: Vec<String> = named.into_iter().filter(|code| !format.contains(code)).collect();
             wanted.sort();
             wanted.dedup();
-            let stale = pool.is_stale(&sets) || pool.codes() != wanted;
+            let moved = read.is_some_and(|read| read != format);
+            let stale = moved || pool.codes() != wanted || (!wanted.is_empty() && pool.is_stale(&sets));
             let disk = file.and_then(|(stem, stamp)| {
                 let now = modified(&deck_path(library.root(), &stem));
                 (now != stamp).then(|| (stem.clone(), now, library.deck(&stem).ok()))

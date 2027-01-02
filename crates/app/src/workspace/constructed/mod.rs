@@ -65,6 +65,8 @@ mod import_tests;
 mod magic_tests;
 #[cfg(test)]
 mod overview_tests;
+#[cfg(test)]
+mod pool_memory_tests;
 pub(super) mod play_menu;
 mod reads;
 #[cfg(test)]
@@ -75,6 +77,8 @@ mod reviews_tests;
 mod script;
 #[cfg(test)]
 mod set_filter_tests;
+#[cfg(test)]
+mod shared_pool_tests;
 #[cfg(test)]
 mod sync_tests;
 #[cfg(test)]
@@ -695,6 +699,12 @@ impl Workspace {
             self.collections_changed(cx);
         }
         let sets = self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default();
+        // The collections' shared pools: a set that came, went or moved.
+        if let Some(library) = self.library().cloned() {
+            for pool in crate::shared_pool::all(&library, cx) {
+                pool.update(cx, |pool, cx| pool.library_read(&sets, cx));
+            }
+        }
         for item in self.all_items() {
             match item {
                 TabItem::Decks(view) if !unchanged.contains(view.read(cx).folder()) => {
@@ -738,6 +748,11 @@ impl Workspace {
     /// After a collection changed: its overviews and its decks read its sets
     /// again.
     fn collections_changed(&mut self, cx: &mut Context<Self>) {
+        if let Some(library) = self.library().cloned() {
+            for pool in crate::shared_pool::all(&library, cx) {
+                pool.update(cx, |pool, cx| pool.collection_changed(cx));
+            }
+        }
         for (folder, cards) in self.constructed.iter().flat_map(|c| &c.pools) {
             if let Some(cards) = cards.upgrade() {
                 cards.update(cx, |cards, cx| cards.collection_changed(folder, cx));
@@ -820,6 +835,9 @@ impl Workspace {
                 && let Some(cards) = constructed.pools.remove(old)
             {
                 constructed.pools.insert(new.to_owned(), cards);
+            }
+            if let Some(library) = self.library().cloned() {
+                crate::shared_pool::moved(&library, old, new, cx);
             }
             for item in self.panes.iter().flat_map(|pane| pane.items()) {
                 match item {
