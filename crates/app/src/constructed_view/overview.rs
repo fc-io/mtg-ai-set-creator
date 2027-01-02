@@ -31,6 +31,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use std::rc::Rc;
 
 use super::collection_cards::{CollectionCards, CollectionData};
+use super::collection_filter::Shown;
 use super::deck_menu;
 use crate::compare_view::Kind;
 use crate::deck_sections::{self, Grab};
@@ -65,12 +66,17 @@ pub struct FormatCards {
     path: PathBuf,
     pub(crate) filters: Entity<FilterState>,
     pub(crate) search: Option<Entity<InputState>>,
-    /// The cards the filter lets through, by key, in order.
-    pub(crate) shown: Vec<String>,
+    /// The cards the filter lets through, by key, in order: the
+    /// collection's, shared ([`CollectionCards::shown`]).
+    shown: Shown,
     list: ListState,
     columns: usize,
     card_width: Pixels,
     list_width: Pixels,
+    /// The heading or the filter row may have changed height: measure
+    /// them again when next drawn. Not every frame: a scroll draws the
+    /// view again, and a measure makes the list lay out every row anew.
+    heading_changed: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -85,31 +91,39 @@ impl Focusable for FormatCards {
 impl FormatCards {
     pub(crate) fn new(library: Library, source: Entity<CollectionCards>, cx: &mut Context<Self>) -> Self {
         let jobs = crate::magic_set::jobs::jobs(cx);
+        let filters = source.read(cx).filters.clone();
         let subscriptions = vec![
             cx.observe(&source, |this, _, cx| this.refresh(cx)),
             cx.observe(&jobs, |this, jobs, cx| {
                 let imports = Imports::of(&this.data, jobs.read(cx));
                 if this.imports != imports {
                     this.imports = imports;
+                    this.heading_changed = true;
                     cx.notify();
                 }
+            }),
+            // More filters, its chips, the AI's search: the filter row.
+            cx.observe(&filters, |this, _, cx| {
+                this.heading_changed = true;
+                cx.notify();
             }),
         ];
         let mut view = Self {
             data: source.read(cx).data.clone(),
             imports: None,
             path: source.read(cx).dir().join(crate::cards_view::TAB_FILE),
-            filters: source.read(cx).filters.clone(),
+            filters,
             library,
             keys: cx.focus_handle(),
             selection: Default::default(),
             source,
             search: None,
-            shown: Vec::new(),
+            shown: Shown::default(),
             list: ListState::new(FIRST_ROW + 1, ListAlignment::Top, px(600.)),
             columns: 0,
             card_width: CARD_WIDTH,
             list_width: px(0.),
+            heading_changed: true,
             _subscriptions: subscriptions,
         };
         view.refresh(cx);
@@ -128,9 +142,34 @@ impl FormatCards {
         self.data.name()
     }
 
-    /// The format's cards, by key.
-    pub(crate) fn cards(&self) -> std::collections::BTreeMap<String, card::Card> {
-        self.data.pool.cards.clone()
+    /// The format's cards, shared.
+    pub(crate) fn pool(&self) -> std::sync::Arc<card::play::Pool> {
+        self.data.pool.clone()
+    }
+
+    /// The keys of the cards shown, in order.
+    #[cfg(test)]
+    pub(crate) fn shown_keys(&self) -> Vec<String> {
+        self.shown.keys().map(str::to_owned).collect()
+    }
+
+    /// The collection's cards it shows.
+    #[cfg(test)]
+    pub(crate) fn source(&self) -> Entity<CollectionCards> {
+        self.source.clone()
+    }
+
+    /// Scrolls the row of the card at `place` to the top.
+    #[cfg(test)]
+    pub(crate) fn scroll_to_place(&mut self, place: usize) {
+        let item_ix = FIRST_ROW + place / self.columns.max(1);
+        self.list.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
+    }
+
+    /// The card first in view.
+    #[cfg(test)]
+    pub(crate) fn top_key(&self) -> Option<String> {
+        self.top_card().map(|(place, _)| self.shown.key(place).to_owned())
     }
 
     /// How many cards a row has.
@@ -160,19 +199,46 @@ impl FormatCards {
         let source = self.source.read(cx);
         self.data = source.data.clone();
         self.path = source.dir().join(crate::cards_view::TAB_FILE);
-        self.shown.clone_from(&source.shown);
+        let top = self.top_card();
+        let before = std::mem::replace(&mut self.shown, source.shown().clone());
         self.imports = Imports::of(&self.data, crate::magic_set::jobs::jobs(cx).read(cx));
         if self.data.loaded {
             self.selection.keep(&self.shown);
         }
+        self.heading_changed = true;
         cx.notify();
-        let len = FIRST_ROW + self.shown.len().div_ceil(self.columns.max(1)).max(1);
-        resize_rows(&self.list, len);
+        resize_rows(&self.list, self.list_len());
+        self.keep_in_view(top, &before);
     }
 
-    /// How many cards are shown, of how many.
-    fn counts(&self) -> (usize, usize) {
-        (self.shown.len(), self.data.pool.iter().filter(|card| !card.is_token()).count())
+    /// The list's items: the heading, the filter row, then the rows (or
+    /// one for "no cards").
+    fn list_len(&self) -> usize {
+        FIRST_ROW + self.shown.len().div_ceil(self.columns.max(1)).max(1)
+    }
+
+    /// The card first in the rows in view, and how far the view is into
+    /// its row.
+    fn top_card(&self) -> Option<(usize, Pixels)> {
+        let top = self.list.logical_scroll_top();
+        let place = top.item_ix.checked_sub(FIRST_ROW)? * self.columns.max(1);
+        (place < self.shown.len()).then_some((place, top.offset_in_item))
+    }
+
+    /// Scrolls to the card that was first in view, `top` in `before`, or
+    /// the next still shown: cards added or taken away above it, or the
+    /// row length, don't move the view. A row number stays when neither
+    /// is shown.
+    fn keep_in_view(&mut self, top: Option<(usize, Pixels)>, before: &Shown) {
+        /// How far on to look for a card still shown.
+        const LOOK: usize = 2_000;
+        let Some((place, offset)) = top else { return };
+        let found = (place..before.len()).take(LOOK).find_map(|place| self.shown.place(before.key(place)));
+        let Some(now) = found else { return };
+        let item_ix = FIRST_ROW + now / self.columns.max(1);
+        if item_ix != self.list.logical_scroll_top().item_ix {
+            self.list.scroll_to(ListOffset { item_ix, offset_in_item: offset });
+        }
     }
 
     fn ensure_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -181,9 +247,10 @@ impl FormatCards {
         }
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search names, type lines and rules text"));
         let filters = self.filters.clone();
-        self._subscriptions.push(cx.subscribe(&input, move |_, input, event: &InputEvent, cx| {
+        self._subscriptions.push(cx.subscribe(&input, move |this, input, event: &InputEvent, cx| {
             if let InputEvent::Change = event {
                 let words = input.read(cx).value().to_string();
+                this.source.update(cx, |source, _| source.typed());
                 filters.update(cx, |filters, cx| filters.set_search(words, false, cx));
             }
         }));
@@ -256,7 +323,7 @@ impl FormatCards {
             return full(self.render_heading(cx)).into_any_element();
         }
         if ix == FIRST_ROW - 1 {
-            let (shown, total) = self.counts();
+            let (shown, total) = (self.shown.len(), self.source.read(cx).total);
             return full(crate::filter_bar::render("format-cards-filter", &self.filters, shown, total, cx))
                 .into_any_element();
         }
@@ -270,24 +337,21 @@ impl FormatCards {
         let card_width = self.card_width;
         let this = cx.entity().downgrade();
         let selected = self.selection.in_order();
+        // The row's cards and sets are borrowed from the shared pool, never
+        // copied.
+        let (data, shown) = (self.data.clone(), self.shown.clone());
+        let preset = data.collection.as_ref().and_then(|c| c.format.preset());
+        let no_set = (PathBuf::new(), card::SetMeta::default());
         let mut cards = Vec::new();
         for card_ix in start..end {
-            let key = self.shown[card_ix].clone();
-            let Some(card) = self.data.pool.get(&key).cloned() else { continue };
+            let key = shown.key(card_ix).to_owned();
+            let Some(card) = data.pool.get(&key) else { continue };
             let code = key.split_once(':').map_or("", |(code, _)| code);
-            let (root, meta) = self.data.looks.get(code).cloned().unwrap_or_default();
-            let image = crate::card_image::play::view(
-                &card,
-                &meta,
-                &root,
-                card_width,
-                format!("format-cards:{key}"),
-                window,
-                cx,
-            );
+            let (root, meta) = data.looks.get(code).unwrap_or(&no_set);
+            let image =
+                crate::card_image::play::view(card, meta, root, card_width, format!("format-cards:{key}"), window, cx);
             let is_selected = self.selection.has(&key);
-            let status =
-                self.data.collection.as_ref().and_then(|c| c.format.preset()).and_then(|p| p.status(&card.name));
+            let status = preset.and_then(|p| p.status(&card.name));
             let drag = PoolDrag {
                 keys: if is_selected { selected.clone() } else { Rc::new([key.clone()]) },
                 cards: Vec::new(),
@@ -424,6 +488,9 @@ impl Render for FormatCards {
         }
         let zoom = crate::zoom::get(cx);
         let columns = columns_for(width / zoom);
+        if self.list.viewport_bounds().size.width != self.list_width {
+            self.heading_changed = true;
+        }
         self.list_width = self.list.viewport_bounds().size.width;
         let card_width = card_width_for(self.list.viewport_bounds().size.width / zoom) * zoom;
         if card_width != self.card_width {
@@ -431,10 +498,18 @@ impl Render for FormatCards {
             self.list.remeasure();
         }
         if columns != self.columns {
+            // The same card first in view, whatever the row length.
+            let top = self.top_card();
             self.columns = columns;
-            resize_rows(&self.list, FIRST_ROW + self.shown.len().div_ceil(columns.max(1)).max(1));
+            resize_rows(&self.list, self.list_len());
+            if let Some((place, offset_in_item)) = top {
+                self.list.scroll_to(ListOffset { item_ix: FIRST_ROW + place / columns.max(1), offset_in_item });
+            }
         }
-        self.list.remeasure_items(0..FIRST_ROW);
+        // They change height as they wrap, or as More filters opens.
+        if std::mem::take(&mut self.heading_changed) {
+            self.list.remeasure_items(0..FIRST_ROW);
+        }
         let cards = div()
             .id("format-cards")
             .key_context(deck_sections::OVERVIEW_CONTEXT)

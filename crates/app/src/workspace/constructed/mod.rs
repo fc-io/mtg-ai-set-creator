@@ -40,6 +40,8 @@ mod card_select_tests;
 #[cfg(test)]
 mod card_steps_tests;
 #[cfg(test)]
+mod cards_overview_tests;
+#[cfg(test)]
 mod compare_tests;
 #[cfg(test)]
 mod deck_names_tests;

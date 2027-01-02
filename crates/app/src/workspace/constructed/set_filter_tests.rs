@@ -19,7 +19,7 @@ fn drawn(selector: &str, cx: &mut VisualTestContext) -> bool {
 /// The cards the overview of `folder` shows, and (shown, all) as told.
 fn shown(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> (Vec<String>, (usize, usize)) {
     settle(cx);
-    overview(view, folder, cx).read_with(cx, |o, cx| (o.shown.clone(), o.filters.read(cx).counts()))
+    overview(view, folder, cx).read_with(cx, |o, cx| (o.shown_keys(), o.filters.read(cx).counts()))
 }
 
 fn chosen(view: &Entity<Workspace>, folder: &str, cx: &mut VisualTestContext) -> Vec<String> {

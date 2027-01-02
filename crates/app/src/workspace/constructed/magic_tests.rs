@@ -728,8 +728,8 @@ fn importing_sets_publish_partial_cards_before_art_or_the_last_set_arrives(cx: &
         });
         settle(cx);
         grid.read_with(cx, |g, _| {
-            assert_eq!(g.shown.len(), i + 1, "publish each arrival without reopening the overview");
-            assert!(g.shown.iter().any(|k| k == "ICE2:sample"), "resolve the collection's own code");
+            assert_eq!(g.shown_keys().len(), i + 1, "publish each arrival without reopening the overview");
+            assert!(g.shown_keys().iter().any(|k| k == "ICE2:sample"), "resolve the collection's own code");
         });
         assert_eq!(drawn(cx, "format-import-1-of-2"), i == 0);
         assert_eq!(drawn(cx, "format-import-bar"), i == 0);

@@ -295,7 +295,7 @@ fn each_collection_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppCon
     settle(cx);
     overview(&view, "ALP", cx).read_with(cx, |o, _| {
         assert!(o.loaded());
-        assert_eq!(o.shown, ["ALP:bolt", "ALP:bear"], "collector-number order, tokens left out");
+        assert_eq!(o.shown_keys(), ["ALP:bolt", "ALP:bear"], "collector-number order, tokens left out");
     });
     // The grid draws a tile per card.
     at(cx, "format-card ALP:bolt".to_owned());
@@ -304,13 +304,13 @@ fn each_collection_has_a_card_overview_of_its_own_sets_cards(cx: &mut TestAppCon
     view.update_in(cx, |this, window, cx| this.open_format_cards("Both", window, cx));
     settle(cx);
     let both = overview(&view, "Both", cx);
-    both.read_with(cx, |o, _| assert_eq!(o.shown, ["BET:owl", "ALP:bolt", "ALP:bear"]));
+    both.read_with(cx, |o, _| assert_eq!(o.shown_keys(), ["BET:owl", "ALP:bolt", "ALP:bear"]));
     // The filter narrows it, as the set editor's Cards overview's does.
     both.update(cx, |o, cx| {
         o.filters.update(cx, |f, cx| f.change(|filter| filter.colors = "U".into(), cx));
     });
     settle(cx);
-    both.read_with(cx, |o, _| assert_eq!(o.shown, ["BET:owl"]));
+    both.read_with(cx, |o, _| assert_eq!(o.shown_keys(), ["BET:owl"]));
     view.read_with(cx, |this, _| assert_eq!(this.panes[0].len(), 2, "a tab each"));
 }
 

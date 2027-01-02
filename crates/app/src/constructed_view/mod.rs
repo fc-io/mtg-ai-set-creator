@@ -4,6 +4,7 @@
 //! Everything around them is the editor's workspace.
 
 mod collection_cards;
+mod collection_filter;
 mod collection_page;
 pub(crate) mod deck_menu;
 mod decks_overview;
@@ -11,6 +12,8 @@ mod format_page;
 mod overview;
 
 pub(crate) use collection_cards::CollectionCards;
+#[cfg(test)]
+pub(crate) use collection_filter::TYPING;
 pub(crate) use collection_page::{CollectionPage, RenameTo, ShowOverview};
 #[cfg(test)]
 pub(crate) use deck_menu::menu_rows;

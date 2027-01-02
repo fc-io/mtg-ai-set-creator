@@ -1,6 +1,7 @@
 //! One live card pool per open collection, shared by its Cards, Creature
 //! and Mana cost overviews. Loading, source validation, and ordinary and
-//! AI filtering are identical even when the Cards tab isn't open.
+//! AI filtering are identical even when the Cards tab isn't open. The
+//! filtering, off the UI thread, is [`super::collection_filter`]'s.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ use card::filter::{CardFilter, Facts};
 use card::play::{Collection, Library, Pool, Sets};
 use gpui_kit::*;
 
+use super::collection_filter::{Filtering, Shown};
 use crate::filters::FilterState;
 use crate::magic_set::jobs::{Added, jobs};
 
@@ -56,9 +58,11 @@ pub(crate) struct CollectionCards {
     library: Library,
     pub(super) data: Rc<CollectionData>,
     pub filters: Entity<FilterState>,
-    /// Deck keys, in format and collector-number order, never file paths.
-    pub shown: Vec<String>,
+    /// What the filter lets through ([`Self::shown`]).
+    pub(super) shown: Shown,
+    /// How many cards the pool has, tokens left out.
     pub total: usize,
+    pub(super) filtering: Filtering,
     loading: Option<Task<()>>,
     reload_pending: bool,
     _added: Subscription,
@@ -99,8 +103,9 @@ impl CollectionCards {
             library,
             _filters: cx.observe(&filters, |this, _, cx| this.refilter(cx)),
             filters,
-            shown: Vec::new(),
+            shown: Shown::default(),
             total: 0,
+            filtering: Filtering::default(),
             loading: None,
             reload_pending: false,
             _added: added,
@@ -130,6 +135,12 @@ impl CollectionCards {
     }
     pub(crate) fn card_file(&self, key: &str) -> Option<PathBuf> {
         self.data.card_file(key)
+    }
+
+    /// Every printing the filter lets through, in format and
+    /// collector-number order: deck keys, never file paths.
+    pub(crate) fn shown(&self) -> &Shown {
+        &self.shown
     }
 
     pub(crate) fn collection_changed(&mut self, folder: &str, cx: &mut Context<Self>) {
@@ -196,28 +207,6 @@ impl CollectionCards {
             .filter(move |card| !card.is_token() && filter.in_set(card.set))
             .filter(move |card| hits.is_none_or(|ai| ai.paths.contains_key(Path::new(card.key))))
             .filter(move |card| filter.matches(card.card, Facts::default()))
-    }
-
-    fn refilter(&mut self, cx: &mut Context<Self>) {
-        let filter = self.filters.read(cx).with_search();
-        let order = |code: &str| {
-            self.data
-                .collection
-                .as_ref()
-                .and_then(|f| f.format.sets.iter().position(|c| c == code))
-                .unwrap_or(usize::MAX)
-        };
-        let mut shown: Vec<_> = self
-            .matching(&filter, cx)
-            .map(|card| (order(card.set), card::stats::collector_key(card.card), card.key.to_owned()))
-            .collect();
-        shown.sort();
-        self.shown = shown.into_iter().map(|(_, _, key)| key).collect();
-        self.total = self.data.pool.iter().filter(|card| !card.is_token()).count();
-        if self.data.loaded {
-            self.filters.update(cx, |filters, cx| filters.set_counts((self.shown.len(), self.total), cx));
-        }
-        cx.notify();
     }
 
     /// Looks for changed cards while it shows.

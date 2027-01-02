@@ -1079,6 +1079,28 @@ by its overviews and its Filters tab (`collections/<folder>/.mtg/filters`).
 lets go of a chosen set the format lost. A set's own editor offers none, so
 `Criterion::shown` leaves `Criterion::Set` out there.
 
+A collection may hold a hundred thousand printings, so its cards are
+filtered off the UI thread (`constructed_view/collection_filter.rs`). When a
+pool arrives, `card::filter_index::FilterIndex` makes a row per card, in the
+overview's order, with what the filter asks of it (`filter::Prepared`), then
+works out the search text (lowercased and as name keys, translations
+included, one copy for the printings that read the same) and the type words
+(`filter::TypeWords`). Each change of the filter, the search or the AI's
+result is one background scan of it, with a generation counter so a stale
+scan stops; a notice that changes none of them (More filters, the counts)
+scans nothing. While the overview's search box is typed in, a scan waits
+for a 120 ms pause (the first key after a pause goes at once), and a search
+typed on scans only what the last one found (`CardFilter::narrows`).
+`Matcher::matches_prepared` judges by the prepared facts exactly as
+`CardFilter::matches` does: `filter_index_tests.rs` checks both against a
+copy of the old matching on made-up cards. The views share the result
+(`collection_filter::Shown`, keys by row, never copied); the overview's
+selection looks a card's place up there, and the grid keeps the card first
+in view where it is when cards above it come or go. On the shared fixture's
+Legacy-sized pool (`card::fixtures::Spec::legacy`, 98,400 printings,
+release) a 3-letter search scans in 12 ms, 10 ms typed on, where it took
+1.4 s on the UI thread, twice per key (`time_filtering_a_big_pool`).
+
 One `filters::FilterState` entity per set holds it, made by the workspace
 (`workspace/filters.rs`), with the Search box's words (its text is never
 kept) and what the workspace works out from the tree's index

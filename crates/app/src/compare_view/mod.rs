@@ -261,7 +261,7 @@ impl CompareView {
         self.collection_name = Some(source.name());
         self.applied = self.filters.read(cx).with_search();
         self.total = source.total;
-        self.shown = source.shown.len();
+        self.shown = source.shown().len();
         self.listed.clear();
         self.comparison = None;
         self.creature_base = None;
@@ -271,7 +271,7 @@ impl CompareView {
             return;
         }
         let preset = card::presets::default_preset();
-        let cards = source.shown.iter().filter_map(|key| {
+        let cards = source.shown().keys().filter_map(|key| {
             let card = source.pool().get(key)?;
             let id = self.listed.len();
             self.listed.push(Listed { path: key.into(), name: card.name.clone() });

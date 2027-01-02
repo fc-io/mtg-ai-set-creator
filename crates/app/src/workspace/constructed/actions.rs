@@ -244,13 +244,14 @@ impl Workspace {
             let library = self.library_or_err()?;
             let mut file = library.deck(deck)?;
             let folder = split_key(deck).map(|(folder, _)| folder).unwrap_or_default();
-            // To place them: the cards of an overview of the collection, if open.
+            // To place them: the cards of an overview of the collection, if
+            // open (shared, not copied).
             let pool = self.all_items().find_map(|item| match item {
-                TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).cards()),
+                TabItem::FormatCards(view) if view.read(cx).folder() == folder => Some(view.read(cx).pool()),
                 _ => None,
             });
             let before = file.cards();
-            crate::deck_view::add_each(&mut file, cards, [None; 3], &pool.unwrap_or_default())?;
+            crate::deck_view::add_each(&mut file, cards, [None; 3], &pool.unwrap_or_default().cards)?;
             library.save_deck_and_commit(deck, &file)?;
             if let Some(constructed) = self.constructed.as_mut() {
                 constructed.steps.entry(deck.to_owned()).or_default().borrow_mut().did(before, file.cards());

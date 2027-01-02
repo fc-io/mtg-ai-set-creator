@@ -4,6 +4,10 @@
 //!
 //! Only the rows in view are drawn, so a box is kept as rows and columns,
 //! not places: it takes in the cards of rows it scrolled past as well.
+//!
+//! A pool may have a hundred thousand cards: a click, an arrow or a box
+//! moved over another card works on the cards selected and the places it
+//! names (`Shown::place`), never on every card shown.
 use super::*;
 use crate::deck_sections::ghost::{self, Look};
 use crate::deck_sections::select::{TICK, scroll_speed};
@@ -34,6 +38,8 @@ struct Boxing {
     /// The pointer, in the window.
     now: Point<Pixels>,
     base: HashSet<String>,
+    /// The places the box took in when last moved; none before.
+    covered: Option<Vec<usize>>,
     adds: bool,
     moved: bool,
 }
@@ -67,32 +73,48 @@ impl Selection {
         self.in_order.clone()
     }
 
-    fn set(&mut self, keys: HashSet<String>, shown: &[String]) {
+    fn set(&mut self, keys: HashSet<String>, shown: &Shown) {
         self.keys = keys;
         self.keep(shown);
     }
 
-    /// Only cards `shown` are selected: what the filter hides isn't.
-    pub fn keep(&mut self, shown: &[String]) {
-        self.in_order = shown.iter().filter(|key| self.keys.contains(*key)).cloned().collect();
+    fn clear(&mut self) {
+        self.keys.clear();
+        self.in_order = Rc::default();
+    }
+
+    /// Every card shown.
+    fn all(&mut self, shown: &Shown) {
+        self.in_order = shown.keys().map(str::to_owned).collect();
         self.keys = self.in_order.iter().cloned().collect();
+    }
+
+    /// Only cards `shown` are selected: what the filter hides isn't.
+    pub fn keep(&mut self, shown: &Shown) {
+        let mut placed: Vec<(usize, &String)> =
+            self.keys.iter().filter_map(|key| Some((shown.place(key)?, key))).collect();
+        placed.sort_unstable();
+        let in_order: Rc<[String]> = placed.into_iter().map(|(_, key)| key.clone()).collect();
+        if in_order.len() != self.keys.len() {
+            self.keys = in_order.iter().cloned().collect();
+        }
+        self.in_order = in_order;
     }
 }
 
 impl FormatCards {
     fn index_of(&self, key: &Option<String>) -> Option<usize> {
-        let key = key.as_ref()?;
-        self.shown.iter().position(|shown| shown == key)
+        self.shown.place(key.as_ref()?)
     }
 
     fn range_to(&self, ix: usize) -> HashSet<String> {
         let from = self.index_of(&self.selection.anchor).unwrap_or(ix);
-        self.shown[from.min(ix)..=from.max(ix)].iter().cloned().collect()
+        (from.min(ix)..=from.max(ix)).map(|place| self.shown.key(place).to_owned()).collect()
     }
 
     /// A click on the card `key`.
     pub(crate) fn click(&mut self, key: &str, held: Modifiers, cx: &mut Context<Self>) {
-        let Some(ix) = self.shown.iter().position(|shown| shown == key) else { return };
+        let Some(ix) = self.shown.place(key) else { return };
         let mut keys = if held.secondary() { self.selection.keys.clone() } else { HashSet::new() };
         if held.shift && self.index_of(&self.selection.anchor).is_some() {
             keys.extend(self.range_to(ix));
@@ -115,7 +137,7 @@ impl FormatCards {
     }
 
     pub(super) fn select_all(&mut self, cx: &mut Context<Self>) {
-        self.selection.set(self.shown.iter().cloned().collect(), &self.shown);
+        self.selection.all(&self.shown);
         cx.notify();
     }
 
@@ -124,7 +146,12 @@ impl FormatCards {
         let cards: Vec<_> =
             self.selection.in_order.iter().map(|key| (Part::Main, card::decks::Slot::Card(key.clone()))).collect();
         if !cards.is_empty() {
-            let metas = self.data.looks.iter().map(|(code, (_, meta))| (code.clone(), meta.clone())).collect();
+            // The sets of the cards copied, not every set of the format.
+            let codes: std::collections::BTreeSet<&str> =
+                self.selection.in_order.iter().filter_map(|key| Some(key.split_once(':')?.0)).collect();
+            let metas =
+                codes.into_iter().filter_map(|code| Some((code.to_owned(), self.data.looks.get(code)?.1.clone())));
+            let metas = metas.collect();
             cx.write_to_clipboard(crate::deck_view::clipboard::item(&cards, &self.data.pool.cards, &metas));
         }
     }
@@ -144,7 +171,7 @@ impl FormatCards {
         }
         let across = self.columns.max(1);
         match keys.as_str() {
-            "escape" if self.selection.len() > 0 => self.selection.set(HashSet::new(), &[]),
+            "escape" if self.selection.len() > 0 => self.selection.clear(),
             "enter" => {
                 let lead = self.selection.lead.clone().filter(|key| self.selection.has(key));
                 let Some(key) = lead.or_else(|| self.selection.in_order.first().cloned()) else { return };
@@ -166,7 +193,7 @@ impl FormatCards {
     fn step(&mut self, to: impl Fn(usize, usize) -> usize, stretch: bool) {
         let Some(last) = self.shown.len().checked_sub(1) else { return };
         let ix = self.index_of(&self.selection.lead).map_or(0, |ix| to(ix, last));
-        self.selection.lead = Some(self.shown[ix].clone());
+        self.selection.lead = Some(self.shown.key(ix).to_owned());
         if !stretch || self.selection.anchor.is_none() {
             self.selection.anchor = self.selection.lead.clone();
         }
@@ -230,7 +257,8 @@ impl FormatCards {
         let adds = event.modifiers.shift || event.modifiers.secondary();
         let base = if adds { self.selection.keys.clone() } else { HashSet::new() };
         let now = event.position;
-        self.selection.boxing = Some(Boxing { start, start_x: now.x, now, base, adds, moved: false });
+        let covered = None;
+        self.selection.boxing = Some(Boxing { start, start_x: now.x, now, base, covered, adds, moved: false });
         cx.notify();
     }
 
@@ -250,28 +278,31 @@ impl FormatCards {
         cx.notify();
     }
 
-    /// Selects the cards the box touches, with those it adds to.
+    /// Selects the cards the box touches, with those it adds to; nothing
+    /// to do while it touches the same ones.
     fn take_in(&mut self, cx: &App) {
-        let Some((start, x, now, base)) =
-            self.selection.boxing.as_ref().map(|b| (b.start, b.start_x, b.now, b.base.clone()))
-        else {
+        let Some((start, x, now)) = self.selection.boxing.as_ref().map(|b| (b.start, b.start_x, b.now)) else {
             return;
         };
         let view = self.list.viewport_bounds();
         let Some(end) = self.spot(now.y.clamp(view.top(), view.bottom()), cx) else { return };
         let (left, right) = (x.min(now.x), x.max(now.x));
         let across = self.columns.max(1);
-        let mut keys = base;
+        let mut covered = Vec::new();
         for (column, (a, b)) in self.selection.columns.borrow().iter().enumerate() {
             if *a > right || *b < left {
                 continue;
             }
             let cards = rows_touched(start, end).map(|item| (item.max(FIRST_ROW) - FIRST_ROW) * across + column);
-            keys.extend(cards.filter_map(|ix| self.shown.get(ix).cloned()));
+            covered.extend(cards.filter(|&ix| ix < self.shown.len()));
         }
-        if keys != self.selection.keys {
-            self.selection.set(keys, &self.shown);
-        }
+        let Some(boxing) = self.selection.boxing.as_mut().filter(|b| b.covered.as_ref() != Some(&covered)) else {
+            return;
+        };
+        let mut keys = boxing.base.clone();
+        keys.extend(covered.iter().map(|&ix| self.shown.key(ix).to_owned()));
+        boxing.covered = Some(covered);
+        self.selection.set(keys, &self.shown);
     }
 
     fn box_speed(&self, cx: &App) -> f32 {
@@ -309,7 +340,7 @@ impl FormatCards {
         self.selection.scrolling = None;
         if let Some(boxing) = self.selection.boxing.take() {
             if !boxing.moved && !boxing.adds {
-                self.selection.set(HashSet::new(), &[]);
+                self.selection.clear();
             }
             cx.notify();
         }
@@ -363,8 +394,111 @@ impl FormatCards {
 
 #[cfg(test)]
 mod tests {
-    use super::{Spot, rows_touched};
+    use super::{Selection, Shown, Spot, rows_touched};
     use gpui_kit::px;
+    use std::collections::HashSet;
+    use std::rc::Rc;
+
+    /// How long the selection's steps take among a Legacy-sized
+    /// collection's cards (the shared fixture's, 98,400), as they were and
+    /// as they are: `cargo test --release -p app --bin mtg-ai-set-creator
+    /// time_selecting -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn time_selecting_among_a_big_pool() {
+        use card::filter_index::FilterIndex;
+        use std::sync::Arc;
+        let spec = card::fixtures::Spec::legacy();
+        let codes: Vec<String> = (0..spec.sets).map(|set| spec.code(set)).collect();
+        let cards = (0..spec.sets).flat_map(|set| (0..spec.cards).map(move |n| (set, n)));
+        let cards = cards.map(|(set, n)| (format!("{}:c{n}", spec.code(set)), spec.card(set, n))).collect();
+        let index = Arc::new(FilterIndex::new(Arc::new(card::play::Pool::of(cards)), &codes, &codes));
+        let rows = index.filter(&Default::default(), &|_| true, None, &|| false).unwrap();
+        let shown = Shown::new(index, rows);
+        // What the overview kept before: every key, as a Vec.
+        let keys: Vec<String> = shown.keys().map(str::to_owned).collect();
+        let time = |what: &str, mut step: Box<dyn FnMut() -> usize + '_>| {
+            let runs = 20;
+            let started = std::time::Instant::now();
+            let mut n = 0;
+            for _ in 0..runs {
+                n = step();
+            }
+            println!("{what}: {:.3} ms ({n})", started.elapsed().as_secs_f64() * 1000. / f64::from(runs));
+        };
+        let middle = keys[keys.len() / 2].clone();
+        let old_keep = |selected: &HashSet<String>| -> Rc<[String]> {
+            keys.iter().filter(|key| selected.contains(*key)).cloned().collect()
+        };
+        time(
+            "before, a click",
+            Box::new(|| {
+                let at = keys.iter().position(|key| *key == middle).unwrap();
+                old_keep(&HashSet::from([keys[at].clone()])).len()
+            }),
+        );
+        time(
+            "after, a click",
+            Box::new(|| {
+                let mut selection = Selection::default();
+                let at = shown.place(&middle).unwrap();
+                selection.set(HashSet::from([shown.key(at).to_owned()]), &shown);
+                selection.len()
+            }),
+        );
+        time(
+            "before, an arrow with 20 selected (Shift)",
+            Box::new(|| {
+                let lead = keys.iter().position(|key| *key == middle).unwrap();
+                old_keep(&keys[lead - 20..=lead].iter().cloned().collect()).len()
+            }),
+        );
+        time(
+            "after, an arrow with 20 selected (Shift)",
+            Box::new(|| {
+                let mut selection = Selection::default();
+                let lead = shown.place(&middle).unwrap();
+                selection.set((lead - 20..=lead).map(|place| shown.key(place).to_owned()).collect(), &shown);
+                selection.len()
+            }),
+        );
+        let base: HashSet<String> = keys.iter().take(200).cloned().collect();
+        let covered: Vec<usize> = (0..30).map(|n| keys.len() / 2 + n).collect();
+        time(
+            "before, a box moved, adding to 200 selected",
+            Box::new(|| {
+                let mut selected = base.clone();
+                selected.extend(covered.iter().map(|&ix| keys[ix].clone()));
+                old_keep(&selected).len()
+            }),
+        );
+        time(
+            "after, a box moved over the same cards",
+            Box::new(|| {
+                let last = Some(covered.clone());
+                usize::from(last.as_ref() != Some(&covered))
+            }),
+        );
+        time(
+            "after, a box moved onto another card, adding to 200 selected",
+            Box::new(|| {
+                let mut selection = Selection::default();
+                let mut selected = base.clone();
+                selected.extend(covered.iter().map(|&ix| shown.key(ix).to_owned()));
+                selection.set(selected, &shown);
+                selection.len()
+            }),
+        );
+        time("before, ⌘A", Box::new(|| old_keep(&keys.iter().cloned().collect()).len()));
+        time(
+            "after, ⌘A",
+            Box::new(|| {
+                let mut selection = Selection::default();
+                selection.all(&shown);
+                selection.len()
+            }),
+        );
+    }
 
     #[test]
     fn a_box_takes_the_rows_whose_cards_it_touches() {
