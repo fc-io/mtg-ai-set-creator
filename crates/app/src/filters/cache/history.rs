@@ -111,7 +111,7 @@ impl Store {
                     summary.used = item.used;
                 }
                 // Its card files read only when they changed since the last check.
-                match stamp.get_or_init(|| source.current(Some(&root.join("stamps"))).ok()) {
+                match stamp.get_or_init(|| source.current(self.stamps().as_deref()).ok()) {
                     Some((stamp, n)) if *stamp == item.stamp && item.count <= *n => {
                         summary.checked += 1;
                         summary.count += item.count;

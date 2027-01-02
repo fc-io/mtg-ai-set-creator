@@ -269,6 +269,11 @@ impl Store {
         saved
     }
 
+    /// The folder of the sets' kept stamps ([`Source::current`]).
+    fn stamps(&self) -> Option<PathBuf> {
+        Some(self.0.as_ref()?.join("stamps"))
+    }
+
     fn path(&self, source: &Source, version: &str, query: &str, offline: bool) -> Option<PathBuf> {
         let folder = blake3::hash(source.root.as_os_str().as_encoded_bytes()).to_hex();
         let definition = key(&format!("{version}:{offline}:{query}"));
@@ -321,7 +326,7 @@ impl Store {
             portions.push(portion);
         }
         // Recheck the snapshots together, just as a completed search does.
-        let kept = self.0.as_ref().map(|root| root.join("stamps"));
+        let kept = self.stamps();
         if portions.iter().any(|p| !p.source.current(kept.as_deref()).is_ok_and(|(stamp, _)| stamp == p.stamp)) {
             return None;
         }

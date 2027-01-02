@@ -44,11 +44,9 @@ impl Source {
     pub(crate) fn current(&self, kept: Option<&Path>) -> Result<(String, usize)> {
         let before = self.heading()?;
         let files = fingerprint(&before.ids);
-        let file = kept
-            .map(|dir| dir.join(format!("{}.json", blake3::hash(self.root().as_os_str().as_encoded_bytes()).to_hex())));
         if let Some((files, _)) = &files {
             let known = KEPT.lock().ok().and_then(|kept| kept.get(self.root()).cloned()).or_else(|| {
-                let bytes = std::fs::read(file.as_ref()?).ok()?;
+                let bytes = std::fs::read(self.kept_file(kept)?).ok()?;
                 serde_json::from_slice::<Kept>(&bytes).ok()
             });
             if let Some(known) = known.filter(|known| known.rules == before.rules && known.files == *files) {
@@ -57,28 +55,60 @@ impl Source {
         }
         let stamp = self.stamp()?;
         let count = before.ids.len();
-        // Kept only when the files were as they are now all along, and past the grain.
+        self.keep(kept, before, files, &stamp, count);
+        Ok((stamp, count))
+    }
+
+    /// [`Source::read`] for a search, keeping its stamp as
+    /// [`Self::current`] does: a saved search's sets are then current
+    /// without reading their cards again, until they change.
+    pub(super) fn read_keeping(&self, kept: Option<&Path>) -> Result<super::Input> {
+        let before = self.heading()?;
+        let files = fingerprint(&before.ids);
+        let data = self.read()?;
+        let count = data.ids.len();
+        if before.rules == data.rules && count == before.ids.len() {
+            self.keep(kept, before, files, &data.stamp, count);
+        }
+        Ok(data)
+    }
+
+    /// The file of the set's kept check in `kept`.
+    fn kept_file(&self, kept: Option<&Path>) -> Option<PathBuf> {
+        let name = blake3::hash(self.root().as_os_str().as_encoded_bytes()).to_hex();
+        kept.map(|dir| dir.join(format!("{name}.json")))
+    }
+
+    /// Keeps `stamp` (of `count` card files) for the set whose heading was
+    /// `before` and files `files` before it was read: only when the files
+    /// are as they were all along, and past the grain.
+    fn keep(
+        &self,
+        kept: Option<&Path>,
+        before: super::Heading,
+        files: Option<(String, Option<SystemTime>)>,
+        stamp: &str,
+        count: usize,
+    ) {
         let after =
             self.heading().ok().filter(|after| after.rules == before.rules).and_then(|after| fingerprint(&after.ids));
         let settled = |newest: &Option<SystemTime>| {
             newest.is_none_or(|newest| SystemTime::now().duration_since(newest).is_ok_and(|age| age > SETTLED))
         };
-        if let (Some((files, newest)), Some((again, _))) = (files, after)
-            && files == again
-            && settled(&newest)
-        {
-            let entry = Kept { rules: before.rules, files, stamp: stamp.clone(), count };
-            if let Some(file) = file
-                && let Ok(bytes) = serde_json::to_vec(&entry)
-            {
-                let _ = file.parent().map(std::fs::create_dir_all);
-                let _ = card::project::atomic_write_bytes(&file, &bytes);
-            }
-            if let Ok(mut kept) = KEPT.lock() {
-                kept.insert(self.root().to_path_buf(), entry);
-            }
+        let (Some((files, newest)), Some((again, _))) = (files, after) else { return };
+        if files != again || !settled(&newest) {
+            return;
         }
-        Ok((stamp, count))
+        let entry = Kept { rules: before.rules, files, stamp: stamp.to_owned(), count };
+        if let Some(file) = self.kept_file(kept)
+            && let Ok(bytes) = serde_json::to_vec(&entry)
+        {
+            let _ = file.parent().map(std::fs::create_dir_all);
+            let _ = card::project::atomic_write_bytes(&file, &bytes);
+        }
+        if let Ok(mut kept) = KEPT.lock() {
+            kept.insert(self.root().to_path_buf(), entry);
+        }
     }
 }
 
@@ -177,5 +207,30 @@ mod tests {
             .unwrap();
         assert_ne!(current(), changed);
         assert_eq!(reads(), was + 1);
+    }
+
+    /// A search keeps its sets' stamps: Recent AI filters then finds its
+    /// entry current without reading a card, after a restart too.
+    #[test]
+    fn a_saved_search_is_current_without_reading_its_cards_again() {
+        use crate::agent::card_filter::Request;
+        use crate::agent::models::{Choice, Engine};
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("set");
+        fs::create_dir_all(root.join("card")).unwrap();
+        fs::write(root.join("set.toml"), "name='One'\ncode='ONE'").unwrap();
+        fs::write(root.join("card/scout.toml"), "name='Scout'\ntype_line='Creature — Elf'").unwrap();
+        settle(&root);
+        let store = super::super::Store(Some(dir.path().join("filters")));
+        let context = crate::agent::AgentContext { root: root.clone(), ..Default::default() };
+        let request = Request::parse("Show all creatures", None).unwrap();
+        let stub = Choice::new(Engine::Stub, "");
+        let search = store.search(&context, request, &stub, futures::channel::mpsc::unbounded().0);
+        futures::executor::block_on(search).unwrap().unwrap();
+        forget();
+        let was = reads();
+        let rows = store.history(&[Source::new(&root, None)]);
+        assert_eq!(rows[0].status, super::super::Status::Ready(1));
+        assert_eq!(reads(), was, "no card read");
     }
 }

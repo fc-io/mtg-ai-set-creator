@@ -75,7 +75,8 @@ impl Store {
         query: &Query,
         shared: &mut Shared,
     ) -> Result<Prepared> {
-        let data = source.read()?;
+        // Kept for Recent AI filters to tell this set is still as searched.
+        let data = source.read_keeping(self.stamps().as_deref())?;
         let local = query.plan.local();
         let offline = !local && choice.engine == Engine::Stub;
         let version = if local { "local-v3" } else { "v3" };
