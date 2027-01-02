@@ -22,7 +22,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::{Basics, DeckFile, Part, Slot, split_key, suggest_basics};
 use crate::draft::deck::BASICS;
 use crate::print_run::sheets::Rng;
-use crate::{Card, SetMeta, stats};
+use crate::{Card, CardMap, SetMeta, stats};
 
 /// Which of the five ordinary basic lands `card` is, by its English name: a
 /// basic called otherwise ("Snowy Peak") is a card of its own.
@@ -68,7 +68,7 @@ struct SetLands {
 impl BasicLands {
     /// Those among `cards` (by key) of the format's `sets`; `metas` are the
     /// sets' settings, by code.
-    pub fn new(cards: &BTreeMap<String, Card>, metas: &BTreeMap<String, SetMeta>, sets: &[String]) -> BasicLands {
+    pub fn new(cards: &dyn CardMap, metas: &BTreeMap<String, SetMeta>, sets: &[String]) -> BasicLands {
         let mut by_set: HashMap<&str, Vec<(&str, &Card)>> = HashMap::new();
         for (key, card) in cards {
             if let (Some(_), Some((code, _))) = (basic_index(card), split_key(key)) {
@@ -97,7 +97,7 @@ impl BasicLands {
     }
 
     /// What `deck` gets for each of the five lands. `cards` are the deck's.
-    pub fn picks(&self, deck: &DeckFile, cards: &BTreeMap<String, Card>) -> [Slot; 5] {
+    pub fn picks(&self, deck: &DeckFile, cards: &dyn CardMap) -> [Slot; 5] {
         if self.sets.is_empty() {
             return std::array::from_fn(Slot::Basic);
         }
@@ -144,7 +144,7 @@ impl BasicLands {
     }
 
     /// What `deck` gets for the land `index`.
-    pub fn pick(&self, deck: &DeckFile, index: usize, cards: &BTreeMap<String, Card>) -> Slot {
+    pub fn pick(&self, deck: &DeckFile, index: usize, cards: &dyn CardMap) -> Slot {
         let [w, u, b, r, g] = self.picks(deck, cards);
         [w, u, b, r, g].into_iter().nth(index % BASICS.len()).unwrap_or(Slot::Basic(index))
     }
@@ -168,7 +168,7 @@ impl DeckFile {
 
     /// The stacks of the basic land `index` in `part`, with their copies:
     /// the preset's first, then each printing's as the list has them.
-    pub fn land_stacks(&self, part: Part, index: usize, cards: &BTreeMap<String, Card>) -> Vec<(Slot, u32)> {
+    pub fn land_stacks(&self, part: Part, index: usize, cards: &dyn CardMap) -> Vec<(Slot, u32)> {
         let preset = (Slot::Basic(index), self.basics_of(part).counts()[index % BASICS.len()]);
         let lines = self.lines(part).0.into_iter().map(|line| (line.key(), line.count));
         let printed = lines.filter(|(key, _)| cards.get(key).and_then(basic_index) == Some(index));
@@ -177,7 +177,7 @@ impl DeckFile {
     }
 
     /// How many of each basic land `part` has, presets and printings.
-    pub fn land_counts(&self, part: Part, cards: &BTreeMap<String, Card>) -> [u32; 5] {
+    pub fn land_counts(&self, part: Part, cards: &dyn CardMap) -> [u32; 5] {
         let mut counts = self.basics_of(part).counts();
         for line in self.lines(part).0 {
             if let Some(index) = cards.get(&line.key()).and_then(basic_index) {
@@ -190,14 +190,7 @@ impl DeckFile {
     /// What makes `count` of the land `index` in `part`, each stack that
     /// changes with its new count: more are copies of `to`; for fewer, those
     /// of other printings go first. Presets become `to` when that is a card.
-    pub fn lands_set(
-        &self,
-        part: Part,
-        index: usize,
-        count: u32,
-        to: &Slot,
-        cards: &BTreeMap<String, Card>,
-    ) -> Vec<(Slot, u32)> {
+    pub fn lands_set(&self, part: Part, index: usize, count: u32, to: &Slot, cards: &dyn CardMap) -> Vec<(Slot, u32)> {
         let stacks = self.land_stacks(part, index, cards);
         let own = stacks.iter().find(|(slot, _)| slot == to).map_or(0, |(_, n)| *n);
         let mut left = count - own.min(count);
@@ -224,7 +217,7 @@ impl DeckFile {
         index: usize,
         count: u32,
         to: &Slot,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Vec<(Slot, u32)> {
         let mut stacks = self.land_stacks(part, index, cards);
         stacks.sort_by_key(|(slot, _)| slot == to);
@@ -241,7 +234,7 @@ impl DeckFile {
     /// ([`suggest_basics`]), `lands` being what the deck gets for each
     /// ([`BasicLands::picks`]). One that can't come to that size (too many
     /// other cards, no colors to go by) only loses what it has too many.
-    pub fn suggest_lands(&mut self, cards: &BTreeMap<String, Card>, size: usize, lands: &[Slot; 5]) {
+    pub fn suggest_lands(&mut self, cards: &dyn CardMap, size: usize, lands: &[Slot; 5]) {
         let (had, counts) = (self.land_counts(Part::Main, cards), suggest_basics(self, cards, size).counts());
         if had == counts && self.main_count() != size {
             return;

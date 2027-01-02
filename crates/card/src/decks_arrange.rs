@@ -11,7 +11,7 @@ pub type Moved = Vec<(Slot, usize, usize)>;
 impl DeckFile {
     /// Sorts `part`, in the layout it has; [`Sort::Custom`] keeps it as it
     /// shows now, to arrange by hand.
-    pub fn sort_area(&mut self, part: Part, sort: Sort, cards: &BTreeMap<String, Card>) {
+    pub fn sort_area(&mut self, part: Part, sort: Sort, cards: &dyn CardMap) {
         self.arrange(part, Some(sort), None, None, cards);
     }
 
@@ -31,7 +31,7 @@ impl DeckFile {
         sort: Option<Sort>,
         spread: Option<Spread>,
         drawn: Option<Drawn>,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Moved {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);

@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::draft::deck::BASICS;
 use crate::game::setup;
-use crate::{Card, stats};
+use crate::{Card, CardMap, stats};
 
 /// The folder the decks live in, beside `drafts/` and `games/`.
 pub const DIR: &str = "decks";
@@ -644,13 +644,13 @@ pub struct Hint {
 }
 
 /// [`check_kinds`]' messages.
-pub fn check(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<String> {
+pub fn check(deck: &DeckFile, cards: &dyn CardMap) -> Vec<String> {
     check_kinds(deck, cards).into_iter().map(|hint| hint.message).collect()
 }
 
 /// What a constructed deck usually respects and this one doesn't, as
 /// hints. `cards` are those the deck may name ([`pool`]).
-pub fn check_kinds(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Vec<Hint> {
+pub fn check_kinds(deck: &DeckFile, cards: &dyn CardMap) -> Vec<Hint> {
     let mut hints = Vec::new();
     let mut hint = |kind, card: Option<&str>, message| {
         hints.push(Hint { kind, card: card.map(str::to_owned), message });
@@ -737,7 +737,7 @@ fn land_colors(card: &Card) -> [bool; 5] {
 /// color with the most colored mana symbols per land making it (a hybrid
 /// symbol counting for the color it needs more). A deck already that big
 /// gets none; one without colored symbols keeps the basics it has.
-pub fn suggest_basics(deck: &DeckFile, cards: &BTreeMap<String, Card>, size: usize) -> Basics {
+pub fn suggest_basics(deck: &DeckFile, cards: &dyn CardMap, size: usize) -> Basics {
     use crate::mana::SymbolKind;
     let (mut demand, mut sources, mut hybrid, mut others) = ([0usize; 5], [0usize; 5], Vec::new(), 0);
     for line in deck.lines(Part::Main).0 {
@@ -783,7 +783,7 @@ pub fn suggest_basics(deck: &DeckFile, cards: &BTreeMap<String, Card>, size: usi
 /// The main deck as the table shuffles it up: the pool's cards as they
 /// are now, plus the added basics. A line naming no card is an error
 /// here, where [`check`] only hints.
-pub fn to_game_deck(deck: &DeckFile, cards: &BTreeMap<String, Card>) -> Result<setup::Deck> {
+pub fn to_game_deck(deck: &DeckFile, cards: &dyn CardMap) -> Result<setup::Deck> {
     let (lines, problems) = deck.lines(Part::Main);
     if let Some(problem) = problems.first() {
         bail!("{problem}");

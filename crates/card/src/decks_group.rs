@@ -52,7 +52,7 @@ impl Area {
 impl DeckFile {
     /// Every copy `part` shows, in reading order: column by column, top to
     /// bottom; in a free area arranged by hand row by row.
-    pub fn copies_shown(&self, part: Part, cards: &BTreeMap<String, Card>) -> Vec<CopyAt> {
+    pub fn copies_shown(&self, part: Part, cards: &dyn CardMap) -> Vec<CopyAt> {
         let shown = self.shown_layout(cards);
         let area = shown.area(part);
         let mut seen: HashMap<&Slot, usize> = HashMap::new();
@@ -71,33 +71,21 @@ impl DeckFile {
 
     /// Moves `copies` to `to`, together; where they are then, in their
     /// order.
-    pub fn move_copies(
-        &mut self,
-        copies: &[CopyAt],
-        to: Part,
-        at: To,
-        cards: &BTreeMap<String, Card>,
-    ) -> Result<Vec<CopyAt>> {
+    pub fn move_copies(&mut self, copies: &[CopyAt], to: Part, at: To, cards: &dyn CardMap) -> Result<Vec<CopyAt>> {
         let copies = copies.iter().map(|copy| (Some(copy.part), copy.slot.clone(), copy.nth)).collect();
         self.put_copies(copies, to, at, cards)
     }
 
     /// Adds a copy of each of `slots` to `to`, together; where they are
     /// then.
-    pub fn add_copies(
-        &mut self,
-        slots: &[Slot],
-        to: Part,
-        at: To,
-        cards: &BTreeMap<String, Card>,
-    ) -> Result<Vec<CopyAt>> {
+    pub fn add_copies(&mut self, slots: &[Slot], to: Part, at: To, cards: &dyn CardMap) -> Result<Vec<CopyAt>> {
         self.put_copies(slots.iter().map(|slot| (None, slot.clone(), 0)).collect(), to, at, cards)
     }
 
     /// One copy more of each of `copies`, in its section, below it as
     /// [`Self::add_copy`] puts one; where the new ones are. All, or none if
     /// one of them has no room.
-    pub fn duplicate_copies(&mut self, copies: &[CopyAt], cards: &BTreeMap<String, Card>) -> Result<Vec<CopyAt>> {
+    pub fn duplicate_copies(&mut self, copies: &[CopyAt], cards: &dyn CardMap) -> Result<Vec<CopyAt>> {
         let mut deck = self.clone();
         let mut shown = deck.shown_layout(cards);
         let mut stacks: Vec<(Part, &Slot, Vec<usize>)> = Vec::new();
@@ -133,7 +121,7 @@ impl DeckFile {
     }
 
     /// Takes `copies` out; the others stay where they lie.
-    pub fn remove_copies(&mut self, copies: &[CopyAt], cards: &BTreeMap<String, Card>) -> Result<()> {
+    pub fn remove_copies(&mut self, copies: &[CopyAt], cards: &dyn CardMap) -> Result<()> {
         let mut deck = self.clone();
         let mut shown = deck.shown_layout(cards);
         let copies: Vec<_> = copies.iter().map(|copy| (Some(copy.part), copy.slot.clone(), copy.nth)).collect();
@@ -173,7 +161,7 @@ impl DeckFile {
         mut copies: Vec<(Option<Part>, Slot, usize)>,
         to: Part,
         at: To,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<Vec<CopyAt>> {
         let mut deck = self.clone();
         // Which copy of `to` each is once its layout is the one asked for.

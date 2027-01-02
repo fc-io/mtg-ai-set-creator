@@ -16,7 +16,7 @@ use super::matching::normal;
 use crate::decks::{self, MAX_COUNT, Slot};
 use crate::draft::deck::BASICS;
 use crate::game::setup;
-use crate::{Card, SetMeta, stats};
+use crate::{CardMap, SetMeta, stats};
 
 /// A name with a typo is at this rank and the typos.
 const TYPO: u8 = 4;
@@ -184,7 +184,7 @@ impl Names {
     /// The names of those of `cards` in the sets with the codes `sets`
     /// (`None`: in any), and of the basic lands. `metas` are the sets'
     /// settings, by code. A set's own ordinary basic land is the basic.
-    pub fn new(cards: &BTreeMap<String, Card>, metas: &BTreeMap<String, SetMeta>, sets: Option<&[String]>) -> Names {
+    pub fn new(cards: &dyn CardMap, metas: &BTreeMap<String, SetMeta>, sets: Option<&[String]>) -> Names {
         let mut basics: Vec<Named> = (0..BASICS.len())
             .map(|i| {
                 let label = decks::basic_name(i).to_owned();

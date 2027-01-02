@@ -25,6 +25,7 @@ mod card;
 pub mod card_bundle;
 mod card_colors;
 pub mod card_ids;
+pub mod card_map;
 pub mod card_parts;
 pub mod card_types;
 pub mod checks;
@@ -106,6 +107,7 @@ pub mod type_skeleton;
 pub mod watch;
 
 pub use card::{Border, Card, Frame, FrameEffect, Rarity, pt_text};
+pub use card_map::CardMap;
 pub use faces::{CardLayout, Face, MeldHalf, SplitKind};
 pub use project::SetMeta;
 

@@ -159,7 +159,7 @@ impl DeckView {
     pub(super) fn edit_added(
         &mut self,
         cx: &mut Context<Self>,
-        change: impl FnOnce(&mut DeckFile, &BTreeMap<String, card::Card>) -> Result<()>,
+        change: impl FnOnce(&mut DeckFile, &dyn card::CardMap) -> Result<()>,
     ) -> Result<()> {
         let drawn = Part::ALL.map(|part| self.drawn(part));
         self.edit(cx, |deck, cards| {

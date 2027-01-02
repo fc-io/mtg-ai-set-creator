@@ -12,7 +12,7 @@ use super::pasted::{self, Names};
 use crate::cockatrice::{self, escape};
 use crate::cockatrice_ids::{self, SetIds};
 use crate::decks::{self, DeckFile, Part, basic_name};
-use crate::{Card, SetMeta, magic_set};
+use crate::{CardMap, SetMeta, magic_set};
 
 /// What was written, and what wasn't.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -47,11 +47,7 @@ fn code_for(set: &SetMeta) -> String {
 }
 
 /// The rows of the main deck and the sideboard; what they leave out.
-fn rows(
-    deck: &DeckFile,
-    cards: &BTreeMap<String, Card>,
-    sets: &BTreeMap<String, SetMeta>,
-) -> ([Vec<Row>; 2], Vec<String>) {
+fn rows(deck: &DeckFile, cards: &dyn CardMap, sets: &BTreeMap<String, SetMeta>) -> ([Vec<Row>; 2], Vec<String>) {
     let mut left_out = Vec::new();
     let parts = [Part::Main, Part::Sideboard].map(|part| {
         let mut rows = Vec::new();
@@ -94,7 +90,7 @@ fn rows(
 /// Deck and a Sideboard heading, and lines like `4 Shock (SWE) 12`. A name
 /// Cockatrice would misread is written without the signs it stumbles on
 /// ([`pasted`]), and a printing it would take for another is left out.
-pub fn to_text(deck: &DeckFile, cards: &BTreeMap<String, Card>, sets: &BTreeMap<String, SetMeta>) -> Export {
+pub fn to_text(deck: &DeckFile, cards: &dyn CardMap, sets: &BTreeMap<String, SetMeta>) -> Export {
     let ([main, side], left_out) = rows(deck, cards, sets);
     let of_set = |key: &str| decks::split_key(key).and_then(|(code, _)| sets.get(code));
     let exported = cards.iter().filter_map(|(key, card)| Some(cockatrice::exported_names(card, of_set(key)?)));
@@ -140,7 +136,7 @@ fn xml(text: &str) -> String {
 /// exports have. A real Magic set's go by Scryfall's ([`cockatrice_ids`]).
 pub fn to_cod(
     deck: &DeckFile,
-    cards: &BTreeMap<String, Card>,
+    cards: &dyn CardMap,
     sets: &BTreeMap<String, SetMeta>,
     ids: &BTreeMap<String, SetIds>,
 ) -> Export {

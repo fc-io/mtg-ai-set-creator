@@ -17,7 +17,6 @@
 //! while the agent was answering stays, and so does everything a step isn't
 //! about (the layout, fields of a newer version).
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result, bail, ensure};
@@ -30,7 +29,7 @@ use super::decks::{clean_name, shown};
 use super::format::FORMAT_FILE;
 use super::steps::Names;
 use super::{Collection, DeckSave, How, Library, Pool, Sets, Transferred};
-use crate::Card;
+use crate::CardMap;
 use crate::archive::Archive;
 use crate::decks::{self as files, CardSize, DeckFile, Drawn, MAX_COUNT, Part, Slot, Sort, Spread};
 use crate::draft::deck::BASICS;
@@ -166,7 +165,7 @@ impl DeckOp {
     /// Makes this step on `deck`; an error when it can't be (more copies
     /// than there are to take, too many to hold), `deck` then half-changed.
     /// `cards`, the deck's, are what a sort goes by.
-    fn apply(&self, deck: &mut DeckFile, shows: [Option<Drawn>; 3], cards: &BTreeMap<String, Card>) -> Result<()> {
+    fn apply(&self, deck: &mut DeckFile, shows: [Option<Drawn>; 3], cards: &dyn CardMap) -> Result<()> {
         let have = |deck: &DeckFile, part: Part, card: &str| deck.stack_count(part, &slot_of(card));
         let taken = |deck: &DeckFile, part: Part, card: &str, count: Option<u32>| -> Result<u32> {
             let there = have(deck, part, card);
@@ -261,7 +260,7 @@ pub struct Laying {
 
 impl Laying {
     /// Makes `op` on `deck` ([`DeckOp::apply`]).
-    pub fn step(&mut self, op: &DeckOp, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) -> Result<()> {
+    pub fn step(&mut self, op: &DeckOp, deck: &mut DeckFile, cards: &dyn CardMap) -> Result<()> {
         match op {
             DeckOp::Add { .. }
             | DeckOp::Remove { .. }
@@ -285,7 +284,7 @@ impl Laying {
     }
 
     /// Lays out what was added since the last time.
-    pub fn settle(&mut self, deck: &mut DeckFile, cards: &BTreeMap<String, Card>) {
+    pub fn settle(&mut self, deck: &mut DeckFile, cards: &dyn CardMap) {
         if let Some(before) = self.before.take() {
             deck.lay_added(&before, self.drawn, cards);
         }
@@ -296,7 +295,7 @@ impl Laying {
 /// does ([`DeckFile::repair_layout`]): each stack stays where it was put, new
 /// ones go where they fit ([`Laying`]). All of them, or an error and `deck`
 /// as it was.
-pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &BTreeMap<String, Card>) -> Result<()> {
+pub fn apply_ops(deck: &mut DeckFile, ops: &[DeckOp], cards: &dyn CardMap) -> Result<()> {
     let mut new = deck.clone();
     let mut laying = Laying::default();
     for op in ops {

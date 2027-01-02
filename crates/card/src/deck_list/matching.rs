@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use super::Entry;
 use crate::draft::deck::BASICS;
 use crate::game::setup;
-use crate::{Card, SetMeta, cockatrice, decks, lang};
+use crate::{CardMap, SetMeta, cockatrice, decks, lang};
 
 /// The most close names offered for a card that isn't found.
 const MAX_CLOSE: usize = 3;
@@ -86,7 +86,7 @@ fn number(text: &str) -> String {
 impl Catalog {
     /// The catalog of `cards`, by key ([`decks::pool`]), `sets` being what
     /// their sets' files say, by code. Tokens aren't in it.
-    pub fn new(cards: &BTreeMap<String, Card>, sets: &BTreeMap<String, SetMeta>) -> Catalog {
+    pub fn new(cards: &dyn CardMap, sets: &BTreeMap<String, SetMeta>) -> Catalog {
         let mut out = Catalog::default();
         for (index, basic) in BASICS.iter().enumerate() {
             out.basics.insert(normal(basic), index);

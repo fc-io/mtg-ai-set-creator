@@ -10,7 +10,7 @@ impl DeckFile {
     /// and each column top to bottom. `across`: the columns a row is drawn
     /// with, for a part that keeps no rows of its own (none: one row). A free
     /// part has none.
-    pub fn rows_shown(&self, part: Part, across: Option<usize>, cards: &BTreeMap<String, Card>) -> Vec<Vec<Vec<Slot>>> {
+    pub fn rows_shown(&self, part: Part, across: Option<usize>, cards: &dyn CardMap) -> Vec<Vec<Vec<Slot>>> {
         let shown = self.shown_layout(cards);
         let area = shown.area(part);
         if area.is_free() {
@@ -32,7 +32,7 @@ impl DeckFile {
         part: Part,
         places: &[Place],
         across: Option<usize>,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<Vec<Placed>> {
         let mut deck = self.clone();
         let mut settled: Settled = HashMap::new();
@@ -50,7 +50,7 @@ impl DeckFile {
         place: &Place,
         across: Option<usize>,
         settled: &mut Settled,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<Placed> {
         let title = part.title();
         let many_rows = || format!("{title} has at most {MAX_ROWS} rows");

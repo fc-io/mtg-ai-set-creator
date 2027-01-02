@@ -1,6 +1,7 @@
 //! What the agent's changes do to the library, without a window.
 use super::*;
 use crate::play::Candidate;
+use std::collections::BTreeMap;
 
 const DRAGGED: &str = r#"name = "Burn"
 notes = "Race."
@@ -361,7 +362,7 @@ fn cards_are_put_in_places_as_a_step() {
     assert_eq!(serde_json::from_str::<PlayChange>(&text).unwrap(), change);
     let done = library.apply(&[change]).unwrap();
     let deck = library.deck(&key).unwrap();
-    let rows = deck.rows_shown(Part::Main, None, &Default::default());
+    let rows = deck.rows_shown(Part::Main, None, &BTreeMap::new());
     assert!(rows[0][9].iter().all(|slot| *slot == Slot::Card(card.clone())) && !rows[0][9].is_empty());
     assert_eq!(deck.counts(Part::Main), before.counts(Part::Main));
     library.undo(&done);

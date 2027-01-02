@@ -499,7 +499,7 @@ fn free_places(
     have: &[(Slot, f32, f32)],
     wanted: &[(Slot, usize)],
     (drawn, whole): (Option<Drawn>, bool),
-    cards: &BTreeMap<String, Card>,
+    cards: &dyn CardMap,
 ) -> Vec<(Slot, f32, f32)> {
     let held: HashMap<&Slot, usize> = wanted.iter().map(|(slot, n)| (slot, *n)).collect();
     let mut named: HashMap<&Slot, usize> = HashMap::new();
@@ -545,7 +545,7 @@ fn collapsed_places(places: &[(Slot, f32, f32)]) -> Vec<(Slot, f32, f32)> {
 }
 
 /// A stack's card in the pool, `cards`; an added basic has none here.
-fn card_of<'c>(cards: &'c BTreeMap<String, Card>, slot: &Slot) -> Option<&'c Card> {
+fn card_of<'c>(cards: &'c dyn CardMap, slot: &Slot) -> Option<&'c Card> {
     match slot {
         Slot::Card(key) => cards.get(key),
         Slot::Basic(_) => None,
@@ -554,14 +554,14 @@ fn card_of<'c>(cards: &'c BTreeMap<String, Card>, slot: &Slot) -> Option<&'c Car
 
 /// A sorted column's heading, from its first stack: "2", "6+", "White",
 /// "Multicolor", "Lands", "Not in the pool". A custom column has none.
-pub fn heading(sort: Sort, first: &Slot, cards: &BTreeMap<String, Card>) -> Option<String> {
+pub fn heading(sort: Sort, first: &Slot, cards: &dyn CardMap) -> Option<String> {
     deck_columns::heading(sort, deck_columns::group_of(first, sort, |s| card_of(cards, s)))
 }
 
 /// `slots` in the sort's columns, empty ones left out. Within a column,
 /// by color then name (by cost) or mana value then name (by color), names
 /// in any case alike; the added basics after the other lands.
-fn sorted(slots: Vec<Slot>, sort: Sort, cards: &BTreeMap<String, Card>) -> Vec<Vec<Slot>> {
+fn sorted(slots: Vec<Slot>, sort: Sort, cards: &dyn CardMap) -> Vec<Vec<Slot>> {
     let tie = |slot: &Slot, card: Option<&Card>| {
         let key = if let Slot::Card(key) = slot { key.clone() } else { String::new() };
         (card.map(|card| card.name.to_lowercase()).unwrap_or_default(), key)
@@ -569,7 +569,7 @@ fn sorted(slots: Vec<Slot>, sort: Sort, cards: &BTreeMap<String, Card>) -> Vec<V
     deck_columns::sorted(slots, sort, |s| card_of(cards, s), tie)
 }
 
-fn kind(cards: &BTreeMap<String, Card>, slot: &Slot) -> deck_piles::Kind {
+fn kind(cards: &dyn CardMap, slot: &Slot) -> deck_piles::Kind {
     deck_piles::kind_of(slot, card_of(cards, slot))
 }
 
@@ -604,7 +604,7 @@ impl DeckFile {
     /// from the end, more copies of a card named once with it, others put
     /// where they fit ([`deck_piles::add`]), its empty columns kept (in rows, those before a row's last
     /// card) and at most [`deck_rows::most`] columns. Never fails.
-    pub fn shown_layout(&self, cards: &BTreeMap<String, Card>) -> DeckLayout {
+    pub fn shown_layout(&self, cards: &dyn CardMap) -> DeckLayout {
         self.laid(&self.layout, cards, [None; 3], true).0
     }
 
@@ -615,7 +615,7 @@ impl DeckFile {
     fn laid(
         &self,
         layout: &DeckLayout,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
         drawn: [Option<Drawn>; 3],
         whole: bool,
     ) -> (DeckLayout, [Option<Added<Slot>>; 3]) {
@@ -684,7 +684,7 @@ impl DeckFile {
     /// same deck until the program or the agent added cards to them: piles
     /// ([`deck_piles`]), each area drawn as `drawn` says. Everything there
     /// already stays where it lies.
-    pub fn lay_added(&mut self, before: &DeckFile, drawn: [Option<Drawn>; 3], cards: &BTreeMap<String, Card>) {
+    pub fn lay_added(&mut self, before: &DeckFile, drawn: [Option<Drawn>; 3], cards: &dyn CardMap) {
         let shown = before.shown_layout(cards);
         let (shown, _) = self.laid(&shown, cards, drawn, false);
         self.keep_layout(shown);
@@ -692,13 +692,7 @@ impl DeckFile {
 
     /// Splits what is over [`PILE`] of each card off column `column` of
     /// `part`, as if it were just added.
-    pub fn split_piles(
-        &mut self,
-        part: Part,
-        column: usize,
-        drawn: Option<Drawn>,
-        cards: &BTreeMap<String, Card>,
-    ) -> Result<()> {
+    pub fn split_piles(&mut self, part: Part, column: usize, drawn: Option<Drawn>, cards: &dyn CardMap) -> Result<()> {
         let mut shown = self.shown_layout(cards);
         let area = shown.area_mut(part);
         ensure!(area.keeps_columns(), "The {} isn't arranged in columns.", part.title());
@@ -735,7 +729,7 @@ impl DeckFile {
 
     /// Makes the layout show exactly the deck ([`Self::shown_layout`]) and
     /// the lists follow it: after every edit.
-    pub fn repair_layout(&mut self, cards: &BTreeMap<String, Card>) {
+    pub fn repair_layout(&mut self, cards: &dyn CardMap) {
         let shown = self.shown_layout(cards);
         self.keep_layout(shown);
     }
@@ -749,7 +743,7 @@ impl DeckFile {
         (slot, nth): (&Slot, usize),
         to: Part,
         (x, y): (f32, f32),
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<()> {
         let to_free = To::Free { x, y, held: 0, drawn: None };
         self.put_copies(vec![(from, slot.clone(), nth)], to, to_free, cards).map(drop)
@@ -764,7 +758,7 @@ impl DeckFile {
         (slot, nth): (&Slot, usize),
         column: usize,
         index: usize,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<()> {
         self.put_copies(vec![(Some(part), slot.clone(), nth)], part, To::Column(column, index), cards).map(drop)
     }
@@ -785,7 +779,7 @@ impl DeckFile {
 
     /// Takes copy `nth` of `slot` out of `part`; the others stay where they
     /// lie.
-    pub fn remove_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &BTreeMap<String, Card>) {
+    pub fn remove_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &dyn CardMap) {
         // A card with more copies than are drawn keeps its place.
         let mut shown = self.shown_layout(cards);
         let drawn = shown.area(part).columns.iter().flatten().filter(|s| *s == slot).count();
@@ -798,7 +792,7 @@ impl DeckFile {
     }
 
     /// One copy more of `slot` in `part`, under copy `nth`.
-    pub fn add_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &BTreeMap<String, Card>) {
+    pub fn add_copy(&mut self, part: Part, slot: &Slot, nth: usize, cards: &dyn CardMap) {
         if self.stack_count(part, slot) >= MAX_COUNT {
             return;
         }
@@ -833,7 +827,7 @@ impl DeckFile {
         (slot, nth): (&Slot, usize),
         to: Part,
         at: Option<(usize, usize)>,
-        cards: &BTreeMap<String, Card>,
+        cards: &dyn CardMap,
     ) -> Result<()> {
         let at = at.map_or(To::Own(None), |(column, index)| To::Column(column, index));
         self.put_copies(vec![(from, slot.clone(), nth)], to, at, cards).map(drop)

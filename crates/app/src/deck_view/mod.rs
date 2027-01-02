@@ -681,7 +681,7 @@ impl DeckView {
     pub(crate) fn edit(
         &mut self,
         cx: &mut Context<Self>,
-        change: impl FnOnce(&mut DeckFile, &BTreeMap<String, card::Card>) -> Result<()>,
+        change: impl FnOnce(&mut DeckFile, &dyn card::CardMap) -> Result<()>,
     ) -> Result<()> {
         let cards = &self.pool.cards;
         let open = self.open.as_mut().context("Open a deck first.")?;

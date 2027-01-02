@@ -18,7 +18,7 @@ impl DeckView {
     fn edit_group(
         &mut self,
         cx: &mut Context<Self>,
-        change: impl FnOnce(&mut DeckFile, &BTreeMap<String, card::Card>) -> Result<Vec<CopyAt>>,
+        change: impl FnOnce(&mut DeckFile, &dyn card::CardMap) -> Result<Vec<CopyAt>>,
     ) -> Result<()> {
         let mut now = Vec::new();
         self.edit(cx, |deck, cards| {
@@ -121,7 +121,7 @@ pub(crate) fn add_each(
     deck: &mut DeckFile,
     cards: &[(Part, Slot)],
     drawn: [Option<Drawn>; 3],
-    pool: &BTreeMap<String, card::Card>,
+    pool: &dyn card::CardMap,
 ) -> Result<Vec<CopyAt>> {
     let mut now = Vec::new();
     for part in Part::ALL {

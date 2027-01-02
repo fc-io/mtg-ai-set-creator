@@ -162,7 +162,7 @@ fn free_and_columns_start_from_what_the_window_shows(cx: &mut TestAppContext) {
     let mut deck = library.deck(KEY).unwrap();
     let text = deck.to_toml().replace("main = [", "main = [\n    \"1 \\\"One\\\"\",\n    \"1 BET:owl\",");
     deck = DeckFile::parse(&text).unwrap();
-    let cards = Default::default();
+    let cards = std::collections::BTreeMap::new();
     deck.sort_area(Part::Main, Sort::Color, &cards);
     library.save_deck(KEY, &deck).unwrap();
     let (view, cx) = window(cx, &library);

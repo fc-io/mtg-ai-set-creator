@@ -45,7 +45,7 @@ fn copied((part, slot): &(Part, Slot)) -> CopiedCard {
 /// from `sets`.
 pub(crate) fn item(
     cards: &[(Part, Slot)],
-    pool: &BTreeMap<String, card::Card>,
+    pool: &dyn card::CardMap,
     sets: &BTreeMap<String, card::SetMeta>,
 ) -> ClipboardItem {
     let mut deck = DeckFile::default();
