@@ -1684,26 +1684,46 @@ puts it in a view at a given width. It is cached on three levels:
    was until December 2026, and about a quarter smaller), kept to 1 GB
    (pruned at startup, where old `.png` renders go too, and each time
    another 64 MB was written), so a set opens with its images at once;
-   a grid's card (a copy at most 512 px wide) isn't written there but as
-   a thumbnail (3.);
+   a grid's card isn't written there but as a thumbnail (3.);
 2. a copy per exact device-pixel width, scaled down with Lanczos3
    (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
-   drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
+   drawn 1:1 and sharp, clipped to corners of 0.05 × width (a grid's
+   from its thumbnail, below). Up to 256 MB
    stay in memory (least recently used dropped first); a copy no view
    shows any more (a view not drawn for 5 s counts as showing nothing) is
    dropped from GPUI's sprite atlas but kept in memory, so showing it
    again (reopening a card) is instant;
-3. a grid's copies on disk (`card_image/thumbs.rs`): every copy at most
-   512 px wide, at its exact size, in
+3. a grid's copies on disk (`card_image/thumbs.rs`): every one at most
+   512 px wide, at its ladder width (below), in
    `~/Library/Caches/mtg-ai-set-creator/thumbnails/<key>-<width>.thumb`
    (the colors as a JPEG at quality 90, the rounded corners' transparency
    as a PNG; about 90 KB for a Sample Set card, against about 1 MB for its
    full render), the least recently used dropped past 2 GB (some 24,000
    cards), so a big format's cards scrolled back to, or seen in a later
    run, come from disk in about 1.3 ms instead of being drawn again. A
-   grid's full render goes into memory only while a quarter of the budget
-   is free, so scrolling through a format doesn't push out the renders of
-   the cards opened.
+   grid's full render isn't kept in memory, only its copy, so scrolling
+   through a format doesn't push out the renders of the cards opened.
+
+A grid's cards (the Cards overviews: `card_image::grid_view`,
+`card_image::play::grid_view`; `card_image/cell.rs`) are cached for
+tens of thousands of cards:
+
+- a card is drawn, and its thumbnail kept, at the smallest width of a
+  ladder about a tenth apart (`cell::LADDER`: …, 296, 324, 356, 392,
+  432, … device pixels, and 744 and 1488, the full renders' own) at or
+  above its width on screen. Its copy on screen is made at its exact
+  width, from the full render when it was just drawn, else from that
+  thumbnail (or one a step or two wider) scaled smoothly (Lanczos3):
+  text keeps 96% of the exact copy's sharpness at 1× and all of it at 2×,
+  where the GPU scaling the ladder copy down would keep 79% and 82%
+  (`grid_bench_tests::a_ladder_copy_scaled_down_stays_sharp`). A window
+  resized, a pane split or a zoom step draws a card again only when its
+  width grows into another step, the disk holds a thumbnail per step
+  rather than per width seen, and memory one copy of the card. A card's
+  tab, the previews and the deck builders keep their exact widths;
+- the keys of cards lent as `&Card` (each holds a copy of its card) go
+  once not drawn for 5 s, and those of shared cards once no one holds
+  the card.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
 Making a key stamps the card's art files and its set's art folder and

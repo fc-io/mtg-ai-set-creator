@@ -390,8 +390,15 @@ impl FormatCards {
             let Some(card) = data.pool.get(&key) else { continue };
             let code = key.split_once(':').map_or("", |(code, _)| code);
             let (root, meta) = data.looks.get(code).unwrap_or(&no_set);
-            let image =
-                crate::card_image::play::view(card, meta, root, card_width, format!("format-cards:{key}"), window, cx);
+            let image = crate::card_image::play::grid_view(
+                card,
+                meta,
+                root,
+                card_width,
+                format!("format-cards:{key}"),
+                window,
+                cx,
+            );
             let is_selected = self.selection.has(&key);
             let status = preset.and_then(|p| p.status(&card.name));
             let drag = PoolDrag {

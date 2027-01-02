@@ -49,7 +49,22 @@ pub fn view_side_turned<'a>(
     cx: &mut App,
 ) -> AnyElement {
     let opts = RenderOptions { play: true, face, ..Default::default() };
-    view_opts(card.into(), set.into(), root, width, opts, turns, slot.into(), window, cx)
+    view_opts(card.into(), set.into(), root, width, opts, turns, false, slot.into(), window, cx)
+}
+
+/// [`super::grid_view`] for the Constructed overview's cards, with Play
+/// Mode's basic lands.
+pub fn grid_view<'a>(
+    card: impl Into<Shared<'a, Card>>,
+    set: impl Into<Shared<'a, SetMeta>>,
+    root: &Path,
+    width: Pixels,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let opts = RenderOptions { play: true, ..Default::default() };
+    view_opts(card.into(), set.into(), root, width, opts, 0, true, slot.into(), window, cx)
 }
 
 #[test]

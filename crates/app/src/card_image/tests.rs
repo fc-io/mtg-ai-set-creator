@@ -1,9 +1,7 @@
 //! The cache's choices, without a window.
 
 use std::sync::Arc;
-use std::time::Instant;
-
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{EntityId, RenderImage, SharedString};
 use image::RgbaImage;
@@ -291,4 +289,124 @@ fn a_view_waits_then_fades_its_first_image_in_once() {
     assert!(fade.is_some());
     assert_eq!(state.arrived(&slot, 100), fade, "the same fade while it runs");
     assert!(state.arrived(&"preview:b".into(), 100).is_none(), "no wait, no fade");
+}
+
+/// A grid's card drawn at `size`, as the Cards overviews draw it.
+fn grid_cell(
+    state: &mut State,
+    card: &Arc<card::Card>,
+    set: &Arc<card::SetMeta>,
+    root: &std::path::Path,
+    size: (u32, u32),
+    slot: &str,
+) -> super::cell::Drawn {
+    let opts = card_render::RenderOptions::default();
+    let view = view(1);
+    let cell = super::cell::Cell {
+        card: card.into(),
+        set: set.into(),
+        root,
+        opts,
+        size,
+        turns: 0,
+        slot: slot.into(),
+        view,
+        grid: true,
+    };
+    state.cell(cell)
+}
+
+fn grid_set() -> (tempfile::TempDir, Arc<card::SetMeta>, Vec<Arc<card::Card>>) {
+    let dir = tempfile::tempdir().unwrap();
+    let set = Arc::new(card::SetMeta::default());
+    let cards = (0..60).map(|n| Arc::new(card::Card::named(format!("Card {n}")))).collect();
+    (dir, set, cards)
+}
+
+/// A grid's card is drawn once per ladder width and its thumbnail kept at
+/// that width; a window resized makes each card's copy at its exact width
+/// from the thumbnail (or one a step or two wider), without drawing it
+/// again. One copy of the card stays in memory.
+#[test]
+fn a_resized_grid_makes_its_copies_from_the_ladder_thumbnails() {
+    use super::cell::{bucket, height_of};
+    use super::job::Source;
+    let (dir, set, cards) = grid_set();
+    let root = dir.path();
+    let thumbs = dir.path().join("thumbs");
+    let mut state = State { thumbs: Some(thumbs.clone()), ..Default::default() };
+    let card = &cards[0];
+    let draw = |state: &mut State, width: u32| -> Source {
+        let size = (width, height_of(width));
+        // Asked for at once, once its key is made.
+        let mut job = grid_cell(state, card, &set, root, size, "g:0").job;
+        if job.is_none() {
+            state.keys.make_now();
+            job = grid_cell(state, card, &set, root, size, "g:0").job;
+        }
+        let job = job.expect("asked for");
+        assert_eq!(job.size, size, "a copy at its own width");
+        assert_eq!(job.bucket, (bucket(width), height_of(bucket(width))));
+        let arrival = job.arrival();
+        let made = job.run();
+        let source = made.from;
+        state.arrive(arrival.with(made));
+        grid_cell(state, card, &set, root, size, "g:0");
+        source
+    };
+    let files = || std::fs::read_dir(&thumbs).map_or(0, |entries| entries.count());
+    assert_eq!(draw(&mut state, 340), Source::Render);
+    assert_eq!(files(), 1, "its thumbnail, at 356");
+    assert_eq!(draw(&mut state, 330), Source::Thumbnail, "the same ladder width");
+    assert_eq!(draw(&mut state, 300), Source::Thumbnail, "a step narrower: from the wider thumbnail");
+    assert_eq!(files(), 1);
+    assert_eq!(draw(&mut state, 400), Source::Render, "wider: drawn");
+    assert_eq!(files(), 2);
+    assert_eq!(state.sized.len(), 1, "one copy of the card in memory");
+}
+
+/// A grid's full renders aren't kept in memory, only its copies; a card
+/// tab's are.
+#[test]
+fn a_grids_full_render_is_not_kept_in_memory() {
+    let (dir, set, cards) = grid_set();
+    let mut state = State { full: Some(store::FullImages::new(FULL_BUDGET)), ..Default::default() };
+    let full = Arc::new(RgbaImage::new(744, 1039));
+    for (n, grid) in [(0, true), (1, false)] {
+        let what = (cards[n].clone(), set.clone(), dir.path().to_path_buf());
+        let key = blake3::hash(&[n as u8]);
+        let opts = card_render::RenderOptions::default();
+        let mut job = state.job(key, opts, (352, 491), what, "s".into(), super::queue::Class::View, None);
+        job.grid = grid;
+        let made = super::job::Made::fake(RgbaImage::new(352, 491), Some(full.clone()), grid);
+        state.arrive(job.arrival().with(made));
+    }
+    let cache = state.full.as_mut().unwrap();
+    assert!(!cache.contains(&blake3::hash(&[0])), "the grid's");
+    assert!(cache.contains(&blake3::hash(&[1])), "the card tab's");
+}
+
+/// The keys of lent cards (each holds a copy) go once not drawn for a
+/// while; those of shared cards once no one holds the card.
+#[test]
+fn keys_of_lent_cards_not_drawn_and_of_dropped_cards_go() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let set = card::SetMeta::default();
+    let opts = card_render::RenderOptions::default();
+    let mut state = State::default();
+    let lent = card::Card::named("Lent");
+    let (kept, dropped) = (Arc::new(card::Card::named("Kept")), Arc::new(card::Card::named("Dropped")));
+    draw_key(&mut state, &"lent".into(), (&lent).into(), (&set).into(), root, &opts);
+    draw_key(&mut state, &"kept".into(), (&kept).into(), (&set).into(), root, &opts);
+    draw_key(&mut state, &"dropped".into(), (&dropped).into(), (&set).into(), root, &opts);
+    state.keys.make_now();
+    state.keys.sweep(Instant::now(), SLOT_KEPT);
+    assert_eq!(state.keys.memos.len(), 3);
+    drop(dropped);
+    state.keys.age(&"lent".into(), SLOT_KEPT);
+    state.keys.age(&"kept".into(), SLOT_KEPT);
+    state.keys.sweep(Instant::now(), SLOT_KEPT);
+    let left: Vec<&str> = state.keys.memos.keys().map(|slot| slot.as_ref()).collect();
+    assert_eq!(left, ["kept"]);
 }

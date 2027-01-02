@@ -439,6 +439,15 @@ impl Keys {
         self.memos.retain(|_, memo| memo.used > below);
     }
 
+    /// Forgets the keys of lent cards not drawn for `kept` (each holds a
+    /// copy of its card) and of shared cards no one holds any more.
+    pub(super) fn sweep(&mut self, now: Instant, kept: Duration) {
+        self.memos.retain(|_, memo| match &memo.inputs.card {
+            Known::Shared(weak) => weak.strong_count() > 0,
+            Known::Lent(_) => now - memo.drawn < kept,
+        });
+    }
+
     /// Makes `slot`'s key and its last draw `by` older.
     #[cfg(test)]
     pub(super) fn age(&mut self, slot: &SharedString, by: Duration) {

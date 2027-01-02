@@ -13,6 +13,7 @@ use card_render::RenderOptions;
 use futures::StreamExt as _;
 use gpui_kit::*;
 
+use super::cell::{bucket, height_of};
 use super::queue::{Class, Spec};
 use super::{CardImages, FULL_BUDGET, Shared, draw, keys, log, options_for, pixel_size, store};
 
@@ -87,7 +88,8 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
         return;
     }
     let (pw, ph, _) = pixel_size(width, scale_factor);
-    let opts = options_for(pw);
+    let (cw, ch) = (bucket(pw), height_of(bucket(pw)));
+    let opts = options_for(cw);
     cx.spawn(async move |cx| {
         let key_opts = opts.clone();
         let keyed = cx.background_spawn(async move { key_all(cards, &key_opts) }).await;
@@ -116,6 +118,8 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
                         let mut job = state.job(key, opts.clone(), (pw, ph), what, slot, Class::Background, None);
                         job.ahead = true;
                         job.group = group;
+                        job.grid = true;
+                        job.bucket = (cw, ch);
                         job
                     })
                     .collect()

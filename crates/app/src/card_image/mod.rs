@@ -33,6 +33,8 @@ use image::RgbaImage;
 #[cfg(test)]
 mod bench_tests;
 mod cell;
+#[cfg(test)]
+mod grid_bench_tests;
 mod job;
 mod keys;
 pub mod play;
@@ -259,6 +261,22 @@ pub fn view<'a>(
     view_with_art(card, set, root, width, None, slot, window, cx)
 }
 
+/// [`view`] for one of a grid's cards (the Cards overviews): its copy is
+/// made at the next of a few widths and scaled down, and while the grid
+/// flings past it nothing is drawn for it ([`cell`]).
+pub fn grid_view<'a>(
+    card: impl Into<Shared<'a, Card>>,
+    set: impl Into<Shared<'a, SetMeta>>,
+    root: &Path,
+    width: Pixels,
+    slot: impl Into<SharedString>,
+    window: &mut Window,
+    cx: &mut App,
+) -> AnyElement {
+    let opts = RenderOptions::default();
+    view_opts(card.into(), set.into(), root, width, opts, 0, true, slot.into(), window, cx)
+}
+
 /// [`view`] of side `face` (0 the front, 1 a double-faced card's back;
 /// [`card::Card::sides`]).
 #[allow(clippy::too_many_arguments)] // As view_opts: the card, where it's drawn, and GPUI's window and context.
@@ -291,7 +309,7 @@ pub fn view_side_turned<'a>(
     cx: &mut App,
 ) -> AnyElement {
     let opts = RenderOptions { face, ..Default::default() };
-    view_opts(card.into(), set.into(), root, width, opts, turns, slot.into(), window, cx)
+    view_opts(card.into(), set.into(), root, width, opts, turns, false, slot.into(), window, cx)
 }
 
 /// [`view`] with `art` (relative to `root`) in place of the card's own:
@@ -325,7 +343,7 @@ pub fn view_side_with_art<'a>(
     cx: &mut App,
 ) -> AnyElement {
     let opts = RenderOptions { art_override: art, face, ..Default::default() };
-    view_opts(card.into(), set.into(), root, width, opts, 0, slot.into(), window, cx)
+    view_opts(card.into(), set.into(), root, width, opts, 0, false, slot.into(), window, cx)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -334,8 +352,9 @@ fn view_opts(
     set: Shared<SetMeta>,
     root: &Path,
     width: Pixels,
-    mut opts: RenderOptions,
+    opts: RenderOptions,
     turns: u8,
+    grid: bool,
     slot: SharedString,
     window: &mut Window,
     cx: &mut App,
@@ -344,14 +363,13 @@ fn view_opts(
     let height = px(ph as f32 / window.scale_factor());
     let radius = corner_radius(width);
     let (width, height) = crate::card_tab::rotation::turned_size(width, height, turns);
-    opts.scale = options_for(pw).scale;
     let Some(images) = cx.try_global::<CardImages>() else {
         return skeleton(width, height, cx).into_any_element();
     };
     let view = window.current_view();
     let (drawn, to_drop, make_keys) = {
         let mut state = images.0.borrow_mut();
-        let cell = cell::Cell { card, set, root, opts, size: (pw, ph), turns, slot, view };
+        let cell = cell::Cell { card, set, root, opts, size: (pw, ph), turns, slot, view, grid };
         let drawn = state.cell(cell);
         let make_keys = state.keys.start_making();
         (drawn, std::mem::take(&mut state.to_drop), make_keys)
@@ -382,7 +400,8 @@ fn view_opts(
     }
     match shown {
         Shown::Image(image, fade) => {
-            let image = img(image).w(width).h(height).rounded(radius);
+            // A grid's copy may be a little wider: the GPU scales it down.
+            let image = img(image).w(width).h(height).object_fit(ObjectFit::Fill).rounded(radius);
             let Some(fade) = fade else {
                 return image.into_any_element();
             };
@@ -460,6 +479,8 @@ impl State {
             thumbs: self.thumbs.clone(),
             ahead: false,
             group: 0,
+            grid: false,
+            bucket: size,
         }
     }
 
@@ -530,6 +551,7 @@ impl State {
         self.failed.retain(|_, failed| now - failed.at < FAILED_KEPT);
         let pending = &self.pending;
         self.watchers.retain(|wanted, _| pending.contains(wanted));
+        self.keys.sweep(now, SLOT_KEPT);
         // A clock a queued job holds stays, so the job can tell it's stale.
         self.clocks.retain(|_, clock| Arc::strong_count(clock) > 1 || clock.age() < SLOT_KEPT);
     }
@@ -648,6 +670,21 @@ impl State {
         self.shown.remove(&key);
         if let Some(sized) = self.sized.get(&key) {
             self.to_drop.push(sized.image.clone());
+        }
+    }
+
+    /// Drops the copies of `wanted`'s render at other grid widths (at most
+    /// [`thumbs::MAX_WIDTH`]) that no view shows.
+    fn drop_other_widths(&mut self, wanted: SizedKey) {
+        let (key, width) = wanted;
+        let Some(widths) = self.widths.get(&key) else { return };
+        let others: Vec<u32> = widths
+            .iter()
+            .copied()
+            .filter(|w| *w != width && *w <= thumbs::MAX_WIDTH && !self.shown.contains_key(&(key, *w)))
+            .collect();
+        for w in others {
+            self.evict(&(key, w));
         }
     }
 

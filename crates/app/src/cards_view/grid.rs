@@ -211,7 +211,7 @@ impl CardsView {
             .into_iter()
             .map(|(card_ix, path, card, lints, worst)| {
                 let slot = format!("cards:{}", path.display());
-                let image = crate::card_image::view(&card, &set, &root, card_width, slot, window, cx);
+                let image = crate::card_image::grid_view(&card, &set, &root, card_width, slot, window, cx);
                 let flagged = card.is_flagged();
                 div()
                     .id(("cards-card", card_ix))

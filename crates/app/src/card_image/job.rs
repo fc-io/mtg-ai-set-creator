@@ -14,6 +14,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::*;
 use image::RgbaImage;
 
+use super::cell::height_of;
 use super::{CardImages, Failed, RETRY_FAILED, SizedKey, State, log, queue, redraw, render_image, store, thumbs};
 
 /// Drawing one card at one size, off the main thread.
@@ -41,15 +42,20 @@ pub(super) struct Job {
     pub(super) ahead: bool,
     /// The set or grid it's for ([`queue::Queue::cancel_group`]).
     pub(super) group: u64,
+    /// One of a grid's copies ([`super::cell`]): kept as a thumbnail, its
+    /// full render not kept in memory.
+    pub(super) grid: bool,
+    /// A grid's copy's ladder width and height ([`super::cell::bucket`]):
+    /// its thumbnail's size; `size` for any other.
+    pub(super) bucket: (u32, u32),
 }
 
 /// What a job made: the full render if it was new, and the display copy.
 pub(super) struct Made {
     full: Option<Arc<RgbaImage>>,
     sized: anyhow::Result<RenderImage>,
-    /// A grid's copy ([`thumbs::kept`]): its full render goes into memory
-    /// only if there is room, so a format scrolled through doesn't push out
-    /// the renders of the cards opened.
+    /// A grid's copy: its full render isn't kept in memory, so a format
+    /// scrolled through doesn't push out the renders of the cards opened.
     small: bool,
     pub(super) from: Source,
 }
@@ -72,6 +78,29 @@ pub(super) struct Arrival {
     log: bool,
     /// `None`: dropped from the queue before it ran.
     made: Option<Made>,
+}
+
+#[cfg(test)]
+impl Arrival {
+    /// With what the job made.
+    pub(super) fn with(mut self, made: Made) -> Arrival {
+        self.made = Some(made);
+        self
+    }
+
+    /// Where the job's copy came from, if it ran.
+    pub(super) fn source(&self) -> Option<Source> {
+        self.made.as_ref().map(|made| made.from)
+    }
+}
+
+#[cfg(test)]
+impl Made {
+    /// A job's result of `image`, made without drawing; with its full
+    /// render if `full`.
+    pub(super) fn fake(image: RgbaImage, full: Option<Arc<RgbaImage>>, grid: bool) -> Made {
+        Made { full, sized: Ok(render_image(image)), small: grid, from: Source::Render }
+    }
 }
 
 /// Sends a job's result, or, if the job is dropped unrun, that it was.
@@ -98,7 +127,7 @@ impl Drop for Reply {
 }
 
 impl Job {
-    /// The record of the job's result, still without it.
+    /// The record of the job's result, still without it ([`Arrival::with`]).
     pub(super) fn arrival(&self) -> Arrival {
         let wanted = (self.key, self.size.0);
         Arrival {
@@ -139,19 +168,24 @@ impl Job {
     pub(super) fn run(self) -> Made {
         let started = Instant::now();
         let (w, h) = self.size;
-        let thumbs = self.thumbs.as_deref().filter(|_| thumbs::kept(w));
+        let (bw, bh) = self.bucket;
+        let thumbs = self.thumbs.as_deref().filter(|_| self.grid && thumbs::kept(bw));
+        // A grid's copy from the thumbnail at its ladder width, or one a
+        // step or two wider (the window got smaller), scaled smoothly.
         if self.full.is_none()
             && let Some(dir) = thumbs
-            && let Some(image) = thumbs::load(dir, &self.key, w, h)
+            && let Some(image) = super::cell::wider(bw, 3).find_map(|b| thumbs::load(dir, &self.key, b, height_of(b)))
         {
+            let from_width = image.width();
+            let sized = if image.dimensions() == (w, h) { image } else { store::downscale(&image, w, h) };
             if self.log {
                 self::log(format_args!(
-                    "card image {} {w}px: from its thumbnail {} ms",
+                    "card image {} {w}px: from its {from_width}px thumbnail {} ms",
                     self.slot,
                     started.elapsed().as_millis()
                 ));
             }
-            return Made { full: None, sized: Ok(render_image(image)), small: true, from: Source::Thumbnail };
+            return Made { full: None, sized: Ok(render_image(sized)), small: true, from: Source::Thumbnail };
         }
         let full_size = self.opts.size();
         let mut new_full = None;
@@ -178,7 +212,7 @@ impl Job {
                                 image
                             }
                             Err(err) => {
-                                return Made { full: None, sized: Err(err), small: thumbs.is_some(), from };
+                                return Made { full: None, sized: Err(err), small: self.grid, from };
                             }
                         }
                     }
@@ -190,11 +224,14 @@ impl Job {
         };
         let got_full = started.elapsed();
         let sized = store::downscale(&full, w, h);
+        // The thumbnail at the ladder width, from the full render.
         if let Some(dir) = thumbs
-            && !thumbs::has(dir, &self.key, w)
-            && let Err(err) = thumbs::save(dir, &self.key, &sized)
+            && !thumbs::has(dir, &self.key, bw)
         {
-            eprintln!("card thumbnail cache: {err:#}");
+            let copy = if (bw, bh) == (w, h) { None } else { Some(store::downscale(&full, bw, bh)) };
+            if let Err(err) = thumbs::save(dir, &self.key, copy.as_ref().unwrap_or(&sized)) {
+                eprintln!("card thumbnail cache: {err:#}");
+            }
         }
         if self.log {
             self::log(format_args!(
@@ -205,7 +242,7 @@ impl Job {
                 (started.elapsed() - got_full).as_millis()
             ));
         }
-        Made { full: new_full, sized: Ok(render_image(sized)), small: thumbs.is_some(), from }
+        Made { full: new_full, sized: Ok(render_image(sized)), small: self.grid, from }
     }
 }
 
@@ -290,16 +327,17 @@ impl State {
             return out;
         };
         let source = made.from;
-        if let (Some(full), Some(cache)) = (made.full, self.full.as_mut()) {
-            let bytes = full.as_raw().len();
-            if !made.small || cache.has_room(bytes, super::FULL_BUDGET / 4) {
-                cache.insert(key, full);
-            }
+        if let (Some(full), Some(cache), false) = (made.full, self.full.as_mut(), made.small) {
+            cache.insert(key, full);
         }
         match made.sized {
             Ok(image) => {
                 self.insert_sized(wanted, Arc::new(image));
                 self.failed.remove(&key);
+                if made.small {
+                    // One grid copy of a card in memory: the others no view shows go.
+                    self.drop_other_widths(wanted);
+                }
             }
             Err(err) => {
                 eprintln!("card image {slot}: could not draw the card: {err:#}");

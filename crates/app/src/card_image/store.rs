@@ -59,6 +59,12 @@ impl FullImages {
     pub fn len(&self) -> usize {
         self.map.len()
     }
+
+    /// The bytes of the renders held.
+    #[cfg(test)]
+    pub fn bytes(&self) -> usize {
+        self.bytes
+    }
 }
 
 /// Where rendered cards are kept between runs, if the system has a cache

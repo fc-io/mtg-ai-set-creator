@@ -324,6 +324,8 @@ fn second_pass(what: &str, root: &std::path::Path, cards: Vec<Arc<Card>>, caches
                     thumbs: thumbs.clone(),
                     ahead: false,
                     group: 0,
+                    grid: true,
+                    bucket: (w, h),
                 };
                 *from.entry(job.run().from).or_default() += 1;
             }
