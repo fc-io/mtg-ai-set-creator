@@ -62,6 +62,90 @@ pub fn prefetch<'a>(
     .detach();
 }
 
+/// Marks [`ahead`]'s jobs in the queue, apart from [`warm`]'s.
+const AHEAD: u64 = 1 << 63;
+
+/// Makes, in the background, the copies a grid shows next: `cards`, the
+/// rows past those it draws in the way it scrolls, `width` points wide,
+/// so they're in memory (from their thumbnails, mostly) when they come
+/// into view. What's left of the last call's goes: the grid scrolled on.
+/// Behind every view's own card in the queue, and never on the last
+/// worker ([`super::queue`]).
+pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scale_factor: f32, cx: &mut App) {
+    let Some(images) = cx.try_global::<CardImages>() else {
+        return;
+    };
+    let group = {
+        let mut state = images.0.borrow_mut();
+        if let Some(queue) = &state.queue {
+            queue.cancel_group(AHEAD | state.ahead_generation);
+        }
+        state.ahead_generation += 1;
+        AHEAD | state.ahead_generation
+    };
+    if cards.is_empty() {
+        return;
+    }
+    let (pw, ph, _) = pixel_size(width, scale_factor);
+    let opts = options_for(pw);
+    cx.spawn(async move |cx| {
+        let key_opts = opts.clone();
+        let keyed = cx.background_spawn(async move { key_all(cards, &key_opts) }).await;
+        cx.update(|cx| {
+            let Some(images) = cx.try_global::<CardImages>() else {
+                return;
+            };
+            let jobs: Vec<super::Job> = {
+                let mut state = images.0.borrow_mut();
+                if AHEAD | state.ahead_generation != group {
+                    return;
+                }
+                let wanted: Vec<_> = keyed
+                    .into_iter()
+                    .filter(|(_, key)| {
+                        let wanted = (*key, pw);
+                        !state.sized.contains_key(&wanted)
+                            && !state.pending.contains(&wanted)
+                            && !state.failed.contains_key(key)
+                    })
+                    .collect();
+                wanted
+                    .into_iter()
+                    .map(|(what, key)| {
+                        let slot = "ahead".into();
+                        let mut job = state.job(key, opts.clone(), (pw, ph), what, slot, Class::Background, None);
+                        job.ahead = true;
+                        job.group = group;
+                        job
+                    })
+                    .collect()
+            };
+            for job in jobs {
+                job.spawn(cx);
+            }
+        });
+    })
+    .detach();
+}
+
+type Ahead = (Arc<Card>, Arc<SetMeta>, PathBuf);
+
+/// Each card's key at `opts`, each set's files and metadata looked at once.
+fn key_all(cards: Vec<Ahead>, opts: &RenderOptions) -> Vec<(Ahead, blake3::Hash)> {
+    let mut sets: std::collections::HashMap<(PathBuf, usize), (card_render::KeyFiles, card_render::SetKey)> =
+        Default::default();
+    cards
+        .into_iter()
+        .map(|(card, set, root)| {
+            let (files, set_key) = sets
+                .entry((root.clone(), Arc::as_ptr(&set) as usize))
+                .or_insert_with(|| (card_render::KeyFiles::new(&root), card_render::set_key(&set)));
+            let key = card_render::cache_key_with(&card, &set, *set_key, files, opts);
+            ((card, set, root), key)
+        })
+        .collect()
+}
+
 /// [`prefetch`] of the card in the file at `path`, if it parses.
 pub fn prefetch_file(path: &Path, set: &SetMeta, root: &Path, width: Pixels, scale_factor: f32, cx: &mut App) {
     let Some(card) = std::fs::read_to_string(path).ok().and_then(|text| Card::from_toml(&text).ok()) else {

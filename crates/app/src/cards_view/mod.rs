@@ -57,6 +57,9 @@ pub struct CardsView {
     /// The list's width as last drawn, none before the first draw; the
     /// list's items can't ask it while it draws them.
     list_width: Pixels,
+    /// The list's top item when the cards ahead were last asked for
+    /// ([`grid`]'s `look_ahead`).
+    ahead_top: Option<usize>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -86,10 +89,11 @@ impl CardsView {
             shown: Vec::new(),
             set: Arc::default(),
             root: Arc::from(root.as_path()),
-            list: ListState::new(1, ListAlignment::Top, px(600.)),
+            list: ListState::new(1, ListAlignment::Top, grid::OVERDRAW),
             columns: 0,
             card_width: CARD_WIDTH,
             list_width: px(0.),
+            ahead_top: None,
             _subscriptions: subscriptions,
         };
         view.take_shown(false, cx);

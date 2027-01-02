@@ -54,7 +54,7 @@ use keys::KEY_FRESH;
 pub use keys::Shared;
 use stand_in::failed_card;
 pub use stand_in::skeleton;
-pub use warm::{prefetch, prefetch_file, warm};
+pub use warm::{ahead, prefetch, prefetch_file, warm};
 
 /// Full renders kept in memory: about 30 at 2× or 120 at 1×.
 const FULL_BUDGET: usize = 384 << 20;
@@ -120,6 +120,8 @@ struct State {
     sync_spent: Duration,
     /// Bumped when a set opens, so the last set's [`warm`] stops.
     warm_generation: u64,
+    /// Bumped with each [`ahead`], so the last one's jobs stop.
+    ahead_generation: u64,
     /// Evicted copies, to be dropped from the window's atlas at the next
     /// draw (which has the window).
     to_drop: Vec<Arc<RenderImage>>,
@@ -508,6 +510,8 @@ impl State {
             class,
             clock,
             thumbs: self.thumbs.clone(),
+            ahead: false,
+            group: 0,
         }
     }
 

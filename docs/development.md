@@ -1702,8 +1702,8 @@ worker thread per core but two, drawing several cards at once, one job
 per slot at a time (zooming through sizes draws the last one). Workers
 take what views on screen wait for first, the one asked for last first
 (the card just opened, the tab just switched to, the rows just scrolled
-to), then prefetches, then the set's background `warm` in file order. A
-view keeps its job's place by being drawn: a job
+to), then prefetches, then the background (a set's `warm` in file order,
+a grid's rows ahead). A view keeps its job's place by being drawn: a job
 for a card its view went on drawing without for 250 ms (scrolled off, a
 fling past it) is dropped, and one whose view wasn't drawn at all for
 500 ms (its tab closed or switched away) counts as background until it
@@ -1746,7 +1746,10 @@ images are made before they are asked for (`card_image/warm.rs`):
   (`card_image::prefetch`) makes the card tab's copy, so it is there for
   the click;
 - the overview grid lays out a screen's worth of rows around what is in
-  view, so their images are asked for before they scroll in.
+  view, so their images are asked for before they scroll in, and once it
+  scrolls to another row `card_image::ahead` makes the three rows past
+  those at background priority, in the way it scrolled (from their
+  thumbnails, mostly).
 
 An edit, an
 art file written over (the watcher redraws the views, and the art's

@@ -36,6 +36,11 @@ pub(super) struct Job {
     pub(super) clock: Option<Arc<queue::ViewClock>>,
     /// Where thumbnails are kept ([`thumbs`]).
     pub(super) thumbs: Option<PathBuf>,
+    /// Made ahead of a grid's scrolling ([`super::ahead`]): no view waits
+    /// for it yet, and a view that comes to want it asks for its own.
+    pub(super) ahead: bool,
+    /// The set or grid it's for ([`queue::Queue::cancel_group`]).
+    pub(super) group: u64,
 }
 
 /// What a job made: the full render if it was new, and the display copy.
@@ -61,6 +66,7 @@ pub(super) enum Source {
 /// A job's result, sent to the task taking them in ([`take_in`]).
 pub(super) struct Arrival {
     wanted: SizedKey,
+    ahead: bool,
     slot: SharedString,
     requested: Instant,
     log: bool,
@@ -102,13 +108,16 @@ impl Job {
             return;
         };
         let send = arrivals(&mut images.0.borrow_mut(), cx);
-        let (slot, log) = (self.slot.clone(), self.log);
-        let arrival = Arrival { wanted, slot, requested: Instant::now(), log, made: None };
+        let (slot, ahead, log) = (self.slot.clone(), self.ahead, self.log);
+        let arrival = Arrival { wanted, ahead, slot, requested: Instant::now(), log, made: None };
         let reply = Reply { send, arrival: Some(arrival) };
-        let spec = queue::Spec { class: self.class, key: Some(self.key), heavy: self.opts.scale >= 2, group: 0 };
+        let spec =
+            queue::Spec { class: self.class, key: Some(self.key), heavy: self.opts.scale >= 2, group: self.group };
         let clock = self.clock.clone();
         let ticket = queue.push(spec, clock, move || reply.send(self.run()));
-        images.0.borrow_mut().tickets.insert(wanted, ticket);
+        if !ahead {
+            images.0.borrow_mut().tickets.insert(wanted, ticket);
+        }
     }
 
     /// Makes the copy: from the full render in memory; else, for a grid's
@@ -222,13 +231,20 @@ fn take_in(batch: Vec<Arrival>, cx: &mut App) {
     {
         let mut state = images.0.borrow_mut();
         for arrival in batch {
-            let Arrival { wanted, slot, requested, log, made } = arrival;
+            let Arrival { wanted, ahead, slot, requested, log, made } = arrival;
             let (key, _) = wanted;
-            state.pending.remove(&wanted);
-            state.busy.remove(&slot);
-            let ticket = state.tickets.remove(&wanted);
-            let watchers = state.watchers.remove(&wanted).unwrap_or_default();
+            let (ticket, watchers) = if ahead {
+                // A view waiting for it has a job of its own.
+                (None, state.watchers.get(&wanted).cloned().unwrap_or_default())
+            } else {
+                state.pending.remove(&wanted);
+                state.busy.remove(&slot);
+                (state.tickets.remove(&wanted), state.watchers.remove(&wanted).unwrap_or_default())
+            };
             let Some(made) = made else {
+                if ahead {
+                    continue;
+                }
                 // Dropped from the queue: a view still drawing it asks
                 // again. One that drew on without it doesn't need to.
                 if !ticket.is_some_and(|ticket| ticket.abandoned()) {

@@ -21,6 +21,11 @@ const CARD_PADDING: Pixels = px(4.);
 const GAP: Pixels = px(12.);
 /// The grid's padding left and right (`px_6`).
 const SIDE: Pixels = px(24.);
+/// How far past the screen the list draws its rows, both ways.
+pub(super) const OVERDRAW: Pixels = px(600.);
+/// Rows past those drawn whose cards are made ahead, in the way the grid
+/// scrolls ([`crate::card_image::ahead`]).
+const AHEAD_ROWS: usize = 3;
 
 /// Makes `list` `len` items long without moving its scroll position. The
 /// rows are numbered from the top, so the items at the end are added or
@@ -105,6 +110,37 @@ impl CardsView {
             self.list.scroll_to(ListOffset { item_ix, offset_in_item: px(0.) });
         }
     }
+    /// Once the grid scrolled to another row: makes the cards of the
+    /// [`AHEAD_ROWS`] rows past those the list draws, in the way it
+    /// scrolled, so they're there when they come into view.
+    fn look_ahead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let top = self.list.logical_scroll_top().item_ix;
+        let Some(last) = self.ahead_top.replace(top).filter(|last| *last != top) else {
+            return;
+        };
+        let columns = self.columns.max(1);
+        let rows = self.shown.len().div_ceil(columns);
+        let row = crate::card_image::height_for(self.card_width) + crate::zoom::scaled(CARD_PADDING * 2. + GAP, cx);
+        let beyond = |height: Pixels| (height / row).ceil().max(0.) as usize;
+        let first = top.saturating_sub(FIRST_ROW);
+        let ahead = if top > last {
+            let from = first + beyond(self.list.viewport_bounds().size.height + OVERDRAW);
+            from.min(rows)..(from + AHEAD_ROWS).min(rows)
+        } else {
+            let to = first.saturating_sub(beyond(OVERDRAW));
+            to.saturating_sub(AHEAD_ROWS)..to
+        };
+        let cards: Vec<_> = {
+            let set_cards = self.set_cards.read(cx);
+            ahead
+                .flat_map(|row| row * columns..((row + 1) * columns).min(self.shown.len()))
+                .filter_map(|ix| set_cards.get(&self.shown[ix]))
+                .map(|cached| (cached.card.clone(), self.set.clone(), self.root.to_path_buf()))
+                .collect()
+        };
+        crate::card_image::ahead(cards, self.card_width, window.scale_factor(), cx);
+    }
+
     fn render_item(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let colors = theme::colors(cx);
         if ix == 0 {
@@ -230,6 +266,7 @@ impl Render for CardsView {
         // The heading and the filter row change height as they wrap:
         // measure them again each frame.
         self.list.remeasure_items(0..FIRST_ROW);
+        self.look_ahead(window, cx);
         // One page, as the Set overview: the heading and the filter row
         // are the list's first items and scroll away with the cards.
         div()
