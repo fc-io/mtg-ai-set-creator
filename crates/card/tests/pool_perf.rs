@@ -100,6 +100,18 @@ fn a_legacy_sized_pool_loads_and_checks_in_time() {
         on_threads(&texts, |text| card::Card::from_toml(text).unwrap())
     });
     drop(texts);
+    // What a packed cache of the frozen cards could save: the same cards
+    // as JSON (not yet binary), parsed back.
+    let frozen: Vec<Vec<u8>> = {
+        let sample = Pool::load_unstamped(&big.sets, &big.codes);
+        sample.cards.iter().map(|(_, card)| serde_json::to_vec(card).unwrap()).collect()
+    };
+    let packed: usize = frozen.iter().map(Vec::len).sum();
+    println!("the frozen cards as JSON: {:.0} MB", packed as f64 / 1e6);
+    timed("parsing them back from JSON, 8 threads", Duration::from_secs(60), || {
+        on_threads(&frozen, |bytes| serde_json::from_slice::<card::Card>(bytes).unwrap())
+    });
+    drop(frozen);
 
     let before = IN_USE.load(Ordering::Relaxed);
     let pool = timed("Pool::load", Duration::from_secs(120), || Pool::load(&big.sets, &big.codes));

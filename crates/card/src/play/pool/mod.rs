@@ -26,7 +26,7 @@ mod stamp;
 
 pub use cards::PoolCards;
 #[cfg(test)]
-pub(crate) use read::CARD_READS;
+pub(crate) use read::{CARD_READS, READ_LATE};
 #[cfg(test)]
 pub(crate) use stamp::CONTENT_READS;
 

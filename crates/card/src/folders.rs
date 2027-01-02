@@ -188,6 +188,47 @@ pub(crate) fn mono_now() -> std::time::Instant {
     now
 }
 
+/// [`mono_now`] to read on other threads: this thread's clock (in tests
+/// pinned and moved ahead as on this thread when it was taken).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Clock {
+    #[cfg(test)]
+    pinned: Option<std::time::Instant>,
+    #[cfg(test)]
+    ahead: std::time::Duration,
+    /// Tests only: how much later than it says what it times happens
+    /// ([`crate::play::Pool`]'s reads).
+    #[cfg(test)]
+    pub(crate) late: std::time::Duration,
+}
+
+impl Clock {
+    pub(crate) fn here() -> Clock {
+        Clock {
+            #[cfg(test)]
+            pinned: test_clock::MONO.with(std::cell::Cell::get),
+            #[cfg(test)]
+            ahead: test_clock::AHEAD.with(std::cell::Cell::get),
+            #[cfg(test)]
+            late: std::time::Duration::ZERO,
+        }
+    }
+
+    /// Tests only: this clock, with what it times `late` that much later.
+    #[cfg(test)]
+    pub(crate) fn late(self, late: std::time::Duration) -> Clock {
+        Clock { late, ..self }
+    }
+
+    pub(crate) fn now(&self) -> std::time::Instant {
+        #[cfg(test)]
+        let now = self.pinned.unwrap_or_else(std::time::Instant::now) + self.ahead;
+        #[cfg(not(test))]
+        let now = std::time::Instant::now();
+        now
+    }
+}
+
 /// Tests only: the clock the stamps read, and how many listings their
 /// checks made, for this thread.
 #[cfg(test)]

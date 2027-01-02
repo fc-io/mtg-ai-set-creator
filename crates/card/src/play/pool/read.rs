@@ -8,6 +8,7 @@ use std::hash::{Hash as _, Hasher as _};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::Relaxed};
+use std::time::Instant;
 
 use super::Piece;
 use super::stamp::{Ends, Racy, SetStamp, times_of};
@@ -136,11 +137,22 @@ struct Plan {
 }
 
 enum Stamped {
-    Times { newest: Option<std::time::SystemTime>, count: usize, ends: Ends, window: std::time::Duration },
-    Listed { listing: u64, ends: Ends },
+    /// `taken` is when its times were read, before any of them.
+    Times {
+        newest: Option<std::time::SystemTime>,
+        count: usize,
+        ends: Ends,
+        window: std::time::Duration,
+        taken: Instant,
+    },
+    Listed {
+        listing: u64,
+        ends: Ends,
+    },
 }
 
-fn plan(code: &str, root: &Path, stamped: bool) -> Plan {
+fn plan(code: &str, root: &Path, stamped: bool, clock: &folders::Clock) -> Plan {
+    let taken = clock.now();
     // Taken first: a change while the set is read shows as stale.
     let ends = stamped.then(|| Ends::of(root));
     let meta = platform::read_text(&root.join(project::SET_FILE)).ok().map(|text| crate::SetMeta::from_toml(&text));
@@ -153,19 +165,30 @@ fn plan(code: &str, root: &Path, stamped: bool) -> Plan {
         true => Stamped::Listed { listing: listing.hash(), ends },
         false => {
             let (newest, count, times) = times_of(&listing);
-            Stamped::Times { newest, count, ends, window: folders::window(&times) }
+            Stamped::Times { newest, count, ends, window: folders::window(&times), taken }
         }
     });
     Plan { code: code.to_owned(), root: root.to_path_buf(), source, stamp, files: listing.taken() }
 }
 
-/// A card file read, hashed (when `hash`) and parsed: what the stamp keeps
-/// of it, and the card frozen, if it reads.
-fn read_card(path: &Path, hash: bool) -> (u64, Option<Card>) {
+/// A card file read, hashed (when `hash`) and parsed.
+struct Read {
+    /// What the stamp keeps of it.
+    digest: u64,
+    /// The card frozen, if it reads.
+    card: Option<Card>,
+    /// When it was read, by the clock the set's times were read by.
+    at: Instant,
+}
+
+fn read_card(path: &Path, hash: bool, clock: &folders::Clock) -> Read {
+    let at = clock.now();
+    #[cfg(test)]
+    let at = at + clock.late;
     let bytes = platform::read_regular(path);
     let digest = if hash { digest(path, &bytes) } else { 0 };
     let text = bytes.ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    (digest, text.and_then(|text| Card::from_toml(&text).ok()).map(setup::freeze))
+    Read { digest, card: text.and_then(|text| Card::from_toml(&text).ok()).map(setup::freeze), at }
 }
 
 /// The sets of `roots` (as [`crate::play::Sets::roots_of`] gives them), in
@@ -184,7 +207,10 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
     let mut kept: Vec<Option<Arc<Piece>>> = checked.into_iter().map(|kept| kept.map(|(piece, _)| piece)).collect();
     let wanted: Vec<&(String, PathBuf)> =
         roots.iter().zip(&kept).filter(|(_, kept)| kept.is_none()).map(|(set, _)| set).collect();
-    let plans = each(&wanted, |(code, root)| plan(code, root, stamped));
+    let clock = folders::Clock::here();
+    #[cfg(test)]
+    let clock = clock.late(READ_LATE.with(std::cell::Cell::get));
+    let plans = each(&wanted, |(code, root)| plan(code, root, stamped, &clock));
     let files: Vec<(&Path, bool)> = plans
         .iter()
         .flat_map(|plan| {
@@ -194,11 +220,11 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
         .collect();
     #[cfg(test)]
     CARD_READS.with(|count| count.set(count.get() + files.len()));
-    let mut read = each(&files, |&(path, hash)| read_card(path, hash)).into_iter();
+    let mut read = each(&files, |&(path, hash)| read_card(path, hash, &clock)).into_iter();
     // After every time was read: the window runs from here at the earliest.
     let now = folders::mono_now();
     let mut made = plans.into_iter().map(|plan| {
-        let cards: Vec<(u64, Option<Card>)> = read.by_ref().take(plan.files.len()).collect();
+        let cards: Vec<Read> = read.by_ref().take(plan.files.len()).collect();
         Arc::new(piece(plan, cards, now))
     });
     for slot in &mut kept {
@@ -210,22 +236,29 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
 }
 
 /// The piece of `plan`'s set with its card files read.
-fn piece(plan: Plan, read: Vec<(u64, Option<Card>)>, now: std::time::Instant) -> Piece {
+fn piece(plan: Plan, read: Vec<Read>, now: Instant) -> Piece {
     let prefix = format!("{}:", plan.code);
-    let contents = set_digest(&read.iter().map(|(digest, _)| *digest).collect::<Vec<_>>());
+    let contents = set_digest(&read.iter().map(|read| read.digest).collect::<Vec<_>>());
+    let first = read.iter().map(|read| read.at).min();
     // A code no deck line can carry names no card ([`crate::decks::is_code`]).
     let cards: BTreeMap<String, Card> = match crate::decks::is_code(&plan.code) {
         true => {
             let cards = plan.files.into_iter().zip(read);
-            cards.filter_map(|(id, (_, card))| Some((format!("{prefix}{}", id.id), card?))).collect()
+            cards.filter_map(|(id, read)| Some((format!("{prefix}{}", id.id), read.card?))).collect()
         }
         false => BTreeMap::new(),
     };
     let stamp = match plan.stamp {
         None => SetStamp::Untaken,
         Some(Stamped::Listed { listing, ends }) => SetStamp::Listed { listing, ends },
-        Some(Stamped::Times { newest, count, ends, window }) => {
-            let racy = Racy { contents, until: now + window, settled: AtomicBool::new(false) };
+        Some(Stamped::Times { newest, count, ends, window, taken }) => {
+            // Every card read the window after the times were: a change
+            // in the same grain as the newest before was made before the
+            // reads, so it is in what was read (and a later one shows by
+            // its time), as a check past the window finding the contents
+            // as they were would tell. Nothing to read again for that.
+            let settled = first.is_none_or(|first| first >= taken + window);
+            let racy = Racy { contents, until: now + window, settled: AtomicBool::new(settled) };
             SetStamp::Times { newest, count, ends, racy }
         }
     };
@@ -236,4 +269,7 @@ fn piece(plan: Plan, read: Vec<(u64, Option<Card>)>, now: std::time::Instant) ->
 thread_local! {
     /// Tests only: how many card files this thread's pool reads read.
     pub(crate) static CARD_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    /// Tests only: how much later than the set's times its card files are
+    /// read, by the clock (a big pool's last sets).
+    pub(crate) static READ_LATE: std::cell::Cell<std::time::Duration> = const { std::cell::Cell::new(std::time::Duration::ZERO) };
 }

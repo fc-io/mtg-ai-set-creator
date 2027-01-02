@@ -230,3 +230,25 @@ fn only_own_sets_are_read_again_in_the_window() {
     assert!(!pool.is_stale(&sets));
     assert_eq!(content_reads() - before, 2, "both own sets, once each");
 }
+
+/// A set whose cards are read the window after its times (as a big pool's
+/// are) is settled as it is read: no check reads its cards again, in the
+/// window or past it. One read sooner is checked once past it, as before.
+#[cfg(unix)]
+#[test]
+fn a_set_read_the_window_after_its_times_reads_nothing_again_to_check() {
+    use crate::folders::test_clock::{ahead, pin};
+    use crate::play::pool::READ_LATE;
+    let (dir, sets) = two_sets();
+    pin();
+    READ_LATE.with(|late| late.set(crate::folders::COARSE_WINDOW));
+    let pool = Pool::load(&sets, &codes(&["SWE", "NOR"]));
+    READ_LATE.with(|late| late.set(std::time::Duration::ZERO));
+    let before = content_reads();
+    assert!(!pool.is_stale(&sets));
+    ahead(crate::folders::COARSE_WINDOW);
+    assert!(!pool.is_stale(&sets));
+    assert_eq!(content_reads(), before, "nothing read again");
+    write_later(&dir.path().join("swe/card/shock.toml"), &card("Shock", "Instant", "{G}"));
+    assert!(pool.is_stale(&sets), "a change still shows by its time");
+}
