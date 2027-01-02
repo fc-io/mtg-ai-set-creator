@@ -17,6 +17,7 @@ mod history;
 pub(crate) use history::{Recent, Status};
 #[cfg(test)]
 mod perf_tests;
+mod portions;
 mod reuse;
 #[cfg(test)]
 mod reuse_tests;
@@ -135,10 +136,15 @@ impl Source {
             keyword.auto_reminder = true;
         }
         let mut cards = Vec::new();
+        // Whether a card may be read, a folder at a time ([`linked::read`]'s
+        // check, which looks each file's way up again).
+        let mut takes = card::links::Takes::default();
         for id in &ids {
+            let is_link = id.path.symlink_metadata().is_ok_and(|meta| meta.file_type().is_symlink());
+            let text = takes.may_take(&id.path, is_link).then(|| card::platform::read_text(&id.path).ok()).flatten();
             // Refuse an incomplete snapshot rather than caching a missing card as a nonmatch.
-            let text = linked::read(&id.path)
-                .with_context(|| format!("Can't check {}. Check the file and linked-folder permissions.", id.rel))?;
+            let text =
+                text.with_context(|| format!("Can't check {}. Check the file and linked-folder permissions.", id.rel))?;
             hash.update(&serde_json::to_vec(&(&id.rel, &text))?);
             if !parse {
                 continue;
@@ -313,8 +319,16 @@ impl Store {
         }
         let query = Query::parse(&request.query);
         let mut shared = reuse::Shared::default();
+        let search = portions::Search::of(request, &query, choice);
         let mut portions = Vec::new();
         for source in Self::sources(context).ok()? {
+            if let Some(portion) = portions::cached(self, &source, &search) {
+                if !self.current_record(&portion, &request.query) {
+                    return None;
+                }
+                portions.push(portion);
+                continue;
+            }
             let part = self.prepare(source, request, choice, &query, &mut shared).ok()?;
             if !part.reused || !part.pending.is_empty() {
                 return None;
@@ -382,9 +396,13 @@ impl Store {
         let sources = Self::sources(context)?;
         let query = Query::parse(&request.query);
         let mut shared = reuse::Shared::default();
-        let mut parts = sources
-            .into_iter()
-            .map(|source| self.prepare(source, &request, choice, &query, &mut shared))
+        // An unchanged set's part of the same search, as it was: no card read.
+        let search = portions::Search::of(&request, &query, choice);
+        let cached: Vec<Option<Portion>> =
+            sources.iter().map(|source| portions::cached(self, source, &search)).collect();
+        let mut parts = (sources.into_iter().zip(&cached))
+            .filter(|(_, cached)| cached.is_none())
+            .map(|(source, _)| self.prepare(source, &request, choice, &query, &mut shared))
             .collect::<Result<Vec<_>>>()?;
         // A card several sets print (or one set twice) is asked about once:
         // the same input, the same answer ([`reuse::Prepared::keys`]).
@@ -394,7 +412,7 @@ impl Store {
         for part in &parts {
             let own = part.pending.iter().map(|&i| {
                 *asked.entry(part.key(i)).or_insert_with(|| {
-                    cards.push(&part.data.cards[i]);
+                    cards.push(part.card(i));
                     cards.len() - 1
                 })
             });
@@ -430,8 +448,14 @@ impl Store {
         if let Err(error) = shared.save() {
             eprintln!("mtg-ai-set-creator: the card filter's shared answers: {error:#}");
         }
-        let reused = parts.iter().filter(|p| p.reused).count();
-        let portions = parts.into_iter().map(reuse::Prepared::finish).collect::<Result<Vec<_>>>()?;
+        let reused = parts.iter().filter(|p| p.reused).count() + cached.iter().flatten().count();
+        let mut prepared = parts.into_iter().map(reuse::Prepared::finish).collect::<Result<Vec<_>>>()?.into_iter();
+        let portions: Vec<Portion> = cached
+            .into_iter()
+            .map(|cached| cached.or_else(|| prepared.next()))
+            .collect::<Option<_>>()
+            .context("Incomplete card search.")?;
+        portions::keep(self, &search, &portions);
         Ok(Some(self.report(request, reused, portions)))
     }
 

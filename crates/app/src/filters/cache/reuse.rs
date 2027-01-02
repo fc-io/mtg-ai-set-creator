@@ -30,6 +30,12 @@ pub(super) struct Prepared {
     /// The file of the AI's answers it shares with sets alike; none for a
     /// local or offline evaluator.
     shared: Option<PathBuf>,
+    /// The cards still to ask about, whole, by their place; the set's other
+    /// cards are dropped once it is prepared (a big format's sets aren't all
+    /// held until the search ends).
+    asked: HashMap<usize, Card>,
+    /// Each card's name and whether it is a creature, for its hit.
+    facts: Vec<(String, bool)>,
 }
 
 /// The AI's answers to a question, by what it was shown of each card, for
@@ -136,7 +142,11 @@ impl Store {
             stored.decisions.insert(keys[i].clone(), why);
         }
         let write = if reused && !migrate { None } else { path };
-        Ok(Prepared { source, data, pending, reused, selected, keys, stored, write, shared: shared_path })
+        let mut data = data;
+        let facts = data.cards.iter().map(|card| (card.name.clone(), card::stats::is_creature(card))).collect();
+        let mut cards: Vec<Option<Card>> = std::mem::take(&mut data.cards).into_iter().map(Some).collect();
+        let asked = pending.iter().filter_map(|&i| Some((i, cards[i].take()?))).collect();
+        Ok(Prepared { source, data, pending, reused, selected, keys, stored, write, shared: shared_path, asked, facts })
     }
 
     /// The file of the AI's answers to `query` shared by the sets of the
@@ -205,6 +215,11 @@ impl Prepared {
         &self.keys[i]
     }
 
+    /// Card `i`, one still to ask about ([`Self::pending`]).
+    pub(super) fn card(&self, i: usize) -> &Card {
+        &self.asked[&i]
+    }
+
     /// Gives its cards' answers to the sets alike ([`Shared`]).
     pub(super) fn share(&self, shared: &mut Shared) {
         let Some(path) = &self.shared else { return };
@@ -225,20 +240,17 @@ impl Prepared {
     }
 
     pub(super) fn finish(self) -> Result<Portion> {
-        let Self { source, data, keys, selected, mut stored, write, .. } = self;
+        let Self { source, data, keys, selected, mut stored, write, facts, .. } = self;
         let mut hits = BTreeMap::new();
         for i in selected {
             let Some(why) = stored.decisions.get(&keys[i]).context("Incomplete card search.")? else { continue };
             let id = &data.ids[i];
-            let card = &data.cards[i];
+            let (name, creature) = &facts[i];
             let path = match &source.code {
                 Some(code) => PathBuf::from(format!("{code}:{}", id.id)),
                 None => id.path.clone(),
             };
-            hits.insert(
-                path,
-                Hit { name: card.name.clone(), why: why.clone(), creature: card::stats::is_creature(card) },
-            );
+            hits.insert(path, Hit { name: name.clone(), why: why.clone(), creature: *creature });
         }
         if let Some(path) = write {
             let current: HashSet<_> = keys.into_iter().collect();

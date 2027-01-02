@@ -42,6 +42,18 @@ struct Record {
     used: u64,
 }
 
+/// When a query was last used, whichever sets it searched.
+#[derive(Serialize, Deserialize)]
+struct Used {
+    query: String,
+    used: u64,
+}
+
+/// [`Used`]'s file of the query whose file name is `name`.
+fn used_file(root: &Path, name: &str) -> PathBuf {
+    root.join("history").join("used").join(name)
+}
+
 fn directory(root: &Path, source: &Source) -> PathBuf {
     let folder = blake3::hash(source.root().as_os_str().as_encoded_bytes()).to_hex();
     // An editor can include tokens; a collection never does. Their results
@@ -62,16 +74,32 @@ impl Store {
         })
     }
 
+    /// Records a search: each set's entry when what it says of the set
+    /// changed (a Legacy format's 400 files aren't written again for a search
+    /// repeated), and when the query was last used, in a file of its own.
     pub(super) fn record(&self, found: &Matches) -> Result<()> {
         let Some(root) = &self.0 else { return Ok(()) };
         let used = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_micros() as u64;
         let name = format!("{}.json", key(&canonical(&found.query)));
         for part in &found.portions {
             let dir = directory(root, &part.source);
+            let file = dir.join(&name);
+            let known = std::fs::read(&file).ok().and_then(|bytes| serde_json::from_slice::<Record>(&bytes).ok());
+            let same =
+                |item: &Record| item.query == found.query && item.stamp == part.stamp && item.count == part.hits.len();
+            if known.as_ref().is_some_and(same) {
+                continue;
+            }
             let item = Record { query: found.query.clone(), stamp: part.stamp.clone(), count: part.hits.len(), used };
             std::fs::create_dir_all(&dir)?;
-            card::project::atomic_write_bytes(&dir.join(&name), &serde_json::to_vec(&item)?)?;
+            card::project::atomic_write_bytes(&file, &serde_json::to_vec(&item)?)?;
         }
+        let item = Used { query: found.query.clone(), used };
+        let file = used_file(root, &name);
+        if let Some(dir) = file.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        card::project::atomic_write_bytes(&file, &serde_json::to_vec(&item)?)?;
         Ok(())
     }
 
@@ -119,6 +147,15 @@ impl Store {
                     Some(_) => summary.changed = true,
                     None => summary.unavailable = true,
                 }
+            }
+        }
+        // Used since its sets' entries were written.
+        for (identity, summary) in &mut prompts {
+            let file = used_file(root, &format!("{}.json", key(identity)));
+            let used = std::fs::read(file).ok().and_then(|bytes| serde_json::from_slice::<Used>(&bytes).ok());
+            if let Some(used) = used.filter(|used| used.used > summary.used && canonical(&used.query) == *identity) {
+                summary.used = used.used;
+                summary.query = used.query;
             }
         }
         let mut rows: Vec<_> = prompts.into_values().collect();

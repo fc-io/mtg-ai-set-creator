@@ -414,3 +414,69 @@ fn reprints_at_other_rarities_are_one_card_unless_rarity_is_asked() {
     assert_eq!(search(&store, &both, "/filter burn spells for pauper", &["Shock", "Shock"]).paths.len(), 2);
     assert_eq!(search(&store, &both, "/filter burn spells", &[]).paths.len(), 2);
 }
+
+/// The same search again takes each unchanged set's part as it was, with no
+/// card read; a set changed since is read again, and Refresh asks again.
+#[test]
+fn a_search_repeated_reads_only_the_sets_that_changed() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let library = Library::open(&dir.path().join("play")).unwrap();
+    let sets = ["ONE", "TWO"].map(|code| project(&dir.path().join(code), code));
+    let settle = |set: &AgentContext| {
+        let then = std::time::SystemTime::now() - std::time::Duration::from_secs(3_600);
+        for path in card::project::card_files(&set.root) {
+            fs::File::options().write(true).open(&path).unwrap().set_modified(then).unwrap();
+        }
+    };
+    for (set, code) in sets.iter().zip(["ONE", "TWO"]) {
+        library.register(&[Candidate { name: code.into(), code: code.into(), path: set.root.clone() }]).unwrap();
+        card(set, "bolt", &format!("{code} Bolt"), "Instant", "{R}");
+        settle(set);
+    }
+    library.new_collection(&["ONE".into(), "TWO".into()], Some("Both")).unwrap();
+    let both = AgentContext {
+        play: Some(Box::new(PlayContext::of_library(&library, Some("Both")).unwrap())),
+        ..Default::default()
+    };
+    let q = "/filter burn spells";
+    let first = search(&store, &both, q, &["ONE Bolt", "TWO Bolt"]);
+    let reads = || super::SNAPSHOTS.with(|reads| reads.get());
+    let was = reads();
+    let again = search(&store, &both, q, &[]);
+    assert_eq!(reads(), was, "no card read");
+    assert_eq!(again.paths.keys().collect::<Vec<_>>(), first.paths.keys().collect::<Vec<_>>());
+    card(&sets[1], "shock", "TWO Shock", "Instant", "{R}");
+    settle(&sets[1]);
+    assert_eq!(search(&store, &both, q, &["TWO Shock"]).paths.len(), 3);
+    assert_eq!(
+        search(&store, &both, "/refresh-filter burn spells", &["ONE Bolt", "TWO Bolt", "TWO Shock"]).paths.len(),
+        3
+    );
+}
+
+/// A card file that is a link out of the set, or in a folder that is, isn't
+/// read for the AI: the search says which, as before its folder was checked
+/// once for all its files.
+#[cfg(unix)]
+#[test]
+fn a_card_behind_a_link_out_of_the_set_is_never_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store(Some(dir.path().join("filters")));
+    let outside = dir.path().join("outside");
+    fs::create_dir_all(outside.join("more")).unwrap();
+    fs::write(outside.join("secret.toml"), "name='Secret'\ntype_line='Instant'").unwrap();
+    fs::write(outside.join("more/other.toml"), "name='Other'\ntype_line='Instant'").unwrap();
+    for (name, target, link) in [("file", "secret.toml", "card/linked.toml"), ("folder", "more", "card/out")] {
+        let set = project(&dir.path().join(name), "ONE");
+        card(&set, "bolt", "Bolt", "Instant", "{R}");
+        std::os::unix::fs::symlink(outside.join(target), set.root.join(link)).unwrap();
+        let request = Request::parse("/filter burn spells", None).unwrap();
+        let (send, _recv) = mpsc::unbounded();
+        let codex = Choice::new(Engine::Codex, "");
+        let result = block_on(store.search_with(&set, request, &codex, send, async |_, _, _| panic!("nothing asked")));
+        let error = result.err().map(|err| format!("{err:#}")).unwrap_or_default();
+        let card = if name == "file" { "linked" } else { "out/other" };
+        assert!(error.contains(&format!("Can't check {card}.")), "{name}: {error}");
+    }
+}

@@ -241,8 +241,9 @@ pub fn input_with(query: &str, cards: &[impl std::borrow::Borrow<Card>], rarity:
         .enumerate()
         .map(|(id, card)| {
             let card: &Card = card.borrow();
+            // Each face without a copy of a card of one face.
             let faces: Vec<_> = card
-                .face_cards()
+                .each_face()
                 .iter()
                 .map(|face| {
                     let mut shown = json!({

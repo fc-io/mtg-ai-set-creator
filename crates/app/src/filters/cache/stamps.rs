@@ -100,7 +100,14 @@ impl Source {
             return;
         }
         let entry = Kept { rules: before.rules, files, stamp: stamp.to_owned(), count };
-        if let Some(file) = self.kept_file(kept)
+        // Kept already, as it is: nothing to write (a search reads every set).
+        if KEPT.lock().ok().and_then(|kept| kept.get(self.root()).cloned()).as_ref() == Some(&entry) {
+            return;
+        }
+        let file = self.kept_file(kept);
+        let on_disk = file.as_ref().and_then(|file| std::fs::read(file).ok());
+        if let Some(file) = file
+            .filter(|_| on_disk.and_then(|bytes| serde_json::from_slice::<Kept>(&bytes).ok()) != Some(entry.clone()))
             && let Ok(bytes) = serde_json::to_vec(&entry)
         {
             let _ = file.parent().map(std::fs::create_dir_all);

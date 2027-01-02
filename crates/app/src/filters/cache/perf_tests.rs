@@ -77,6 +77,40 @@ fn a_big_formats_filter_is_timed() {
             asked.div_ceil(card_filter::BATCH_SIZE),
         );
     }
+    // Where a search served from the cache spends its time, phase by phase.
+    let ms = |started: Instant| started.elapsed().as_secs_f64() * 1000.0;
+    let request = Request::parse(query, None).unwrap();
+    let parsed = Query::parse(&request.query);
+    let mut shared = reuse::Shared::default();
+    let started = Instant::now();
+    for source in &sources {
+        source.read().unwrap();
+    }
+    println!("every set read and parsed, just before: {:.0} ms", ms(started));
+    let started = Instant::now();
+    let parts: Vec<reuse::Prepared> = (Store::sources(&context).unwrap().into_iter())
+        .map(|source| store.prepare(source, &request, &choice, &parsed, &mut shared).unwrap())
+        .collect();
+    let prepare = ms(started);
+    let started = Instant::now();
+    for part in &parts {
+        part.share(&mut shared);
+    }
+    shared.save().unwrap();
+    let share = ms(started);
+    let started = Instant::now();
+    let portions: Vec<Portion> = parts.into_iter().map(|part| part.finish().unwrap()).collect();
+    let finish = ms(started);
+    let started = Instant::now();
+    let (found, _) = store.report(request.clone(), portions.len(), portions.clone());
+    let report = ms(started);
+    let started = Instant::now();
+    store.record(&found).unwrap();
+    let record = ms(started);
+    println!(
+        "a cached search by phase: prepare (read included) {prepare:.0} ms, share {share:.0} ms, finish {finish:.0} ms, \
+         report (with its record) {report:.0} ms, a record alone {record:.0} ms"
+    );
     // Recent AI filters: each set's stamp, read once, then from what its
     // files say (this run's, then after a restart the store's).
     for round in ["Recent AI filters, first", "again", "after a restart"] {
