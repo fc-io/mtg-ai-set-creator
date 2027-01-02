@@ -372,6 +372,11 @@ pub fn refused_in(real_root: &Path) -> (u64, Vec<OutsideLink>) {
 /// when: never about one in no set, nor one not there yet ([`resolve`]).
 static FOUND: LazyLock<Mutex<HashMap<PathBuf, (Instant, Way)>>> = LazyLock::new(Default::default);
 
+/// How many answers [`FOUND`] holds before the old ones are swept out:
+/// twice what the last sweep left, at least 4096. A burst of lookups (a
+/// pool read of many sets) sweeps now and then, not on every lookup.
+static SWEEP_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(4096);
+
 /// How a folder of a set is reached ([`resolve`]).
 #[derive(Clone, Debug)]
 enum Way {
@@ -479,9 +484,11 @@ fn way(dir: &Path) -> Way {
     }
     let (found, settled) = resolve(dir);
     if settled {
+        use std::sync::atomic::Ordering::Relaxed;
         let mut kept = FOUND.lock().unwrap_or_else(|e| e.into_inner());
-        if kept.len() > 4096 {
+        if kept.len() > SWEEP_AT.load(Relaxed) {
             kept.retain(|_, (at, _)| at.elapsed() < CACHE_LIFE);
+            SWEEP_AT.store((kept.len() * 2).max(4096), Relaxed);
         }
         kept.insert(dir.to_path_buf(), (Instant::now(), found.clone()));
     }
@@ -504,6 +511,29 @@ pub fn may_take(path: &Path) -> bool {
         Way::Inside => true,
         Way::Through(link) => link.is_allowed(),
         Way::Climbs(_) => false,
+    }
+}
+
+/// [`may_take`] for the files of a folder listing (a set's card files),
+/// each folder looked up once: a file that isn't a link itself, by its
+/// listing's type (no `stat`), is reached as its folder is, so it may be
+/// taken when its folder may. One that is a link is looked up itself.
+#[derive(Debug, Default)]
+pub struct Takes {
+    folders: HashMap<PathBuf, bool>,
+}
+
+impl Takes {
+    /// [`may_take`] of `file`; `is_link` is whether the listing says it is
+    /// a link.
+    pub fn may_take(&mut self, file: &Path, is_link: bool) -> bool {
+        let Some(dir) = file.parent().filter(|_| !is_link) else { return may_take(file) };
+        if let Some(&ok) = self.folders.get(dir) {
+            return ok;
+        }
+        let ok = may_take(dir);
+        self.folders.insert(dir.to_path_buf(), ok);
+        ok
     }
 }
 

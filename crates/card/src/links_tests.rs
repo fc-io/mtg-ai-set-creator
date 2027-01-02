@@ -222,6 +222,26 @@ fn nothing_behind_a_link_nobody_allowed_is_copied_or_sent() {
     assert!(may_take(&fixture.root.join("lore/notes.md")));
 }
 
+/// A listing's files checked a folder at a time ([`Takes`]) are taken as
+/// [`may_take`] takes each: a file that is a link out itself, or one in a
+/// folder linked in from outside, not; the set's own files, and a link to
+/// one of them, yes.
+#[test]
+fn a_listings_files_are_taken_as_each_would_be() {
+    let fixture = Fixture::new();
+    let cards = fixture.root.join("card");
+    symlink(fixture.outside.join("keep.txt"), cards.join("wolf.toml")).unwrap();
+    symlink(cards.join("bear.toml"), cards.join("bruin.toml")).unwrap();
+    std::fs::create_dir_all(fixture.outside.join("more")).unwrap();
+    std::fs::write(fixture.outside.join("more/elk.toml"), "name = \"Elk\"\n").unwrap();
+    symlink(fixture.outside.join("more"), cards.join("more")).unwrap();
+    let mut takes = Takes::default();
+    let listed = [("bear.toml", false), ("bruin.toml", true), ("wolf.toml", true), ("more/elk.toml", false)];
+    let taken: Vec<bool> = listed.iter().map(|(file, link)| takes.may_take(&cards.join(file), *link)).collect();
+    assert_eq!(taken, [true, true, false, false]);
+    assert_eq!(taken, listed.map(|(file, _)| may_take(&cards.join(file))));
+}
+
 /// A shared set whose repository holds `card art` as a link: the app's
 /// clones and syncs check it out as a small text file holding where it
 /// points (`core.symlinks=false`). A save into it says what that file is
