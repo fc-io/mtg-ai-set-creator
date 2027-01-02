@@ -250,3 +250,106 @@ fn renders_wasted_after_a_fling() {
         pushed - useful - wasted
     );
 }
+
+/// A grid's cards drawn at 352 px, then again with memory empty (a new
+/// run), with the disk's full renders alone (as before thumbnails) and
+/// with thumbnails: where the second pass's copies came from, how long
+/// each took, and how many cards each cache holds within its budget. For
+/// 60 of the big library's cards (placeholder art) and the Sample Set's
+/// (its art read, nothing written to it).
+#[test]
+#[ignore = "timing; run in release"]
+fn thumbnails_on_a_second_pass() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("set");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join("set.toml"), "name = \"Test\"\ncode = \"TST\"\n").unwrap();
+    let spec = card::fixtures::Spec::of(1, 60);
+    let cards: Vec<Arc<Card>> = (0..60).map(|n| Arc::new(spec.card(0, n))).collect();
+    second_pass("big library", &root, cards, dir.path());
+    let sample = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/sample-set");
+    let cards: Vec<Arc<Card>> = card::project::card_files(&sample)
+        .into_iter()
+        .filter_map(|path| Card::from_toml(&std::fs::read_to_string(path).ok()?).ok())
+        .map(Arc::new)
+        .collect();
+    second_pass("Sample Set", &sample, cards.clone(), &dir.path().join("sample"));
+    // Two cards as drawn (left) and as their thumbnails bring them back
+    // (right), to look at.
+    let set = card::project::load_set(&sample).unwrap();
+    let opts = super::options_for(352);
+    let (w, h, _) = super::pixel_size(gpui_kit::px(176.), 2.);
+    let mut side = image::RgbaImage::new(w * 2 + 8, h * 2 + 8);
+    for (row, card) in cards.iter().take(2).enumerate() {
+        let key = card_render::cache_key(card, &set, &sample, &opts);
+        let full = card_render::render(card, &set, &sample, &opts).unwrap();
+        let exact = super::store::downscale(&full, w, h);
+        let thumb = super::thumbs::load(&dir.path().join("sample/thumbs"), &key, w, h).expect("a thumbnail");
+        image::imageops::overlay(&mut side, &exact, 0, (row as u32 * (h + 8)).into());
+        image::imageops::overlay(&mut side, &thumb, (w + 8).into(), (row as u32 * (h + 8)).into());
+    }
+    let out = std::env::temp_dir().join("card-thumbnails-side-by-side.png");
+    side.save(&out).unwrap();
+    println!("drawn and from thumbnails, side by side: {}", out.display());
+}
+
+fn second_pass(what: &str, root: &std::path::Path, cards: Vec<Arc<Card>>, caches: &std::path::Path) {
+    use super::job::{Job, Source};
+    let set = Arc::new(card::project::load_set(root).unwrap());
+    let root = root.to_path_buf();
+    let dir = caches;
+    let opts = super::options_for(352);
+    let (w, h, _) = super::pixel_size(gpui_kit::px(176.), 2.);
+    for thumbnails in [false, true] {
+        let disk = dir.join(format!("cards-{thumbnails}"));
+        let thumbs = thumbnails.then(|| dir.join("thumbs"));
+        let pass = |label: &str| {
+            let mut from: HashMap<Source, usize> = HashMap::new();
+            let started = Instant::now();
+            for card in &cards {
+                let key = card_render::cache_key(card, &set, &root, &opts);
+                let job = Job {
+                    key,
+                    opts: opts.clone(),
+                    size: (w, h),
+                    card: card.clone(),
+                    set: set.clone(),
+                    root: root.clone(),
+                    full: None,
+                    disk: Some(disk.clone()),
+                    slot: "bench".into(),
+                    log: false,
+                    class: Class::View,
+                    clock: None,
+                    thumbs: thumbs.clone(),
+                };
+                *from.entry(job.run().from).or_default() += 1;
+            }
+            let per = started.elapsed() / cards.len() as u32;
+            println!("{what}, {label}: {from:?}, {} µs a copy", per.as_micros());
+        };
+        let name = if thumbnails { "with thumbnails" } else { "full renders only" };
+        pass(&format!("{name}, first pass"));
+        pass(&format!("{name}, second pass"));
+        for (kind, folder, budget) in [
+            ("full renders", Some(disk.clone()), super::DISK_BUDGET),
+            ("thumbnails", thumbs.clone(), super::thumbs::BUDGET),
+        ] {
+            let Some(folder) = folder else { continue };
+            let files: Vec<u64> = std::fs::read_dir(&folder)
+                .map(|entries| entries.flatten().filter_map(|e| e.metadata().ok()).map(|m| m.len()).collect())
+                .unwrap_or_default();
+            if files.is_empty() {
+                println!("{name}: no {kind} on disk");
+                continue;
+            }
+            let mean = files.iter().sum::<u64>() / files.len() as u64;
+            println!(
+                "{what}, {name}: {} {kind} on disk, {mean} bytes each: {} cards in {} MB",
+                files.len(),
+                budget / mean,
+                budget >> 20
+            );
+        }
+    }
+}

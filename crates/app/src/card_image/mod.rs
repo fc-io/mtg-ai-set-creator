@@ -40,6 +40,7 @@ pub mod queue;
 mod redraw_tests;
 mod stand_in;
 pub mod store;
+mod thumbs;
 mod turn;
 #[cfg(test)]
 mod waiting_tests;
@@ -136,6 +137,8 @@ struct State {
     turned: HashMap<SharedString, turn::Turned>,
     tick: u64,
     disk: Option<PathBuf>,
+    /// Where grid-size copies are kept ([`thumbs`]).
+    thumbs: Option<PathBuf>,
     log: bool,
     /// Each view's cache key, and the sets they're drawn from ([`keys`]).
     keys: keys::Keys,
@@ -191,10 +194,11 @@ pub struct CardImages(RefCell<State>);
 impl Global for CardImages {}
 
 pub fn init(cx: &mut App) {
-    let disk = store::disk_dir();
-    if let Some(dir) = disk.clone() {
+    let (disk, thumbs) = (store::disk_dir(), thumbs::dir());
+    for (dir, budget) in [(disk.clone(), DISK_BUDGET), (thumbs.clone(), thumbs::BUDGET)] {
+        let Some(dir) = dir else { continue };
         cx.background_spawn(async move {
-            store::prune_disk(&dir, DISK_BUDGET);
+            store::prune_disk(&dir, budget);
         })
         .detach();
     }
@@ -203,6 +207,7 @@ pub fn init(cx: &mut App) {
         full: Some(store::FullImages::new(FULL_BUDGET)),
         queue: Some(queue::Queue::start(queue::workers())),
         disk,
+        thumbs,
         log: logging(),
         ..Default::default()
     })));
@@ -502,6 +507,7 @@ impl State {
             log: self.log,
             class,
             clock,
+            thumbs: self.thumbs.clone(),
         }
     }
 

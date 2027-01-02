@@ -1640,7 +1640,7 @@ archive on the main thread, with their one commit for the reply.
 
 Every card on screen is one image drawn by `crates/card_render`, as
 Cockatrice shows scans (`docs/card-rendering.md`); `card_image::view`
-puts it in a view at a given width. It is cached on two levels:
+puts it in a view at a given width. It is cached on three levels:
 
 1. the full render, keyed by `card_render::cache_key` (a hash of the
    card's data (its serde fields, tagged, not written out as TOML),
@@ -1656,16 +1656,29 @@ puts it in a view at a given width. It is cached on two levels:
    memory (least recently used dropped first) and every render is also
    written to `~/Library/Caches/mtg-ai-set-creator/cards/<key>.qoi`
    (lossless; read in about 1 ms at 1×, against 2.5–3.5 ms as the PNG it
-   was until December 2026, and about a quarter smaller), pruned to 1 GB
-   at startup (old `.png` renders go then too), so a set opens with its
-   images at once;
+   was until December 2026, and about a quarter smaller), kept to 1 GB
+   (pruned at startup, where old `.png` renders go too, and each time
+   another 64 MB was written), so a set opens with its images at once;
+   a grid's card (a copy at most 512 px wide) isn't written there but as
+   a thumbnail (3.);
 2. a copy per exact device-pixel width, scaled down with Lanczos3
    (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
    drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
    stay in memory (least recently used dropped first); a copy no view
    shows any more (a view not drawn for 5 s counts as showing nothing) is
    dropped from GPUI's sprite atlas but kept in memory, so showing it
-   again (reopening a card) is instant.
+   again (reopening a card) is instant;
+3. a grid's copies on disk (`card_image/thumbs.rs`): every copy at most
+   512 px wide, at its exact size, in
+   `~/Library/Caches/mtg-ai-set-creator/thumbnails/<key>-<width>.thumb`
+   (the colors as a JPEG at quality 90, the rounded corners' transparency
+   as a PNG; about 90 KB for a Sample Set card, against about 1 MB for its
+   full render), the least recently used dropped past 2 GB (some 24,000
+   cards), so a big format's cards scrolled back to, or seen in a later
+   run, come from disk in about 1.3 ms instead of being drawn again. A
+   grid's full render goes into memory only while a quarter of the budget
+   is free, so scrolling through a format doesn't push out the renders of
+   the cards opened.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
 Making a key stamps the card's art files and its set's art folder and

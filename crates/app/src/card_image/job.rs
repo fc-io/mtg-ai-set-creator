@@ -14,7 +14,7 @@ use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::*;
 use image::RgbaImage;
 
-use super::{CardImages, Failed, RETRY_FAILED, SizedKey, State, log, queue, redraw, render_image, store};
+use super::{CardImages, Failed, RETRY_FAILED, SizedKey, State, log, queue, redraw, render_image, store, thumbs};
 
 /// Drawing one card at one size, off the main thread.
 pub(super) struct Job {
@@ -34,12 +34,28 @@ pub(super) struct Job {
     pub(super) class: queue::Class,
     /// The clock of the view that asked ([`queue::ViewClock`]).
     pub(super) clock: Option<Arc<queue::ViewClock>>,
+    /// Where thumbnails are kept ([`thumbs`]).
+    pub(super) thumbs: Option<PathBuf>,
 }
 
 /// What a job made: the full render if it was new, and the display copy.
 pub(super) struct Made {
     full: Option<Arc<RgbaImage>>,
     sized: anyhow::Result<RenderImage>,
+    /// A grid's copy ([`thumbs::kept`]): its full render goes into memory
+    /// only if there is room, so a format scrolled through doesn't push out
+    /// the renders of the cards opened.
+    small: bool,
+    pub(super) from: Source,
+}
+
+/// Where a job's copy came from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Source {
+    Memory,
+    Thumbnail,
+    Disk,
+    Render,
 }
 
 /// A job's result, sent to the task taking them in ([`take_in`]).
@@ -95,25 +111,46 @@ impl Job {
         images.0.borrow_mut().tickets.insert(wanted, ticket);
     }
 
-    fn run(self) -> Made {
+    /// Makes the copy: from the full render in memory; else, for a grid's
+    /// copy, from its thumbnail ([`thumbs`]); else from the full render on
+    /// disk or drawn now. A grid's copy new to the disk is kept as a
+    /// thumbnail, and its full render isn't written: tens of thousands of
+    /// those would churn the disk cache for a format scrolled through.
+    pub(super) fn run(self) -> Made {
         let started = Instant::now();
+        let (w, h) = self.size;
+        let thumbs = self.thumbs.as_deref().filter(|_| thumbs::kept(w));
+        if self.full.is_none()
+            && let Some(dir) = thumbs
+            && let Some(image) = thumbs::load(dir, &self.key, w, h)
+        {
+            if self.log {
+                self::log(format_args!(
+                    "card image {} {w}px: from its thumbnail {} ms",
+                    self.slot,
+                    started.elapsed().as_millis()
+                ));
+            }
+            return Made { full: None, sized: Ok(render_image(image)), small: true, from: Source::Thumbnail };
+        }
         let full_size = self.opts.size();
         let mut new_full = None;
-        let mut from = "memory";
+        let mut from = Source::Memory;
         let full = match self.full {
             Some(full) => full,
             None => {
                 let cached = self.disk.as_deref().and_then(|dir| store::load_disk(dir, &self.key, full_size));
                 let full = match cached {
                     Some(image) => {
-                        from = "disk";
+                        from = Source::Disk;
                         image
                     }
                     None => {
-                        from = "render";
+                        from = Source::Render;
                         match draw(&self.card, &self.set, &self.root, &self.opts) {
                             Ok(image) => {
-                                if let Some(dir) = &self.disk
+                                if thumbs.is_none()
+                                    && let Some(dir) = &self.disk
                                     && let Err(err) = store::save_disk(dir, &self.key, &image)
                                 {
                                     eprintln!("card image cache: {err:#}");
@@ -121,7 +158,7 @@ impl Job {
                                 image
                             }
                             Err(err) => {
-                                return Made { full: None, sized: Err(err) };
+                                return Made { full: None, sized: Err(err), small: thumbs.is_some(), from };
                             }
                         }
                     }
@@ -132,18 +169,23 @@ impl Job {
             }
         };
         let got_full = started.elapsed();
-        let (w, h) = self.size;
         let sized = store::downscale(&full, w, h);
+        if let Some(dir) = thumbs
+            && !thumbs::has(dir, &self.key, w)
+            && let Err(err) = thumbs::save(dir, &self.key, &sized)
+        {
+            eprintln!("card thumbnail cache: {err:#}");
+        }
         if self.log {
             self::log(format_args!(
-                "card image {} {w}px: full {}× from {from} {} ms, scaled {} ms",
+                "card image {} {w}px: full {}× from {from:?} {} ms, scaled {} ms",
                 self.slot,
                 self.opts.scale,
                 got_full.as_millis(),
                 (started.elapsed() - got_full).as_millis()
             ));
         }
-        Made { full: new_full, sized: Ok(render_image(sized)) }
+        Made { full: new_full, sized: Ok(render_image(sized)), small: thumbs.is_some(), from }
     }
 }
 
@@ -194,8 +236,12 @@ fn take_in(batch: Vec<Arrival>, cx: &mut App) {
                 }
                 continue;
             };
+            let source = made.from;
             if let (Some(full), Some(cache)) = (made.full, state.full.as_mut()) {
-                cache.insert(key, full);
+                let bytes = full.as_raw().len();
+                if !made.small || cache.has_room(bytes, super::FULL_BUDGET / 4) {
+                    cache.insert(key, full);
+                }
             }
             match made.sized {
                 Ok(image) => {
@@ -211,7 +257,7 @@ fn take_in(batch: Vec<Arrival>, cx: &mut App) {
             }
             if log {
                 self::log(format_args!(
-                    "card image {slot} {}px: ready {} ms after it was asked for",
+                    "card image {slot} {}px: ready {} ms after it was asked for ({source:?})",
                     wanted.1,
                     requested.elapsed().as_millis()
                 ));

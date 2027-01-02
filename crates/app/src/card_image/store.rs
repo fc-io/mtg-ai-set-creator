@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use image::RgbaImage;
 
@@ -103,8 +104,39 @@ pub fn save_disk(dir: &Path, key: &blake3::Hash, image: &RgbaImage) -> anyhow::R
     )?;
     std::io::Write::flush(&mut file)?;
     drop(file);
+    let bytes = std::fs::metadata(&tmp).map_or(0, |meta| meta.len());
     std::fs::rename(&tmp, &path)?;
+    PRUNER.wrote(dir, bytes, super::DISK_BUDGET);
     Ok(())
+}
+
+static PRUNER: Pruner = Pruner::new();
+
+/// Keeps a cache folder within its budget while the app runs, not only at
+/// the start: prunes it ([`prune_disk`]) each time another sixteenth of
+/// its budget was written, one thread at a time.
+pub struct Pruner {
+    written: AtomicU64,
+    pruning: AtomicBool,
+}
+
+impl Pruner {
+    pub const fn new() -> Self {
+        Pruner { written: AtomicU64::new(0), pruning: AtomicBool::new(false) }
+    }
+
+    /// Counts `bytes` written to `dir`, and prunes it if that's due.
+    pub fn wrote(&self, dir: &Path, bytes: u64, budget: u64) {
+        if self.written.fetch_add(bytes, Ordering::Relaxed) + bytes < budget / 16 {
+            return;
+        }
+        if self.pruning.swap(true, Ordering::Acquire) {
+            return;
+        }
+        self.written.store(0, Ordering::Relaxed);
+        prune_disk(dir, budget);
+        self.pruning.store(false, Ordering::Release);
+    }
 }
 
 /// Deletes renders saved as PNG (before December 2026; never read now),
