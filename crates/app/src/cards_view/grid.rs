@@ -77,23 +77,33 @@ pub(crate) fn card_width_for(width: Pixels) -> Pixels {
 }
 
 /// The rows of cards (numbered from the first) past those `list` draws, in
-/// the way it scrolled, once its top item changed from `top_before` (kept
-/// there): what a grid makes ahead ([`crate::card_image::ahead`]). The
-/// `rows` rows of cards are the list's items from `first_row`, of cards
-/// `card_width` wide.
+/// the way it scrolled, once its top item changed from the one in `before`
+/// (kept there with the way it scrolled), or, still on that row, once it
+/// stops after a fling ([`crate::card_image::ahead_again`]): what a grid
+/// makes ahead ([`crate::card_image::ahead`]). The `rows` rows of cards are
+/// the list's items from `first_row`, of cards `card_width` wide.
 pub(crate) fn rows_ahead(
     list: &ListState,
-    top_before: &mut Option<usize>,
+    before: &mut Option<(usize, bool)>,
     (first_row, rows): (usize, usize),
     card_width: Pixels,
     cx: &App,
 ) -> Option<std::ops::Range<usize>> {
     let top = list.logical_scroll_top().item_ix;
-    let last = top_before.replace(top).filter(|last| *last != top)?;
+    let down = match *before {
+        Some((last, _)) if last != top => top > last,
+        Some((_, down)) if crate::card_image::ahead_again(cx) => down,
+        Some(_) => return None,
+        None => {
+            *before = Some((top, true));
+            return None;
+        }
+    };
+    *before = Some((top, down));
     let row = crate::card_image::height_for(card_width) + crate::zoom::scaled(CARD_PADDING * 2. + GAP, cx);
     let beyond = |height: Pixels| (height / row).ceil().max(0.) as usize;
     let first = top.saturating_sub(first_row);
-    Some(if top > last {
+    Some(if down {
         let from = first + beyond(list.viewport_bounds().size.height + OVERDRAW);
         from.min(rows)..(from + AHEAD_ROWS).min(rows)
     } else {

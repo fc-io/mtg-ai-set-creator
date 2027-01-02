@@ -1721,6 +1721,15 @@ tens of thousands of cards:
   width grows into another step, the disk holds a thumbnail per step
   rather than per width seen, and memory one copy of the card. A card's
   tab, the previews and the deck builders keep their exact widths;
+- a card is drawn only once it has been in view for 100 ms, or at once
+  while the grid is still (no other card came into view in the 100 ms
+  before it: the grid just opened, or scrolls a row at a time). While a
+  grid flings past cards it shows what the caches have, a copy in
+  memory or its thumbnail, read on the render queue, and an outline for
+  the rest, at once; it draws nothing and writes no thumbnail for the
+  cards it passes, and the rows ahead (below) and hovering (prefetch)
+  ask for nothing to be drawn either. It draws the cards it stops at
+  once they have been in view for 100 ms;
 - the keys of cards lent as `&Card` (each holds a copy of its card) go
   once not drawn for 5 s, and those of shared cards once no one holds
   the card.
@@ -1794,7 +1803,8 @@ images are made before they are asked for (`card_image/warm.rs`):
   view, so their images are asked for before they scroll in, and once it
   scrolls to another row `card_image::ahead` makes the three rows past
   those at background priority, in the way it scrolled (from their
-  thumbnails, mostly); a collection's Cards overview does the same
+  thumbnails, mostly; mid-fling only from those, and the rest once it
+  stops); a collection's Cards overview does the same
   (`cards_view::grid::rows_ahead` says which rows, for both).
 
 An edit, an

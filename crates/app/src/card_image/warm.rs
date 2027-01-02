@@ -15,7 +15,7 @@ use gpui_kit::*;
 
 use super::cell::{bucket, height_of};
 use super::queue::{Class, Spec};
-use super::{CardImages, FULL_BUDGET, Shared, draw, keys, log, options_for, pixel_size, store};
+use super::{CardImages, FULL_BUDGET, Shared, draw, keys, log, options_for, pixel_size, store, thumbs};
 
 /// At most this many cards are warmed, in file order.
 pub(super) const WARM_CAP: usize = 1000;
@@ -34,7 +34,11 @@ pub fn prefetch<'a>(
 ) {
     let (pw, ph, _) = pixel_size(width, scale_factor);
     let opts = RenderOptions { face, ..options_for(pw) };
-    if cx.try_global::<CardImages>().is_none() {
+    let Some(images) = cx.try_global::<CardImages>() else {
+        return;
+    };
+    // The pointer over cards a grid flings under it: nothing to open.
+    if images.0.borrow().flinging() {
         return;
     }
     let (card, set, root) = (card.into().to_arc(), set.into().to_arc(), root.to_path_buf());
@@ -81,6 +85,8 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
         if let Some(queue) = &state.queue {
             queue.cancel_group(AHEAD | state.ahead_generation);
         }
+        // Asked again: not again until these came mid-fling too.
+        state.ahead_flung = false;
         state.ahead_generation += 1;
         AHEAD | state.ahead_generation
     };
@@ -102,6 +108,11 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
                 if AHEAD | state.ahead_generation != group {
                     return;
                 }
+                // Mid-fling only their thumbnails, if there are any; drawn
+                // once the grid is still ([`ahead_again`]).
+                let flinging = state.flinging();
+                state.ahead_flung = flinging;
+                let cached = state.thumbs.is_some() && thumbs::kept(cw);
                 let wanted: Vec<_> = keyed
                     .into_iter()
                     .filter(|(_, key)| {
@@ -109,6 +120,7 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
                         !state.sized.contains_key(&wanted)
                             && !state.pending.contains(&wanted)
                             && !state.failed.contains_key(key)
+                            && (!flinging || cached && !state.missed.contains(&wanted))
                     })
                     .collect();
                 wanted
@@ -119,6 +131,7 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
                         job.ahead = true;
                         job.group = group;
                         job.grid = true;
+                        job.cached_only = flinging;
                         job.bucket = (cw, ch);
                         job
                     })
@@ -130,6 +143,15 @@ pub fn ahead(cards: Vec<(Arc<Card>, Arc<SetMeta>, PathBuf)>, width: Pixels, scal
         });
     })
     .detach();
+}
+
+/// Whether a grid that didn't scroll to another row should ask [`ahead`]
+/// again: its last rows ahead came while it flung, and it is still now.
+pub fn ahead_again(cx: &App) -> bool {
+    cx.try_global::<CardImages>().is_some_and(|images| {
+        let state = images.0.borrow();
+        state.ahead_flung && !state.flinging()
+    })
 }
 
 type Ahead = (Arc<Card>, Arc<SetMeta>, PathBuf);

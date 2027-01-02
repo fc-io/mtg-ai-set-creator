@@ -59,7 +59,7 @@ pub struct CardsView {
     list_width: Pixels,
     /// The list's top item when the cards ahead were last asked for
     /// ([`grid`]'s `look_ahead`).
-    ahead_top: Option<usize>,
+    ahead_top: Option<(usize, bool)>,
     _subscriptions: Vec<Subscription>,
 }
 

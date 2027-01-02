@@ -36,6 +36,11 @@ fn fake(job: &Job) -> Arrival {
     job.arrival().with(super::job::Made::fake(image::RgbaImage::new(w, h), None, job.grid))
 }
 
+/// Moves the cache's clock `by` ahead (the grid's dwell and motion).
+fn advance(state: &mut State, by: Duration) {
+    state.test_clock += by;
+}
+
 // ---- The measurements. ----
 
 /// A set's folder on disk (set.toml and an empty art folder) and
@@ -163,6 +168,76 @@ fn five_window_widths() {
     }
 }
 
+/// A fling past 3,000 cards of a grid of 60 on screen, 24 cards a frame,
+/// eight workers taking about four frames a card, over a cold cache: the
+/// renders queued, drawn and drawn for nobody, and the thumbnails written.
+#[test]
+#[ignore = "timing; takes a few seconds"]
+fn a_fling_draws_nothing_it_passes() {
+    let lib = grid(3000, true);
+    let caches = tempfile::tempdir().unwrap();
+    let thumbs = caches.path().join("thumbs");
+    let mut state =
+        State { full: Some(store::FullImages::new(FULL_BUDGET)), thumbs: Some(thumbs.clone()), ..Default::default() };
+    let queue = queue::Queue::paused(8);
+    let (send, got) = mpsc::channel::<(usize, Arrival)>();
+    let (total, step, screen) = (lib.cards.len(), 24, 60);
+    let size = card_pixels(1200.);
+    let (mut queued, mut mid_fling, mut renders) = (0, 0, 0);
+    let mut drawn = Vec::new();
+    let mut frame = 0;
+    let started = Instant::now();
+    loop {
+        let top = (frame * step).min(total - screen);
+        let visible = top..top + screen;
+        for ix in visible.clone() {
+            let card = &lib.cards[ix];
+            let drawn = cell(&mut state, card.into(), (&lib.set).into(), &lib.root, size, &format!("g:{ix}"));
+            if let Some(job) = drawn.job {
+                queued += 1;
+                let send = send.clone();
+                let spec = queue::Spec { class: job.class, key: Some(job.key), heavy: false, group: job.group };
+                let (clock, wanted) = (job.clock.clone(), (job.key, job.size.0));
+                let ticket = queue.push(spec, clock, move || {
+                    let arrival = job.arrival();
+                    let _ = send.send((ix, arrival.with(job.run())));
+                });
+                state.tickets.insert(wanted, ticket);
+            }
+        }
+        state.keys.make_now();
+        // Eight workers, about four frames a card: two a frame.
+        for _ in 0..2 {
+            if queue.run_next().is_none() {
+                break;
+            }
+        }
+        while let Ok((ix, arrival)) = got.try_recv() {
+            if arrival.source() == Some(Source::Render) {
+                renders += 1;
+                mid_fling += usize::from(top < total - screen);
+                drawn.push(ix);
+            }
+            state.arrive(arrival);
+        }
+        state.to_drop.clear();
+        frame += 1;
+        let settled = top == total - screen && queue.len() == 0 && frame > total / step + 20;
+        if settled || frame > 3000 {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(16));
+    }
+    // Drawn for nothing: cards not on the screen the fling stopped at.
+    let wasted = drawn.iter().filter(|ix| **ix < total - screen).count();
+    println!(
+        "fling past {total} cards: {queued} jobs queued, {renders} renders ({mid_fling} while it flung), {wasted} of \
+         them for cards it passed; {} thumbnails written; {frame} frames ({} ms)",
+        files(&thumbs),
+        started.elapsed().as_millis()
+    );
+}
+
 /// The process's resident memory, in MB.
 fn resident_mb() -> u64 {
     let out = std::process::Command::new("ps").args(["-o", "rss=", "-p", &std::process::id().to_string()]).output();
@@ -237,8 +312,8 @@ fn memory_after_scrolling_through_ten_thousand_cards() {
     queue.shut_down();
 }
 
-/// Scrolling through 90,000 cards (nothing drawn: each copy made at its
-/// real size),
+/// Scrolling through 90,000 cards at a reading pace (the cache's clock
+/// moved on for each row, nothing drawn: each copy made at its real size),
 /// then back over the last 2,000: whether the memory budgets hold, and
 /// where the cards scrolled back to come from.
 #[test]
@@ -252,6 +327,7 @@ fn the_caches_hold_their_budgets_through_ninety_thousand_cards() {
     let pass = |state: &mut State, rows: Vec<usize>| {
         let (mut hits, mut made, mut most) = (0, 0, (0usize, 0usize, 0usize));
         for top in rows {
+            advance(state, Duration::from_millis(150));
             for frame in 0..2 {
                 let mut jobs = Vec::new();
                 let first = top * columns;

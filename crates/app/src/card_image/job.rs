@@ -45,6 +45,9 @@ pub(super) struct Job {
     /// One of a grid's copies ([`super::cell`]): kept as a thumbnail, its
     /// full render not kept in memory.
     pub(super) grid: bool,
+    /// Only from what the caches have (a grid flinging past the card):
+    /// never drawn.
+    pub(super) cached_only: bool,
     /// A grid's copy's ladder width and height ([`super::cell::bucket`]):
     /// its thumbnail's size; `size` for any other.
     pub(super) bucket: (u32, u32),
@@ -67,6 +70,8 @@ pub(super) enum Source {
     Thumbnail,
     Disk,
     Render,
+    /// A [`Job::cached_only`] with nothing cached.
+    Missed,
 }
 
 /// A job's result, sent to the task taking them in ([`take_in`]).
@@ -187,6 +192,10 @@ impl Job {
             }
             return Made { full: None, sized: Ok(render_image(sized)), small: true, from: Source::Thumbnail };
         }
+        if self.cached_only && self.full.is_none() {
+            let sized = Err(anyhow::anyhow!("not in the caches"));
+            return Made { full: None, sized, small: true, from: Source::Missed };
+        }
         let full_size = self.opts.size();
         let mut new_full = None;
         let mut from = Source::Memory;
@@ -224,8 +233,10 @@ impl Job {
         };
         let got_full = started.elapsed();
         let sized = store::downscale(&full, w, h);
-        // The thumbnail at the ladder width, from the full render.
+        // The thumbnail at the ladder width, from the full render; a card a
+        // grid flings past leaves nothing on disk.
         if let Some(dir) = thumbs
+            && !self.cached_only
             && !thumbs::has(dir, &self.key, bw)
         {
             let copy = if (bw, bh) == (w, h) { None } else { Some(store::downscale(&full, bw, bh)) };
@@ -327,6 +338,11 @@ impl State {
             return out;
         };
         let source = made.from;
+        if source == Source::Missed {
+            // Drawn once the grid stops there.
+            self.missed.insert(wanted);
+            return out;
+        }
         if let (Some(full), Some(cache), false) = (made.full, self.full.as_mut(), made.small) {
             cache.insert(key, full);
         }

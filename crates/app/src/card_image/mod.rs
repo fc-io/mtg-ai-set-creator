@@ -57,7 +57,7 @@ use keys::KEY_FRESH;
 pub use keys::Shared;
 use stand_in::failed_card;
 pub use stand_in::skeleton;
-pub use warm::{ahead, prefetch, prefetch_file, warm};
+pub use warm::{ahead, ahead_again, prefetch, prefetch_file, warm};
 
 /// Full renders kept in memory: about 30 at 2× or 120 at 1×.
 const FULL_BUDGET: usize = 384 << 20;
@@ -154,6 +154,24 @@ struct State {
     /// How many times views were asked to draw again, for the
     /// measurements.
     redraws: u64,
+    /// Since when each grid card in view has been ([`cell`]).
+    seen: HashMap<SharedString, cell::Seen>,
+    /// When each grid view's frames brought cards into view.
+    motion: HashMap<EntityId, cell::Motion>,
+    /// When a grid last flung past a card it didn't draw.
+    flung: Option<Instant>,
+    /// Grid views that will be drawn again once their cards have been in
+    /// view long enough.
+    dwelling: HashSet<EntityId>,
+    /// Copies whose thumbnail wasn't there, lately: asked for again only
+    /// to be drawn.
+    missed: HashSet<SizedKey>,
+    /// Whether [`ahead`]'s last cards came while a grid was flinging: then
+    /// the grid asks again once it is still ([`ahead_again`]).
+    ahead_flung: bool,
+    /// Added to the cache's clock ([`State::now`]).
+    #[cfg(test)]
+    test_clock: Duration,
 }
 
 /// Makes every view ask the files for its cache key again: the watcher
@@ -374,7 +392,7 @@ fn view_opts(
         let make_keys = state.keys.start_making();
         (drawn, std::mem::take(&mut state.to_drop), make_keys)
     };
-    let cell::Drawn { shown, job, hold } = drawn;
+    let cell::Drawn { shown, job, hold, dwell } = drawn;
     for old in to_drop {
         cx.drop_image(old, Some(window));
     }
@@ -392,6 +410,19 @@ fn view_opts(
             cx.update(|cx| {
                 if let Some(images) = cx.try_global::<CardImages>() {
                     images.0.borrow_mut().holding.remove(&view);
+                }
+                redraw(cx, [view]);
+            });
+        })
+        .detach();
+    }
+    if let Some(dwell) = dwell {
+        // Draw again once the cards waiting have been in view long enough.
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(dwell).await;
+            cx.update(|cx| {
+                if let Some(images) = cx.try_global::<CardImages>() {
+                    images.0.borrow_mut().dwelling.remove(&view);
                 }
                 redraw(cx, [view]);
             });
@@ -480,6 +511,7 @@ impl State {
             ahead: false,
             group: 0,
             grid: false,
+            cached_only: false,
             bucket: size,
         }
     }
@@ -551,6 +583,8 @@ impl State {
         self.failed.retain(|_, failed| now - failed.at < FAILED_KEPT);
         let pending = &self.pending;
         self.watchers.retain(|wanted, _| pending.contains(wanted));
+        let clock = self.now();
+        self.sweep_motion(clock);
         self.keys.sweep(now, SLOT_KEPT);
         // A clock a queued job holds stays, so the job can tell it's stale.
         self.clocks.retain(|_, clock| Arc::strong_count(clock) > 1 || clock.age() < SLOT_KEPT);
@@ -646,6 +680,17 @@ impl State {
         waiting.last = now;
         waiting.draws += 1;
         now - waiting.since
+    }
+
+    /// [`State::wait`], at least `least` long: a grid's card passed in a
+    /// fling shows its outline at once.
+    fn wait_at_least(&mut self, slot: &SharedString, least: Duration) -> Duration {
+        self.wait(slot);
+        let waiting = self.waiting.get_mut(slot).expect("just noted");
+        if waiting.last - waiting.since < least {
+            waiting.since = waiting.last - least;
+        }
+        waiting.last - waiting.since
     }
 
     /// Makes `slot` show `key`. What it showed before leaves the GPU unless

@@ -76,7 +76,7 @@ pub struct FormatCards {
     list_width: Pixels,
     /// The list's top item when the cards ahead were last asked for
     /// ([`Self::look_ahead`]).
-    ahead_top: Option<usize>,
+    ahead_top: Option<(usize, bool)>,
     /// The heading or the filter row may have changed height: measure
     /// them again when next drawn. Not every frame: a scroll draws the
     /// view again, and a measure makes the list lay out every row anew.

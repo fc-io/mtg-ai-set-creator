@@ -2,24 +2,33 @@
 //! ([`State::cell`]): its key, the copy it shows or what stands in for it,
 //! and the job to start, if any.
 //!
-//! A grid's card ([`Cell::grid`]: the Cards overviews, with hundreds or
-//! tens of thousands of cards) is drawn, and its thumbnail kept
-//! ([`super::thumbs`]), at the smallest [`LADDER`] width at or above its
-//! width on screen ([`bucket`]); its copy on screen is made at its exact
-//! width, from the full render when it was just drawn, else from that
-//! thumbnail (or one a step or two wider), scaled smoothly. A window
-//! resized, a pane split or a zoom step draws a card again only when its
-//! width grows into another step, the disk holds a card's thumbnail per
-//! step rather than per width it was seen at, and memory one copy of it.
+//! A grid's views ([`Cell::grid`]: the Cards overviews, with hundreds or
+//! tens of thousands of cards) differ in two ways:
+//!
+//! - a card is drawn, and its thumbnail kept ([`super::thumbs`]), at the
+//!   smallest [`LADDER`] width at or above its width on screen
+//!   ([`bucket`]); its copy on screen is made at its exact width, from the
+//!   full render when it was just drawn, else from that thumbnail (or one
+//!   a step or two wider), scaled smoothly. A window resized, a pane split
+//!   or a zoom step draws a card again only when its width grows into
+//!   another step, the disk holds a card's thumbnail per step rather than
+//!   per width it was seen at, and memory one copy of it;
+//! - a card is drawn only once it has been in view for [`DWELL`], or at
+//!   once when the grid isn't scrolling (no other card came into view in
+//!   the [`DWELL`] before it: the grid opened, or scrolls slowly). While a
+//!   grid flings past cards it shows what the caches have (a copy in memory
+//!   or its thumbnail on disk, [`super::thumbs`]) and an outline for the
+//!   rest, and draws and writes nothing for them.
 
+use std::collections::VecDeque;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use card::{Card, SetMeta};
 use card_render::RenderOptions;
 use gpui_kit::{EntityId, SharedString};
 
-use super::{HOLD, Job, RETRY_FAILED, Shared, Shown, State, options_for, queue, turn};
+use super::{HOLD, Job, RETRY_FAILED, Shared, Shown, State, options_for, queue, thumbs, turn};
 
 /// The widths in device pixels a grid's copies are made at: about a tenth
 /// apart, and the full render's own 744 and 1488 (a copy as wide as the
@@ -47,6 +56,11 @@ pub(super) fn height_of(width: u32) -> u32 {
     (width as f32 * layout.height as f32 / layout.width as f32).round() as u32
 }
 
+/// How long a card must be in view before a scrolling grid draws it.
+pub(super) const DWELL: Duration = Duration::from_millis(100);
+/// Cards coming into view within this of each other came in one frame.
+const SAME_FRAME: Duration = Duration::from_millis(12);
+
 /// A view of a card, as drawn this frame.
 pub(super) struct Cell<'a> {
     pub card: Shared<'a, Card>,
@@ -69,9 +83,74 @@ pub(super) struct Drawn {
     pub job: Option<Job>,
     /// Draw the view again after this, to show its outline.
     pub hold: Option<Duration>,
+    /// Draw the view again after this: a card it shows waits to be drawn
+    /// until it has been in view for [`DWELL`].
+    pub dwell: Option<Duration>,
+}
+
+/// Since when a grid's card has been in view, and whether the grid was
+/// still then.
+pub(super) struct Seen {
+    since: Instant,
+    last: Instant,
+    calm: bool,
+}
+
+/// When a grid view's frames brought cards into view, the last [`DWELL`].
+#[derive(Default)]
+pub(super) struct Motion {
+    frames: VecDeque<Instant>,
 }
 
 impl State {
+    /// The cache's clock: the time, moved on in tests.
+    pub(super) fn now(&self) -> Instant {
+        #[cfg(test)]
+        return Instant::now() + self.test_clock;
+        #[cfg(not(test))]
+        Instant::now()
+    }
+
+    /// Whether a grid has been flinging past cards just now (cards came
+    /// into view while others had, within [`DWELL`]): hovering the cards it
+    /// scrolls under the pointer prefetches nothing then.
+    pub(super) fn flinging(&self) -> bool {
+        self.flung.is_some_and(|at| self.now() - at < DWELL)
+    }
+
+    /// Notes that grid `view` draws `slot` now: whether it may be drawn
+    /// (in view for [`DWELL`], or it came into view while the grid was
+    /// still), and since when it has been in view.
+    fn settled(&mut self, slot: &SharedString, view: EntityId, now: Instant) -> (bool, Instant) {
+        if let Some(seen) = self.seen.get_mut(slot)
+            && now - seen.last <= DWELL
+        {
+            seen.last = now;
+            return (seen.calm || now - seen.since >= DWELL, seen.since);
+        }
+        let motion = self.motion.entry(view).or_default();
+        while motion.frames.front().is_some_and(|at| now - *at > DWELL) {
+            motion.frames.pop_front();
+        }
+        // Still if no earlier frame of the last DWELL brought cards in.
+        let calm = motion.frames.iter().all(|at| now - *at < SAME_FRAME);
+        if motion.frames.back().is_none_or(|at| now - *at >= SAME_FRAME) {
+            motion.frames.push_back(now);
+        }
+        if !calm {
+            self.flung = Some(now);
+        }
+        self.seen.insert(slot.clone(), Seen { since: now, last: now, calm });
+        (calm, now)
+    }
+
+    /// Forgets the grids' cards out of view and views that stopped.
+    pub(super) fn sweep_motion(&mut self, now: Instant) {
+        self.seen.retain(|_, seen| now - seen.last <= DWELL * 4);
+        self.motion.retain(|_, motion| motion.frames.back().is_some_and(|at| now - *at <= DWELL));
+        self.missed.clear();
+    }
+
     /// What `cell` draws now, and the job to start for it.
     pub(super) fn cell(&mut self, cell: Cell) -> Drawn {
         let Cell { card, set, root, mut opts, size: (pw, ph), turns, slot, view, grid } = cell;
@@ -80,11 +159,14 @@ impl State {
         // width, its copy made at its own; any other card at its own.
         let (cw, ch) = if grid { (bucket(pw), height_of(bucket(pw))) } else { (pw, ph) };
         opts.scale = options_for(cw).scale;
+        let now = self.now();
+        let (settled, since) = if grid { self.settled(&slot, view, now) } else { (true, now) };
         let clock = self.clock(view);
         let set_id = self.keys.sets.id(set, root);
         let epoch = self.files_epoch;
         let key = self.keys.key_for(&slot, card, set_id, &opts, epoch, Some(view));
         let mut job = None;
+        let mut deferred = false;
         let image = if let Some(key) = key {
             let wanted = (key, pw);
             if let Some(ticket) = self.tickets.get(&wanted) {
@@ -103,16 +185,24 @@ impl State {
                 if !exact {
                     self.watch(wanted, view);
                 }
-                let start = !exact
+                let free = !exact
                     && !self.pending.contains(&wanted)
                     && !self.busy.contains(&slot)
                     && self.failed.get(&key).is_none_or(|failed| failed.at.elapsed() > RETRY_FAILED);
-                if start && let Some((set, root)) = self.keys.sets.get(set_id) {
+                deferred = !exact && !settled;
+                // While it flings past: its thumbnail if it has one, nothing drawn.
+                let cached_only =
+                    deferred && self.thumbs.is_some() && thumbs::kept(cw) && !self.missed.contains(&wanted);
+                if free
+                    && (settled || cached_only)
+                    && let Some((set, root)) = self.keys.sets.get(set_id)
+                {
                     self.pending.insert(wanted);
                     self.busy.insert(slot.clone());
                     let what = (card.to_arc(), set, root);
                     let mut new = self.job(key, opts, (pw, ph), what, slot.clone(), queue::Class::View, Some(clock));
                     new.grid = grid;
+                    new.cached_only = !settled;
                     new.bucket = (cw, ch);
                     job = Some(new);
                 }
@@ -122,6 +212,11 @@ impl State {
             // Its key is being made: what it showed, meanwhile.
             self.slots.get(&slot).and_then(|old| self.sized.get(old)).map(|sized| sized.image.clone())
         };
+        // One timer a view, to draw the cards waiting once they may be.
+        let mut dwell = None;
+        if deferred && self.dwelling.insert(view) {
+            dwell = Some((since + DWELL).saturating_duration_since(now) + Duration::from_millis(2));
+        }
         let mut hold = None;
         let shown = match image {
             Some(image) if !turns.is_multiple_of(4) => {
@@ -131,6 +226,8 @@ impl State {
             Some(image) => Shown::Image(image, self.arrived(&slot, pw)),
             None => match key.and_then(|key| self.failed.get(&key)) {
                 Some(failed) => Shown::Failed(failed.message.clone()),
+                // Passed in a fling: its outline at once.
+                None if deferred => Shown::Waiting(self.wait_at_least(&slot, HOLD)),
                 None => {
                     let waited = self.wait(&slot);
                     // One timer a view, to draw its outlines when their hold is over.
@@ -141,7 +238,7 @@ impl State {
                 }
             },
         };
-        Drawn { shown, job, hold }
+        Drawn { shown, job, hold, dwell }
     }
 }
 

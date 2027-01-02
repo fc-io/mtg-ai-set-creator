@@ -8,7 +8,7 @@ use image::RgbaImage;
 
 use super::keys::KEYS_KEPT;
 use super::{
-    FULL_BUDGET, KEY_FRESH, SLOT_KEPT, SYNC_BUDGET, Shared, State, catching, closest_larger, render_image, store,
+    FULL_BUDGET, KEY_FRESH, SLOT_KEPT, SYNC_BUDGET, Shared, Shown, State, catching, closest_larger, render_image, store,
 };
 
 fn state_with_full(key: blake3::Hash, width: u32) -> State {
@@ -323,6 +323,74 @@ fn grid_set() -> (tempfile::TempDir, Arc<card::SetMeta>, Vec<Arc<card::Card>>) {
     (dir, set, cards)
 }
 
+/// A grid that is still (just opened) draws its cards at once; one flinging
+/// past cards draws none of them, shows their outline at once, and draws
+/// the ones it stops at once they have been in view for a moment.
+#[test]
+fn a_grid_draws_the_cards_it_stops_at_not_those_it_flings_past() {
+    use super::cell::DWELL;
+    let (dir, set, cards) = grid_set();
+    let root = dir.path();
+    let mut state = State::default();
+    let size = (352, 491);
+    let frame = |state: &mut State, rows: std::ops::Range<usize>| -> Vec<super::cell::Drawn> {
+        let drawn = rows
+            .flat_map(|ix| ix * 6..ix * 6 + 6)
+            .map(|ix| grid_cell(state, &cards[ix], &set, root, size, &format!("g:{ix}")));
+        let drawn: Vec<_> = drawn.collect();
+        state.keys.make_now();
+        state.test_clock += Duration::from_millis(16);
+        drawn
+    };
+    // Opened: the first row, then (its keys made) drawn at once.
+    frame(&mut state, 0..1);
+    let jobs = frame(&mut state, 0..1).into_iter().filter(|drawn| drawn.job.is_some()).count();
+    assert_eq!(jobs, 6, "a still grid draws at once");
+    assert!(!state.flinging());
+    // A fling: a new row each frame, none drawn.
+    for row in 1..6 {
+        frame(&mut state, row..row + 1);
+        let drawn = frame(&mut state, row..row + 1);
+        assert!(drawn.iter().all(|drawn| drawn.job.is_none()), "row {row} drawn mid-fling");
+        assert!(drawn.iter().all(|drawn| matches!(drawn.shown, Shown::Waiting(waited) if waited >= super::HOLD)));
+        assert!(drawn.iter().any(|drawn| drawn.dwell.is_some()) || row > 1, "a timer to draw them once they may be");
+    }
+    assert!(state.flinging());
+    // It stops at the last row: drawn once it has been in view for a moment.
+    state.test_clock += DWELL;
+    let jobs = frame(&mut state, 5..6).into_iter().filter(|drawn| drawn.job.is_some()).count();
+    assert_eq!(jobs, 6);
+    assert!(!state.flinging());
+    // Scrolling slowly, a row at a time: each drawn at once.
+    for row in 6..8 {
+        state.test_clock += DWELL * 2;
+        frame(&mut state, row..row + 1);
+        let jobs = frame(&mut state, row..row + 1).into_iter().filter(|drawn| drawn.job.is_some()).count();
+        assert_eq!(jobs, 6, "row {row}");
+    }
+}
+
+/// Mid-fling a card with a thumbnail on disk asks only for that, never to
+/// be drawn; one without has nothing asked for until the grid stops.
+#[test]
+fn mid_fling_only_thumbnails_are_read() {
+    let (dir, set, cards) = grid_set();
+    let root = dir.path();
+    let mut state = State { thumbs: Some(dir.path().join("thumbs")), ..Default::default() };
+    let size = (352, 491);
+    for row in 0..3 {
+        for (ix, card) in cards.iter().enumerate().skip(row * 6).take(6) {
+            grid_cell(&mut state, card, &set, root, size, &format!("g:{ix}"));
+        }
+        state.keys.make_now();
+        state.test_clock += Duration::from_millis(16);
+    }
+    let drawn = grid_cell(&mut state, &cards[13], &set, root, size, "g:13");
+    let job = drawn.job.expect("its thumbnail asked for");
+    assert!(job.cached_only && job.grid);
+    assert_eq!(job.run().from, super::job::Source::Missed, "no thumbnail: nothing drawn");
+}
+
 /// A grid's card is drawn once per ladder width and its thumbnail kept at
 /// that width; a window resized makes each card's copy at its exact width
 /// from the thumbnail (or one a step or two wider), without drawing it
@@ -338,7 +406,8 @@ fn a_resized_grid_makes_its_copies_from_the_ladder_thumbnails() {
     let card = &cards[0];
     let draw = |state: &mut State, width: u32| -> Source {
         let size = (width, height_of(width));
-        // Asked for at once, once its key is made.
+        // The grid is still: asked for at once, once its key is made.
+        state.test_clock += Duration::from_millis(300);
         let mut job = grid_cell(state, card, &set, root, size, "g:0").job;
         if job.is_none() {
             state.keys.make_now();
