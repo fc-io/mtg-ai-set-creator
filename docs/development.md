@@ -248,7 +248,14 @@ holds what it adds. Where the two differ:
   and Collection overview are virtual rows (`Virtual::FormatCards`,
   `Virtual::Decks`); the latter (`constructed_view/decks_overview.rs`) counts
   with `DeckFacts`, as the agent does, and is read again whenever
-  `take_library` has the library anew.
+  `take_library` has the library anew (when only `sets.toml` changed, only
+  if its decks' summaries or its collection did).
+- The library is read again (`read_library`: the sets, the collections, and
+  each deck summed up against only the cards it names, `Library::all_decks`)
+  at once after an action here (`library_edited`), and in the background
+  when its files change or a Magic set comes (`constructed/reads.rs`): one
+  read at a time, and while only sets come, at most every 2 s and once
+  after the last. An import never waits for it.
 - Game tabs, **Game Lobby** and **Active Games** are in
   `workspace/games.rs`, for the library's games and for a set's: a
   `GamePlace` each, one (the library) in Constructed, one per added set in

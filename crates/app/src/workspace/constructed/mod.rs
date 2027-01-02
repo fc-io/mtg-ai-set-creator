@@ -64,6 +64,9 @@ mod magic_tests;
 #[cfg(test)]
 mod overview_tests;
 pub(super) mod play_menu;
+mod reads;
+#[cfg(test)]
+mod reads_tests;
 #[cfg(test)]
 mod reviews_tests;
 #[cfg(feature = "screenshot")]
@@ -162,7 +165,8 @@ pub(super) struct Constructed {
     agent_told: Option<Became>,
     /// The tree row a card dragged from an overview is over.
     card_over: Option<PathBuf>,
-    reading: Option<Task<()>>,
+    /// Reading the library again in the background.
+    reads: reads::Reads,
 }
 
 /// What the sidebar lists: the sets, the collections and their decks; and
@@ -211,7 +215,7 @@ impl Workspace {
             agent_runs: Default::default(),
             agent_told: None,
             card_over: None,
-            reading: None,
+            reads: Default::default(),
         };
         let mut workspace =
             Self::build(root, backend, WorkspaceKind::Constructed, Some(Box::new(constructed)), window, cx);
@@ -596,7 +600,7 @@ impl Workspace {
     fn deck_event(&mut self, view: &Entity<DeckView>, event: &DeckEvent, window: &mut Window, cx: &mut Context<Self>) {
         match event {
             DeckEvent::Changed => {
-                self.read_library_soon(cx);
+                self.read_library_soon(false, cx);
                 cx.emit(ConstructedEvent::Library);
             }
             DeckEvent::EditCard(path) => cx.emit(ConstructedEvent::Open(path.clone())),
@@ -630,14 +634,38 @@ impl Workspace {
     pub(crate) fn library_edited(&mut self, cx: &mut Context<Self>) {
         let Some(library) = self.library().cloned() else { return };
         let read = read_library(&library);
-        self.take_library(read, cx);
+        if let Some(constructed) = self.constructed.as_mut() {
+            constructed.reads.read_now();
+        }
+        self.take_library(read, false, cx);
         cx.emit(ConstructedEvent::Library);
     }
 
-    fn take_library(&mut self, (sets, collections, decks, choices): LibraryRead, cx: &mut Context<Self>) {
+    /// What was read of the library, taken in. `sets_only` when no file but
+    /// `sets.toml` changed since the last read: a Decks tab reads its decks
+    /// again only if their summaries or its collection changed.
+    fn take_library(
+        &mut self,
+        (sets, collections, decks, choices): LibraryRead,
+        sets_only: bool,
+        cx: &mut Context<Self>,
+    ) {
         let Some(constructed) = self.constructed.as_mut() else { return };
         let changed = constructed.collections != collections;
-        (constructed.sets, constructed.collections, constructed.decks) = (sets, collections, decks);
+        let old_collections = std::mem::replace(&mut constructed.collections, collections);
+        let old_decks = std::mem::replace(&mut constructed.decks, decks);
+        constructed.sets = sets;
+        // The collections whose Decks tabs have nothing new to show.
+        let now: &Constructed = constructed;
+        let same = |folder: &String| {
+            let collection = |list: &[Collection]| list.iter().find(|c| &c.folder == folder).cloned();
+            collection(&old_collections) == collection(&now.collections)
+                && old_decks.get(folder) == now.decks.get(folder)
+        };
+        let unchanged: HashSet<String> = match sets_only {
+            true => now.collections.iter().map(|c| c.folder.clone()).filter(same).collect(),
+            false => HashSet::new(),
+        };
         for (folder, filters) in &constructed.filters {
             // One renamed or deleted is on its way to its new name, or out.
             if let Some(sets) = choices.get(folder)
@@ -665,26 +693,15 @@ impl Workspace {
             self.collections_changed(cx);
         }
         for item in self.all_items() {
-            if let TabItem::Decks(view) = item {
+            if let TabItem::Decks(view) = item
+                && !unchanged.contains(view.read(cx).folder())
+            {
                 view.update(cx, |view, cx| view.reload(cx));
             }
         }
         self.refresh_entries_soon(cx);
         self.reload_archive_view(cx);
         cx.notify();
-    }
-
-    /// Reads the library again in the background.
-    fn read_library_soon(&mut self, cx: &mut Context<Self>) {
-        let Some(library) = self.library().cloned() else { return };
-        let task = cx.background_spawn(async move { read_library(&library) });
-        let reading = cx.spawn(async move |this, cx| {
-            let read = task.await;
-            this.update(cx, |this, cx| this.take_library(read, cx)).ok();
-        });
-        if let Some(constructed) = self.constructed.as_mut() {
-            constructed.reading = Some(reading);
-        }
     }
 
     /// Files of the library changed (Play Mode's watcher, another window,
@@ -697,7 +714,8 @@ impl Workspace {
                 self.github_edited(&root, cx);
             }
         }
-        self.read_library_soon(cx);
+        let sets_only = self.library().is_some_and(|library| reads::sets_only(library.root(), paths));
+        self.read_library_soon(sets_only, cx);
         let tabs: Vec<_> = self.all_items().filter_map(TabItem::as_card).cloned().collect();
         for tab in tabs {
             tab.update(cx, |tab, cx| tab.reload_from_disk(window, cx));

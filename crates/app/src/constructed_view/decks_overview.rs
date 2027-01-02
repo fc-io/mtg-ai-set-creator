@@ -194,6 +194,9 @@ pub struct DecksOverview {
     loading: Option<Task<()>>,
     polling: Option<Task<()>>,
     drawn: Option<std::time::Instant>,
+    /// Tests only: how many times it read its decks.
+    #[cfg(test)]
+    pub(crate) reloads: usize,
 }
 
 impl EventEmitter<OpenDeck> for DecksOverview {}
@@ -213,6 +216,8 @@ impl DecksOverview {
             loading: None,
             polling: None,
             drawn: None,
+            #[cfg(test)]
+            reloads: 0,
         };
         view.reload(cx);
         view
@@ -241,6 +246,10 @@ impl DecksOverview {
 
     /// Reads the decks again, off the main thread.
     pub(crate) fn reload(&mut self, cx: &mut Context<Self>) {
+        #[cfg(test)]
+        {
+            self.reloads += 1;
+        }
         let (library, folder, pool) = (self.library.clone(), self.folder.clone(), self.pool.clone());
         let task = cx.background_spawn(async move { read(&library, &folder, pool) });
         self.loading = Some(cx.spawn(async move |this, cx| {

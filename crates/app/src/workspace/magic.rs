@@ -52,6 +52,8 @@ pub(super) struct Magic {
     waiting: Vec<Waiting>,
     /// Whether it hears of sets that come.
     listening: bool,
+    /// What the status bar last said of them.
+    status: Option<String>,
 }
 
 /// What is said of a set whose art is still to come.
@@ -146,8 +148,15 @@ impl Workspace {
                     cx.notify();
                 }
             }));
-            // Its progress, in the status bar.
-            self._subscriptions.push(cx.observe(&jobs, |_, _, cx| cx.notify()));
+            // Its progress, in the status bar: drawn again when it says
+            // something new, not at every tick of the downloads.
+            self._subscriptions.push(cx.observe(&jobs, |this, _, cx| {
+                let status = crate::magic_set::jobs::status(cx);
+                if status != this.magic.status {
+                    this.magic.status = status;
+                    cx.notify();
+                }
+            }));
         }
     }
 
@@ -264,7 +273,17 @@ impl Workspace {
                 added.notes.iter().take(3).cloned().collect::<Vec<_>>().join("; ")
             ));
         }
+        // In Constructed the picker lists it once the library is read again
+        // ([`Self::set_came`]), not at each set of an import.
+        let refresh = !self.is_constructed() || result.is_err();
         self.magic_said(result, cx);
+        if refresh {
+            self.refresh_magic_dialog(cx);
+        }
+    }
+
+    /// The picker, if open, lists the sets on this computer as they are now.
+    pub(super) fn refresh_magic_dialog(&mut self, cx: &mut Context<Self>) {
         if let Some(dialog) = self.magic.dialog.clone() {
             let own = self.own_sets();
             let editing = dialog.read(cx).editing().map(str::to_owned);
@@ -290,7 +309,8 @@ impl Workspace {
         };
         let Some(library) = self.library().cloned() else { return Ok(said) };
         let code = library.know_set(&own.path, &own.name, &own.code)?;
-        self.library_edited(cx);
+        // Read again in the background: an import goes on with its next set.
+        self.set_came(cx);
         let (mine, rest) = std::mem::take(&mut self.magic.waiting).into_iter().partition(|w| w.scryfall == scryfall);
         self.magic.waiting = rest;
         let mine: Vec<Waiting> = mine;
@@ -317,10 +337,6 @@ impl Workspace {
                     said.push_str(&format!(" {} now its cards.", crate::ui::count(linked, "name is", "names are")));
                 }
             }
-        }
-        // The open decks have the set now, not at their next look around.
-        for (_, view) in self.open_deck_views() {
-            view.update(cx, |view, cx| view.poll_now(cx));
         }
         Ok(said)
     }
