@@ -19,6 +19,8 @@ use crate::agent::mana_text;
 pub(super) struct Cache {
     names: Option<Arc<LinkNames>>,
     messages: HashMap<usize, (SharedString, String)>,
+    /// The answer streaming in, with the names it was linked with.
+    pending: (Option<Arc<LinkNames>>, card_links::Streaming),
 }
 
 impl AgentPanel {
@@ -45,10 +47,16 @@ impl AgentPanel {
         markdown
     }
 
-    /// The answer streaming in, linked (not kept: it changes each frame).
+    /// The answer streaming in, linked: as [`Self::linked_markdown`], its
+    /// whole lines made once ([`card_links::Streaming`]).
     pub(super) fn linked_pending(&self, text: &str, cx: &App) -> String {
         let names = self.link_names(cx).unwrap_or_default();
-        mana_text::to_markdown(&card_links::linkify(text, &names), false)
+        let (known, streaming) = &mut self.links.borrow_mut().pending;
+        if !known.as_ref().is_some_and(|known| Arc::ptr_eq(known, &names)) {
+            *known = Some(names.clone());
+            *streaming = card_links::Streaming::default();
+        }
+        streaming.markdown(text, &names)
     }
 }
 

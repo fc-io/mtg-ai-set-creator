@@ -356,27 +356,88 @@ fn folded_with_offsets(text: &str) -> (String, Vec<usize>) {
 /// they are; a Markdown link to a set file is pointed at it.
 pub fn linkify(text: &str, names: &LinkNames) -> String {
     let mut out = String::with_capacity(text.len() + text.len() / 4);
-    let mut fence: Option<&str> = None;
+    let mut lines = Lines::default();
     for (n, line) in text.split('\n').enumerate() {
         if n > 0 {
             out.push('\n');
         }
+        lines.line(line, names, &mut out);
+    }
+    out
+}
+
+/// An answer streaming in, as [`super::mana_text::to_markdown`] of it
+/// [`linkify`]d: its whole lines made once, with what is between them (in
+/// fenced code or not), so each new look at it makes only the line still
+/// coming, however long the answer is.
+#[derive(Default)]
+pub struct Streaming {
+    /// The text of the whole lines, each with its `\n`.
+    done: String,
+    links: Lines,
+    marks: Option<super::mana_text::Lines>,
+    /// Their Markdown, each line with its break.
+    markdown: String,
+}
+
+impl Streaming {
+    /// `text` linked with `names` as Markdown: the lines of it this has
+    /// made already taken as they are, while `text` goes on from them (else
+    /// made anew).
+    pub fn markdown(&mut self, text: &str, names: &LinkNames) -> String {
+        use super::mana_text::Lines as Marks;
+        if !text.starts_with(self.done.as_str()) {
+            *self = Streaming::default();
+        }
+        let marks = self.marks.get_or_insert(Marks::new(false));
+        let whole = text.rfind('\n').map_or(0, |at| at + 1);
+        if whole > self.done.len() {
+            for line in text[self.done.len()..whole - 1].split('\n') {
+                let mut linked = String::new();
+                self.links.line(line, names, &mut linked);
+                let (line, breaks) = marks.line(&linked);
+                self.markdown.push_str(&line);
+                self.markdown.push_str(Marks::end(&line, breaks));
+            }
+            self.done.push_str(&text[self.done.len()..whole]);
+        }
+        let mut linked = String::new();
+        self.links.clone().line(&text[whole..], names, &mut linked);
+        let mut after = *marks;
+        let (coming, _) = after.line(&linked);
+        let mut out = String::with_capacity(self.markdown.len() + coming.len());
+        out.push_str(&self.markdown);
+        out.push_str(&coming);
+        out
+    }
+}
+
+/// [`linkify`] a line at a time, for a text that grows (an answer streaming
+/// in): the lines done stay done, and what is between them (in fenced code
+/// or not) is kept here.
+#[derive(Clone, Debug, Default)]
+pub struct Lines {
+    fence: Option<&'static str>,
+}
+
+impl Lines {
+    /// `line` (without its `\n`) linked onto `out`.
+    pub fn line(&mut self, line: &str, names: &LinkNames, out: &mut String) {
         let trimmed = line.trim_start();
-        match fence {
+        match self.fence {
             Some(marker) => {
                 if trimmed.starts_with(marker) {
-                    fence = None;
+                    self.fence = None;
                 }
                 out.push_str(line);
             }
             None if trimmed.starts_with("```") || trimmed.starts_with("~~~") => {
-                fence = Some(&trimmed[..3]);
+                self.fence = Some(if trimmed.starts_with("```") { "```" } else { "~~~" });
                 out.push_str(line);
             }
-            None => linkify_line(line, names, &mut out),
+            None => linkify_line(line, names, out),
         }
     }
-    out
 }
 
 /// One line outside fenced code.

@@ -40,16 +40,43 @@ pub fn symbol_img(text: &str) -> Option<Arc<Image>> {
 /// text (the user's messages, errors, diffs) is escaped, so nothing in it
 /// is taken as Markdown; otherwise symbols in code are left alone.
 pub fn to_markdown(text: &str, literal: bool) -> String {
-    let mut lines: Vec<(String, bool)> = Vec::new();
-    let mut fenced = false;
-    for line in text.split('\n') {
-        if !literal && line.trim_start().starts_with("```") {
-            fenced = !fenced;
-            lines.push((line.to_string(), false));
-        } else if fenced {
-            lines.push((line.to_string(), false));
-        } else if literal {
-            lines.push((markdown_line(line, true), true));
+    let mut lines = Lines::new(literal);
+    let mut out = String::new();
+    let mut parts = text.split('\n').peekable();
+    while let Some(line) = parts.next() {
+        let (line, breaks) = lines.line(line);
+        out.push_str(&line);
+        if parts.peek().is_some() {
+            out.push_str(Lines::end(&line, breaks));
+        }
+    }
+    out
+}
+
+/// [`to_markdown`] a line at a time, for a text that grows (an answer
+/// streaming in): whether the lines so far left it in fenced code is kept
+/// here.
+#[derive(Clone, Copy, Debug)]
+pub struct Lines {
+    literal: bool,
+    fenced: bool,
+}
+
+impl Lines {
+    pub fn new(literal: bool) -> Lines {
+        Lines { literal, fenced: false }
+    }
+
+    /// `line` (without its `\n`) as Markdown, and whether its break is a
+    /// hard one ([`Self::end`]).
+    pub fn line(&mut self, line: &str) -> (String, bool) {
+        if !self.literal && line.trim_start().starts_with("```") {
+            self.fenced = !self.fenced;
+            (line.to_string(), false)
+        } else if self.fenced {
+            (line.to_string(), false)
+        } else if self.literal {
+            (markdown_line(line, true), true)
         } else {
             // Symbols outside `code` only.
             let line = line
@@ -58,18 +85,15 @@ pub fn to_markdown(text: &str, literal: bool) -> String {
                 .map(|(i, part)| if i % 2 == 0 { markdown_line(part, false) } else { part.to_string() })
                 .collect::<Vec<_>>()
                 .join("`");
-            lines.push((line, true));
+            (line, true)
         }
     }
-    let mut out = String::new();
-    for (i, (line, breaks)) in lines.iter().enumerate() {
-        out.push_str(line);
-        if i + 1 < lines.len() {
-            // Two spaces: a hard line break, as the text had.
-            out.push_str(if *breaks && !line.trim().is_empty() { "  \n" } else { "\n" });
-        }
+
+    /// What follows a line made by [`Self::line`] when another comes after
+    /// it: two spaces for a hard line break, as the text had.
+    pub fn end(line: &str, breaks: bool) -> &'static str {
+        if breaks && !line.trim().is_empty() { "  \n" } else { "\n" }
     }
-    out
 }
 
 /// One line: symbols as images, the rest escaped when `literal`.

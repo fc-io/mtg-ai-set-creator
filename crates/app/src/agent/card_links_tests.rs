@@ -145,3 +145,61 @@ fn a_link_url_names_its_file() {
     assert_eq!(target("mtg-open:card/x.toml"), Some("card/x.toml"));
     assert_eq!(target("https://example.com"), None);
 }
+
+/// An answer streaming in is linked as the whole of it would be, at every
+/// length it has on its way, fenced code and all, and anew when it starts
+/// over.
+#[test]
+fn an_answer_streaming_in_is_linked_as_the_whole_of_it() {
+    use crate::agent::mana_text::to_markdown;
+    let names = names();
+    let text = "Add Giant of Hesterslid and an Island.\n\nIt costs {2}{R}:  \n```toml\nname = \"Island\"\n```\n\
+                ~~~\nIsland {G}\n~~~\nThen `Island` and Island again, {W}{U}.\n   \nDelver of Secrets, last";
+    let mut streaming = super::Streaming::default();
+    for end in (0..=text.len()).filter(|&end| text.is_char_boundary(end)) {
+        let shown = &text[..end];
+        assert_eq!(streaming.markdown(shown, &names), to_markdown(&linkify(shown, &names), false), "{shown:?}");
+    }
+    let other = "Another answer: Island\nand more";
+    assert_eq!(streaming.markdown(other, &names), to_markdown(&linkify(other, &names), false));
+}
+
+/// How long an answer of 400 lines takes to link while it streams in, a
+/// chunk of 40 characters at a time, as a redraw for each chunk did it
+/// before (the whole answer each time) and does now: ignored, run with
+/// `-- --ignored --nocapture an_answer_streaming_in_is_timed` (release).
+#[test]
+#[ignore = "timing"]
+fn an_answer_streaming_in_is_timed() {
+    use crate::agent::mana_text::to_markdown;
+    let cards: Vec<(PathBuf, Card)> = (0..2_000)
+        .map(|n| {
+            (Path::new(ROOT).join(format!("card/c{n}.toml")), card(&format!("name = \"Stormcaller Number {n}\"\n")))
+        })
+        .collect();
+    let names =
+        LinkNames::build(Path::new(ROOT), cards.iter().map(|(path, card)| (path.as_path(), card)), std::iter::empty());
+    let line =
+        |n: usize| format!("- Stormcaller Number {n} costs {{2}}{{U}}: a flier that draws a card when it attacks.\n");
+    let text: String = (0..400).map(line).collect();
+    let ends: Vec<usize> =
+        (40..text.len()).step_by(40).filter(|&end| text.is_char_boundary(end)).chain([text.len()]).collect();
+    let started = std::time::Instant::now();
+    for &end in &ends {
+        std::hint::black_box(to_markdown(&linkify(&text[..end], &names), false));
+    }
+    let whole = started.elapsed();
+    let started = std::time::Instant::now();
+    let mut streaming = super::Streaming::default();
+    for &end in &ends {
+        std::hint::black_box(streaming.markdown(&text[..end], &names));
+    }
+    let now = started.elapsed();
+    println!(
+        "{} characters in {} chunks: linked whole each time {:.1} ms, as it comes {:.1} ms",
+        text.len(),
+        ends.len(),
+        whole.as_secs_f64() * 1000.0,
+        now.as_secs_f64() * 1000.0
+    );
+}

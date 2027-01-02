@@ -26,6 +26,11 @@ use crate::art::gate::Hold;
 /// status's clock is drawn again.
 const DOTS_INTERVAL: Duration = Duration::from_millis(250);
 
+/// The least time between two redraws of an answer streaming in: at most
+/// about 30 a second, however fast its chunks come (those that come
+/// meanwhile are taken together).
+const STREAM_REDRAW: Duration = Duration::from_millis(33);
+
 /// A chat's answer on its way.
 pub(super) struct Run {
     /// Waits for the answer; dropping it cancels the backend.
@@ -33,6 +38,8 @@ pub(super) struct Run {
     pub(super) _stream_task: Option<Task<()>>,
     /// The answer's text so far, while it streams.
     pub(super) streamed: String,
+    /// Its characters, counted as they come.
+    pub(super) streamed_chars: usize,
     /// The work is a Scryfall lookup, not an answer.
     pub(super) searching: bool,
     /// A large search awaiting a click in this chat; never a saved message.
@@ -62,6 +69,7 @@ impl Run {
             _task: task,
             _stream_task: None,
             streamed: String::new(),
+            streamed_chars: 0,
             searching: false,
             filter_approval: None,
             filter_progress: None,
@@ -472,21 +480,33 @@ impl AgentPanel {
                 let id = id.clone();
                 async move |this, cx| {
                     while let Some(chunk) = chunks.next().await {
+                        // Those that came since the last redraw, taken together.
+                        let mut batch = vec![chunk];
+                        while let Ok(chunk) = chunks.try_recv() {
+                            batch.push(chunk);
+                        }
                         let alive = this.update(cx, |this, cx| {
+                            let mut streamed = None;
                             if let Some(run) = this.chat_mut(&id).and_then(|chat| chat.run.as_mut()) {
-                                if let Some(status) = crate::agent::tools::status_of(&chunk) {
-                                    run.tools = Some(status.to_string());
-                                } else {
+                                for chunk in batch {
+                                    if let Some(status) = crate::agent::tools::status_of(&chunk) {
+                                        run.tools = Some(status.to_string());
+                                        continue;
+                                    }
                                     // The review's text isn't shown, only its status.
                                     if chunk == crate::agent::self_review::REVIEWING {
                                         run.reviewing = true;
                                         run.streamed.clear();
+                                        run.streamed_chars = 0;
                                     } else if !run.reviewing {
                                         run.streamed.push_str(&chunk);
+                                        run.streamed_chars += chunk.chars().count();
                                     }
-                                    let streamed = run.streamed.chars().count();
-                                    this.track_stream(&id, streamed);
+                                    streamed = Some(run.streamed_chars);
                                 }
+                            }
+                            if let Some(streamed) = streamed {
+                                this.track_stream(&id, streamed);
                             }
                             if this.chat.is(&id) {
                                 this.scroll_to_bottom();
@@ -496,6 +516,7 @@ impl AgentPanel {
                         if alive.is_err() {
                             break;
                         }
+                        cx.background_executor().timer(STREAM_REDRAW).await;
                     }
                 }
             })
