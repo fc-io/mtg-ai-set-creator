@@ -174,11 +174,17 @@ impl Library {
     /// Makes the set at `path` one of those Play Mode knows; the code it
     /// goes by here.
     pub fn know_set(&self, path: &Path, name: &str, code: &str) -> Result<String> {
-        self.register(&[super::Candidate { path: path.to_path_buf(), name: name.to_owned(), code: code.to_owned() }])?;
-        let at = crate::platform::canonical_or_same(path);
-        let (sets, _) = self.sets();
-        let known = sets.list().iter().find(|set| crate::platform::canonical_or_same(&set.path) == at);
-        Ok(known.context("Play Mode can't use that set.")?.code.clone())
+        let candidate = super::Candidate { path: path.to_path_buf(), name: name.to_owned(), code: code.to_owned() };
+        let (sets, ..) = self.register(&[candidate])?;
+        code_of(&sets, path)
+    }
+
+    /// [`Self::know_set`], its commit left to [`Self::commit_sets`]: for the
+    /// sets of an import, committed together.
+    pub fn know_set_uncommitted(&self, path: &Path, name: &str, code: &str) -> Result<String> {
+        let candidate = super::Candidate { path: path.to_path_buf(), name: name.to_owned(), code: code.to_owned() };
+        let (sets, ..) = self.register_uncommitted(&[candidate])?;
+        code_of(&sets, path)
     }
 
     /// Says of the collection's sets `coming`, which are being downloaded, what
@@ -305,4 +311,11 @@ impl Library {
             origin.flatten().is_some_and(|origin| same(&origin))
         })
     }
+}
+
+/// The code the set at `path` goes by among `sets`.
+fn code_of(sets: &Sets, path: &Path) -> Result<String> {
+    let at = crate::platform::canonical_or_same(path);
+    let known = sets.list().iter().find(|set| crate::platform::canonical_or_same(&set.path) == at);
+    Ok(known.context("Play Mode can't use that set.")?.code.clone())
 }

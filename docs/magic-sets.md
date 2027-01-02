@@ -46,6 +46,9 @@ A set from an earlier version of the app gets the numbers printed on its
 cards and its ability words in italics the same way.
 
 Several sets come one at a time, the one that comes shown in the status bar.
+In Play Mode each is usable as soon as its cards are there; the library's
+history records the sets of an import together once they stop coming
+("Add 12 sets: …"), or as Play Mode closes.
 
 ## Shared card data
 

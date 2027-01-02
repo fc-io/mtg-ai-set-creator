@@ -2,6 +2,7 @@
 //! at once, the library is read again in the background, at most every two
 //! seconds, and the import never waits for it.
 use std::fs;
+use std::time::Duration;
 
 use card::play::Library;
 use gpui_kit::{Entity, TestAppContext, VisualTestContext};
@@ -134,6 +135,33 @@ fn a_decks_tab_reads_its_decks_again_only_for_a_set_they_name(cx: &mut TestAppCo
     settle(cx);
     assert!(known(&view, "ICE", cx));
     assert_eq!(tab.read_with(cx, |tab, _| tab.reloads), before + 1);
+}
+
+/// The sets that come are committed together once they stop coming, and
+/// what waits as the window closes.
+#[gpui_kit::test]
+fn the_sets_that_come_are_committed_together_once_they_stop(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    let (view, cx) = listening(cx, &library);
+    let log = |library: &Library| -> Vec<String> {
+        library.history().unwrap().log(0, 20).unwrap().into_iter().map(|commit| commit.entry.message).collect()
+    };
+    let before = log(&library);
+    for code in ["ONE", "TWO", "THR"] {
+        comes(made(dir.path(), code), cx);
+        cx.executor().advance_clock(Duration::from_secs(1));
+        settle(cx);
+    }
+    assert_eq!(log(&library), before, "none is committed while they come");
+    cx.executor().advance_clock(card::history::IDLE_DELAY);
+    settle(cx);
+    let after = log(&library);
+    assert_eq!((after.len(), after[0].as_str()), (before.len() + 1, "Add sets ONE, TWO, THR"));
+    // One that came as the window closes is committed as it closes.
+    comes(made(dir.path(), "FOU"), cx);
+    assert!(view.update(cx, |this, cx| this.may_close(cx)));
+    assert_eq!(log(&library)[0], "Add set FOU");
+    assert!(library.pending().unwrap().is_empty());
 }
 
 /// A `format.toml`'s page keeps what it shows: drawn again and again (the

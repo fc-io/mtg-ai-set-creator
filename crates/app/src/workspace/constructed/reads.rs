@@ -9,6 +9,11 @@
 //! What the person does here reads the library at once instead
 //! ([`Workspace::library_edited`]): what follows an action needs what it
 //! did, and the read costs little (no set's cards but those decks name).
+//!
+//! The sets that come are committed together too, once they stop coming
+//! ([`card::history::commit_due`]), off the UI thread: "Add 12 sets: …".
+//! What waits is committed as the window closes, and a commit of the
+//! whole library (Play Mode's, as edits settle) says the same of them.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -41,6 +46,10 @@ pub(super) struct Reads {
     waiting: bool,
     /// When the last read in the background ended.
     ended: Option<Instant>,
+    /// Since when sets came that aren't committed, and their commit, which
+    /// waits for them to stop coming.
+    uncommitted: Option<Instant>,
+    commit: Option<Task<()>>,
     /// Tests only: how many times the library was read, here or at once.
     #[cfg(test)]
     pub(super) done: usize,
@@ -155,6 +164,38 @@ impl Workspace {
         }
         if wanted {
             self.start_read(cx);
+        }
+    }
+
+    /// A set came and is in `sets.toml`, not committed: committed with the
+    /// others that come, once they stop.
+    pub(in crate::workspace) fn commit_sets_soon(&mut self, cx: &mut Context<Self>) {
+        let Some(constructed) = self.constructed.as_mut() else { return };
+        let now = cx.background_executor().now();
+        let first = *constructed.reads.uncommitted.get_or_insert(now);
+        let wait = card::history::commit_due(first, now).saturating_duration_since(now);
+        let library = constructed.library.clone();
+        constructed.reads.commit = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(wait).await;
+            let took = this.update(cx, |this, _| this.constructed.as_mut().and_then(|c| c.reads.uncommitted.take()));
+            if took.ok().flatten().is_some() {
+                let done = cx.background_spawn(async move { library.commit_sets() }).await;
+                if let Err(err) = done {
+                    eprintln!("mtg-ai-set-creator: the Play library's sets: {err:#}");
+                }
+            }
+        }));
+    }
+
+    /// Commits the sets that came, now: the window closes. Also when their
+    /// commit had begun, which letting go of it may cancel; committing
+    /// again finds nothing left if it was done.
+    pub(super) fn commit_sets_now(&mut self) {
+        let Some(constructed) = self.constructed.as_mut() else { return };
+        let reads = &mut constructed.reads;
+        let waited = reads.uncommitted.take().is_some() | reads.commit.take().is_some();
+        if waited && let Err(err) = constructed.library.commit_sets() {
+            eprintln!("mtg-ai-set-creator: the Play library's sets: {err:#}");
         }
     }
 

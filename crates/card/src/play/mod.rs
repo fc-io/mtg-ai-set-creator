@@ -312,7 +312,8 @@ impl Library {
         let mut parts: Vec<String> = Vec::new();
         for file in files {
             let part = if file == SETS_FILE {
-                "Change the sets".to_owned()
+                // "Add sets SWE, NOR": what an import left to commit.
+                self.sets_message()
             } else if let Some(part) = self.describe_file(file) {
                 part
             } else {

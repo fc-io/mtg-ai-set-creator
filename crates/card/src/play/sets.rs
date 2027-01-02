@@ -113,6 +113,9 @@ pub struct Candidate {
     pub code: String,
 }
 
+/// The most set codes a commit message lists ([`Registered::message`]).
+pub const MAX_LISTED: usize = 10;
+
 /// What [`Sets::register`] changed.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Registered {
@@ -133,12 +136,33 @@ impl Registered {
         !self.added.is_empty() || !self.renamed.is_empty()
     }
 
-    /// A commit message: "Add sets SWE, NOR", "Rename set SWE".
+    /// What `now` has that `before` hadn't: the sets added, and those
+    /// renamed. What a commit of `sets.toml` says it changed.
+    pub fn between(before: &Sets, now: &Sets) -> Registered {
+        let mut registered = Registered::default();
+        for set in now.list() {
+            match before.get(&set.code) {
+                None => registered.added.push(set.code.clone()),
+                Some(was) if was.name != set.name => registered.renamed.push(set.code.clone()),
+                Some(_) => {}
+            }
+        }
+        registered
+    }
+
+    /// A commit message: "Add sets SWE, NOR", "Rename set SWE"; more than
+    /// [`MAX_LISTED`] by their number, "Add 150 sets: LEA, …, 3ED and 140 more".
     pub fn message(&self) -> String {
         let list = |verb: &str, codes: &[String]| match codes {
             [] => None,
             [one] => Some(format!("{verb} set {one}")),
-            more => Some(format!("{verb} sets {}", more.join(", "))),
+            more if more.len() <= MAX_LISTED => Some(format!("{verb} sets {}", more.join(", "))),
+            more => Some(format!(
+                "{verb} {} sets: {} and {} more",
+                more.len(),
+                more[..MAX_LISTED].join(", "),
+                more.len() - MAX_LISTED
+            )),
         };
         let parts: Vec<String> =
             [list("Add", &self.added), list("Rename", &self.renamed)].into_iter().flatten().collect();
@@ -594,14 +618,42 @@ impl Library {
     /// another app saved the file meanwhile. The sets, what changed, and
     /// what `sets.toml` skipped.
     pub fn register(&self, candidates: &[Candidate]) -> Result<(Sets, Registered, Vec<String>)> {
+        let (sets, registered, problems) = self.register_uncommitted(candidates)?;
+        if registered.changed() {
+            self.record(&registered.message(), &[SETS_FILE.to_owned()]);
+        }
+        Ok((sets, registered, problems))
+    }
+
+    /// [`Self::register`] without its commit: `sets.toml` saved, and left
+    /// for [`Self::commit_sets`] to commit, with other registrations since
+    /// (the sets an import brings, one after another).
+    pub fn register_uncommitted(&self, candidates: &[Candidate]) -> Result<(Sets, Registered, Vec<String>)> {
         let mut registered = Registered::default();
         let (sets, problems) = self.update_sets(|sets, _| {
             registered = sets.register(candidates);
             registered.changed()
         })?;
-        if registered.changed() {
-            self.record(&registered.message(), &[SETS_FILE.to_owned()]);
-        }
         Ok((sets, registered, problems))
+    }
+
+    /// Commits `sets.toml` alone, if it changed since its last commit, saying
+    /// what changed in it ([`Self::sets_message`]): the registrations
+    /// [`Self::register_uncommitted`] left, in one commit. Its id, or `None`.
+    pub fn commit_sets(&self) -> Result<Option<String>> {
+        let history = self.history()?;
+        if !history.changed_files()?.iter().any(|file| file == SETS_FILE) {
+            return Ok(None);
+        }
+        self.commit_own(&self.sets_message(), &[SETS_FILE.to_owned()], self.mark.as_ref())
+    }
+
+    /// What changed in `sets.toml` since its last commit, as a commit
+    /// message: "Add sets SWE, NOR"; "Change the sets" when no set was
+    /// added or renamed.
+    pub(super) fn sets_message(&self) -> String {
+        let before = self.history().and_then(|history| history.file_at("HEAD", SETS_FILE)).ok().flatten();
+        let before = Sets::parse(&String::from_utf8_lossy(&before.unwrap_or_default())).0;
+        Registered::between(&before, &self.sets().0).message()
     }
 }

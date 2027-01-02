@@ -892,6 +892,7 @@ impl Workspace {
     pub(crate) fn may_close(&mut self, cx: &mut Context<Self>) -> bool {
         self.write_all(cx);
         self.save_session(cx);
+        self.commit_sets_now();
         self.open_deck_views().into_iter().all(|(_, deck)| deck.update(cx, |deck, cx| deck.may_close(cx)))
     }
 

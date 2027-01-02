@@ -18,6 +18,36 @@ fn opening_a_library_makes_its_folders_its_sets_file_and_a_first_commit() {
     assert!(library.pending().unwrap().is_empty());
 }
 
+/// The sets an import brings, one after another, are in `sets.toml` at
+/// once and committed together, saying which; whoever commits first.
+#[test]
+fn sets_known_one_by_one_are_committed_together_saying_which() {
+    let (dir, library) = library();
+    let sets: Vec<Candidate> = (0..13)
+        .map(|i| {
+            let (name, code) = (format!("Set {i}"), format!("S{i:02}"));
+            candidate(&make_set(&dir.path().join(&code), &name, &code, "", &[]), &name, &code)
+        })
+        .collect();
+    let before = messages(&library).len();
+    for set in &sets[..2] {
+        assert_eq!(library.know_set_uncommitted(&set.path, &set.name, &set.code).unwrap(), set.code);
+    }
+    assert_eq!(messages(&library).len(), before, "nothing committed yet");
+    assert_eq!(library.pending().unwrap(), [SETS_FILE]);
+    assert!(library.commit_sets().unwrap().is_some());
+    assert_eq!(messages(&library)[0], "Add sets S00, S01");
+    assert_eq!(library.commit_sets().unwrap(), None, "nothing left");
+    for set in &sets[2..] {
+        library.know_set_uncommitted(&set.path, &set.name, &set.code).unwrap();
+    }
+    // Committed with everything else, by their number past ten.
+    assert!(library.commit(None).unwrap().is_some());
+    assert_eq!(messages(&library)[0], "Add 11 sets: S02, S03, S04, S05, S06, S07, S08, S09, S10, S11 and 1 more");
+    assert!(library.pending().unwrap().is_empty());
+    assert_eq!(library.sets().0.list().len(), 13);
+}
+
 #[test]
 fn two_sets_with_the_same_code_get_distinct_codes_that_stay() {
     let (dir, library) = library();

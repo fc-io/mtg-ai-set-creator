@@ -308,8 +308,10 @@ impl Workspace {
             false => format!("Added {}. Use Get Its Art to download images.", own.name),
         };
         let Some(library) = self.library().cloned() else { return Ok(said) };
-        let code = library.know_set(&own.path, &own.name, &own.code)?;
-        // Read again in the background: an import goes on with its next set.
+        // Committed with the others that come, read again in the
+        // background: an import goes on with its next set.
+        let code = library.know_set_uncommitted(&own.path, &own.name, &own.code)?;
+        self.commit_sets_soon(cx);
         self.set_came(cx);
         let (mine, rest) = std::mem::take(&mut self.magic.waiting).into_iter().partition(|w| w.scryfall == scryfall);
         self.magic.waiting = rest;
