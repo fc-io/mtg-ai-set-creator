@@ -1,5 +1,6 @@
 //! The render cache's key: a hash of everything a render depends on.
 
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Mutex;
 
@@ -8,16 +9,15 @@ use card::{Card, SetMeta};
 
 use crate::{RENDERER_VERSION, RenderOptions, Template};
 
-/// `blake3` of the card (as TOML, its `art` resolved as drawn: the
-/// options' `art_override`, else its own, else the image matching its
-/// name, [`crate::resolved_card`]), the set's metadata, the art,
-/// `card_image` and set symbol files (path, size and modification time, so the files
-/// aren't read), the set's template (every file in `template/`, the same
-/// way, and the built-in default: [`Template::fingerprint`]; per-card part
-/// overrides in `template/cards/` with them, and the card's `[parts]` in
-/// its TOML), the scale
-/// and [`RENDERER_VERSION`].
-/// Equal keys mean equal images.
+/// `blake3` of the card (its serde data, [`crate::serde_hash`], with its
+/// `art` resolved as drawn: the options' `art_override`, else its own, else
+/// the image matching its name, [`crate::resolved_card`]), the set's
+/// metadata, the art, `card_image` and set symbol files (path, size and
+/// modification time, so the files aren't read), the set's template (every
+/// file in `template/`, the same way, and the built-in default:
+/// [`Template::fingerprint`]; per-card part overrides in `template/cards/`
+/// with them, and the card's `[parts]`), the scale and
+/// [`RENDERER_VERSION`]. Equal keys mean equal images.
 pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) -> blake3::Hash {
     cache_key_at(card, set, root, opts, RENDERER_VERSION)
 }
@@ -26,9 +26,86 @@ pub fn cache_key(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions) 
 /// cached by an older renderer isn't served.
 #[doc(hidden)]
 pub fn cache_key_at(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOptions, version: u32) -> blake3::Hash {
+    key_in(card, set, set_fingerprint(set), &mut KeyFiles::new(root), opts, version)
+}
+
+/// [`cache_key`] of one of many cards of a set, with the set's part
+/// ([`set_key`]) and the set's files ([`KeyFiles`]) at hand: the same key,
+/// without serializing the set or reading its art folder for every card.
+pub fn cache_key_with(
+    card: &Card,
+    set: &SetMeta,
+    set_key: SetKey,
+    files: &mut KeyFiles,
+    opts: &RenderOptions,
+) -> blake3::Hash {
+    key_in(card, set, set_key.0, files, opts, RENDERER_VERSION)
+}
+
+/// The set's part of a key: the same for every card of the set, so a pass
+/// over many makes it once ([`cache_key_with`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SetKey(blake3::Hash);
+
+/// [`SetKey`] of `set`.
+pub fn set_key(set: &SetMeta) -> SetKey {
+    SetKey(set_hash(set))
+}
+
+/// The files the keys of a set's cards look at, each read at most once:
+/// its art folders ([`ArtFolders`]), its template's fingerprint and each
+/// file's stamp. Make one per pass over many cards: as [`ArtFolders`], it
+/// doesn't see files change after it looked at them.
+pub struct KeyFiles {
+    folders: ArtFolders,
+    template: Option<blake3::Hash>,
+    stamps: HashMap<String, Option<(u64, u128)>>,
+}
+
+impl KeyFiles {
+    /// For the set at `root`; nothing is read yet.
+    pub fn new(root: &Path) -> Self {
+        KeyFiles { folders: ArtFolders::new(root), template: None, stamps: HashMap::new() }
+    }
+
+    fn root(&self) -> &Path {
+        self.folders.root()
+    }
+
+    fn template(&mut self) -> blake3::Hash {
+        let root = self.folders.root();
+        *self.template.get_or_insert_with(|| Template::for_set(root).fingerprint)
+    }
+
+    /// The file's size and modification time, if it's there.
+    fn stamp(&mut self, path: &str) -> Option<(u64, u128)> {
+        if let Some(stamp) = self.stamps.get(path) {
+            return *stamp;
+        }
+        let stamp = std::fs::metadata(self.root().join(path)).ok().map(|meta| {
+            let modified = meta
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_nanos());
+            (meta.len(), modified)
+        });
+        self.stamps.insert(path.to_string(), stamp);
+        stamp
+    }
+}
+
+fn key_in(
+    card: &Card,
+    set: &SetMeta,
+    set_hash: blake3::Hash,
+    files: &mut KeyFiles,
+    opts: &RenderOptions,
+    version: u32,
+) -> blake3::Hash {
     // The art folder is read (or its stamp checked) once for every face.
-    let folders = ArtFolders::new(root);
-    let card = &*crate::resolved_card_in(card, &folders, opts);
+    let resolved = crate::resolved_card_in(card, &files.folders, opts);
+    let card = &*resolved;
     let mut hasher = blake3::Hasher::new();
     let mut field = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
@@ -37,32 +114,24 @@ pub fn cache_key_at(card: &Card, set: &SetMeta, root: &Path, opts: &RenderOption
     field(&version.to_le_bytes());
     field(&opts.scale.to_le_bytes());
     field(&(crate::drawn_face(card, opts.face) as u64).to_le_bytes());
-    field(Template::for_set(root).fingerprint.as_bytes());
-    field(card.to_toml().as_bytes());
-    field(set_fingerprint(set).as_bytes());
+    field(files.template().as_bytes());
+    field(&crate::serde_hash::bytes(card));
+    field(set_hash.as_bytes());
     // Only the Play renders using this illustration need a new cache entry.
     if let Some(land) = crate::basic_lands::fallback(card, set, opts) {
         field(crate::basic_lands::HASHES[land].as_bytes());
     }
     // A meld card's back drawn from the card holding the melded card.
-    let melded = crate::faces::meld_back(card, root, opts.face);
+    let melded = crate::faces::meld_back(card, files.root(), opts.face);
     if let Some(melded) = &melded {
-        field(melded.to_toml().as_bytes());
+        field(&crate::serde_hash::bytes(melded));
     }
     let symbol = crate::set_symbol::symbol_path(card, set);
     // The other faces' art too: a split card's right half, an MDFC's hint.
-    let arts = crate::faces::arts_in(card, &folders, opts.face, opts.art_override.as_deref(), melded.as_ref());
+    let arts = crate::faces::arts_in(card, &files.folders, opts.face, opts.art_override.as_deref(), melded.as_ref());
     for path in [&card.art, &card.card_image, &symbol].into_iter().chain(arts.iter().skip(1)).flatten() {
         field(path.as_bytes());
-        let stamp = std::fs::metadata(root.join(path)).ok().map(|meta| {
-            let modified = meta
-                .modified()
-                .ok()
-                .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
-                .map_or(0, |since| since.as_nanos());
-            (meta.len(), modified)
-        });
-        match stamp {
+        match files.stamp(path) {
             Some((len, modified)) => {
                 field(&len.to_le_bytes());
                 field(&modified.to_le_bytes());
@@ -87,6 +156,16 @@ fn set_fingerprint(set: &SetMeta) -> blake3::Hash {
     if let Some((_, hash)) = seen.iter().find(|(seen, _)| seen == set) {
         return *hash;
     }
+    let hash = set_hash(set);
+    if seen.len() == KEPT {
+        seen.remove(0);
+    }
+    seen.push((set.clone(), hash));
+    hash
+}
+
+/// [`set_fingerprint`], made anew.
+fn set_hash(set: &SetMeta) -> blake3::Hash {
     let mut hasher = blake3::Hasher::new();
     let mut field = |bytes: &[u8]| {
         hasher.update(&(bytes.len() as u64).to_le_bytes());
@@ -99,17 +178,36 @@ fn set_fingerprint(set: &SetMeta) -> blake3::Hash {
     for keyword in &set.keywords {
         field(keyword.to_toml().as_bytes());
     }
-    let hash = hasher.finalize();
-    if seen.len() == KEPT {
-        seen.remove(0);
-    }
-    seen.push((set.clone(), hash));
-    hash
+    hasher.finalize()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Keying a set's cards together, its files looked at once, gives each
+    /// card the key it has alone.
+    #[test]
+    fn a_pass_over_many_cards_gives_each_the_key_it_has_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("card art")).unwrap();
+        std::fs::write(dir.path().join("card art/Bolt.png"), b"one").unwrap();
+        let set = SetMeta { name: "Test".into(), ..SetMeta::default() };
+        let opts = RenderOptions::default();
+        let mut shown = Card::named("Other");
+        shown.art = Some("card art/Bolt.png".into());
+        let cards = [Card::named("Bolt"), Card::named("Shock"), shown];
+        let key = set_key(&set);
+        let mut files = KeyFiles::new(dir.path());
+        for card in &cards {
+            assert_eq!(cache_key_with(card, &set, key, &mut files, &opts), cache_key(card, &set, dir.path(), &opts));
+        }
+        let back = RenderOptions { face: 1, scale: 2, ..opts.clone() };
+        assert_eq!(
+            cache_key_with(&cards[0], &set, key, &mut files, &back),
+            cache_key(&cards[0], &set, dir.path(), &back)
+        );
+    }
 
     #[test]
     fn key_changes_with_inputs() {

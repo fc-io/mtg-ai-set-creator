@@ -36,6 +36,7 @@ mod over;
 pub mod parallel;
 pub mod parts;
 mod render;
+mod serde_hash;
 mod set_symbol;
 mod sheet;
 mod split;
@@ -50,7 +51,7 @@ use std::path::Path;
 use card::{Card, SetMeta};
 use image::RgbaImage;
 
-pub use cache::{cache_key, cache_key_at};
+pub use cache::{KeyFiles, SetKey, cache_key, cache_key_at, cache_key_with, set_key};
 pub use class::level_line;
 pub use faces::{chapter, drawn_face};
 pub use layout::Layout;

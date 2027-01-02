@@ -1643,7 +1643,8 @@ Cockatrice shows scans (`docs/card-rendering.md`); `card_image::view`
 puts it in a view at a given width. It is cached on two levels:
 
 1. the full render, keyed by `card_render::cache_key` (a hash of the
-   card's TOML, `set.toml`'s fields, the art file's size and modification
+   card's data (its serde fields, tagged, not written out as TOML),
+   `set.toml`'s fields, the art file's size and modification
    time, the set's card template (every file in `template/`, by size and
    modification time, and the built-in default, whose files `build.rs`
    hashes when the binary is built: at run time that took 40–90 ms on
