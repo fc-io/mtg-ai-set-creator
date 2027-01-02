@@ -26,7 +26,7 @@ impl PoolCards {
         PoolCards { pieces, len }
     }
 
-    pub(super) fn pieces(&self) -> &[Arc<Piece>] {
+    pub(crate) fn pieces(&self) -> &[Arc<Piece>] {
         &self.pieces
     }
 

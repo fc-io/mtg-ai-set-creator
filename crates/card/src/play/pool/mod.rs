@@ -41,7 +41,9 @@ mod stamp;
 
 #[cfg(test)]
 pub(crate) use away::AWAY;
+pub(crate) use away::free as free_away;
 pub use cards::PoolCards;
+pub(crate) use read::each;
 #[cfg(test)]
 pub(crate) use read::{CARD_READS, READ_LATE};
 #[cfg(test)]
