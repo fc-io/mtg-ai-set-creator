@@ -11,6 +11,7 @@ mod games;
 mod layout;
 mod migrate;
 mod pool;
+mod pool_parts;
 mod repos;
 mod reviews;
 mod set_files;

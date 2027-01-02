@@ -201,7 +201,23 @@ fn read_card(path: &Path, hash: bool, language: Option<&str>, clock: &folders::C
 /// their order: each of `kept` as it is when its set is there and
 /// unchanged, the rest read now, stamped or not.
 pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece>]) -> Vec<Arc<Piece>> {
+    sets_by_parts(roots, stamped, kept, usize::MAX, &mut |_, _| {})
+}
+
+/// [`sets`], reading those it doesn't keep `part` sets at a time, in
+/// `roots`' order. After each part but the last, `partly` is given the
+/// sets as they stand, in `roots`' order: each kept or read so far, and
+/// in the place of one not yet read again its piece of `kept`, if any;
+/// and how many of the sets to read were read, of how many.
+pub(super) fn sets_by_parts(
+    roots: &[(String, PathBuf)],
+    stamped: bool,
+    kept: &[Arc<Piece>],
+    part: usize,
+    partly: &mut dyn FnMut(Vec<Arc<Piece>>, (usize, usize)),
+) -> Vec<Arc<Piece>> {
     let now = folders::mono_now();
+    let old = |(code, root): &(String, PathBuf)| kept.iter().find(|piece| piece.code == *code && piece.root == *root);
     let checked = each(roots, |(code, root)| {
         let piece = kept.iter().find(|piece| piece.code == *code && piece.root == *root)?;
         let (stale, reads) = piece.stamp.stale(root, now);
@@ -211,12 +227,28 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
     super::stamp::CONTENT_READS
         .with(|count| count.set(count.get() + checked.iter().flatten().map(|(_, reads)| reads).sum::<usize>()));
     let mut kept: Vec<Option<Arc<Piece>>> = checked.into_iter().map(|kept| kept.map(|(piece, _)| piece)).collect();
-    let wanted: Vec<&(String, PathBuf)> =
-        roots.iter().zip(&kept).filter(|(_, kept)| kept.is_none()).map(|(set, _)| set).collect();
+    let wanted: Vec<usize> = (0..roots.len()).filter(|&at| kept[at].is_none()).collect();
     let clock = folders::Clock::here();
     #[cfg(test)]
     let clock = clock.late(READ_LATE.with(std::cell::Cell::get));
-    let plans = each(&wanted, |(code, root)| plan(code, root, stamped, &clock));
+    let mut read = 0;
+    for chunk in wanted.chunks(part.max(1)) {
+        let sets: Vec<&(String, PathBuf)> = chunk.iter().map(|&at| &roots[at]).collect();
+        for (&at, piece) in chunk.iter().zip(read_sets(&sets, stamped, &clock)) {
+            kept[at] = Some(piece);
+        }
+        read += chunk.len();
+        if read < wanted.len() {
+            let so_far = kept.iter().zip(roots).filter_map(|(piece, set)| piece.as_ref().or_else(|| old(set)).cloned());
+            partly(so_far.collect(), (read, wanted.len()));
+        }
+    }
+    kept.into_iter().flatten().collect()
+}
+
+/// The sets `wanted`, read now: their pieces, in their order.
+fn read_sets(wanted: &[&(String, PathBuf)], stamped: bool, clock: &folders::Clock) -> Vec<Arc<Piece>> {
+    let plans = each(wanted, |(code, root)| plan(code, root, stamped, clock));
     let files: Vec<(&Path, bool, Option<&str>)> = plans
         .iter()
         .flat_map(|plan| {
@@ -227,19 +259,14 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
         .collect();
     #[cfg(test)]
     CARD_READS.with(|count| count.set(count.get() + files.len()));
-    let mut read = each(&files, |&(path, hash, language)| read_card(path, hash, language, &clock)).into_iter();
+    let mut read = each(&files, |&(path, hash, language)| read_card(path, hash, language, clock)).into_iter();
     // After every time was read: the window runs from here at the earliest.
     let now = folders::mono_now();
-    let mut made = plans.into_iter().map(|plan| {
+    let made = plans.into_iter().map(|plan| {
         let cards: Vec<Read> = read.by_ref().take(plan.files.len()).collect();
         Arc::new(piece(plan, cards, now))
     });
-    for slot in &mut kept {
-        if slot.is_none() {
-            *slot = made.next();
-        }
-    }
-    kept.into_iter().flatten().collect()
+    made.collect()
 }
 
 /// The piece of `plan`'s set with its card files read.

@@ -9,7 +9,10 @@
 //! A pool is kept a set at a time ([`PoolCards`]): each set's cards, where
 //! they came from ([`super::compatibility`]) and what they were read from
 //! ([`stamp`]), shared between a pool and the pools reloaded from it. The
-//! sets are read several at a time, each card file once ([`read`]).
+//! sets are read several at a time, each card file once ([`read`]); a big
+//! pool can be shown as it comes ([`Pool::reload_by_parts`]). A big set's
+//! cards are let go of on a thread of their own ([`away`]), so dropping a
+//! pool costs its holder little whatever thread it is on.
 //!
 //! A pool's card has its English text and its translation into its set's
 //! language (`set.toml`'s `language`, what the set's cards are drawn in)
@@ -21,16 +24,23 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use super::Sets;
 use super::compatibility::Source;
 use crate::game::setup;
-use crate::{Card, decks};
+use crate::{Card, CardMap as _, decks};
 
+/// How many sets [`Pool::reload_by_parts`] reads at a time.
+const PART: usize = 16;
+
+mod away;
 mod cards;
 mod read;
 mod stamp;
 
+#[cfg(test)]
+pub(crate) use away::AWAY;
 pub use cards::PoolCards;
 #[cfg(test)]
 pub(crate) use read::{CARD_READS, READ_LATE};
@@ -49,6 +59,12 @@ pub(crate) struct Piece {
     pub(crate) cards: BTreeMap<String, Card>,
     pub(crate) source: Option<Source>,
     pub(crate) stamp: stamp::SetStamp,
+}
+
+impl Drop for Piece {
+    fn drop(&mut self) {
+        away::free(self.cards.len(), std::mem::take(&mut self.cards));
+    }
 }
 
 impl PartialEq for Piece {
@@ -134,9 +150,79 @@ impl Pool {
         Pool { cards: PoolCards::new(pieces), codes: codes.to_vec(), untaken: !stamped }
     }
 
+    /// [`Self::reload`] a few sets at a time, for a view that shows a big
+    /// pool as it comes (a first read, from [`Pool::default`]): the sets are
+    /// read in `codes`' order, [`PART`] at a time, and after a part, once
+    /// `every` has passed since the start or the last call, `partly` is
+    /// given the pool so far: the sets kept and those read, a set still to
+    /// be read again as it was, each with its stamp; and how many of the
+    /// sets to read were read, of how many. Never the whole pool, which it
+    /// returns.
+    pub fn reload_by_parts(
+        &self,
+        sets: &Sets,
+        codes: &[String],
+        every: Duration,
+        partly: &mut dyn FnMut(Pool, (usize, usize)),
+    ) -> Pool {
+        let kept: &[Arc<Piece>] = if self.untaken { &[] } else { self.cards.pieces() };
+        let mut roots = sets.roots_of(codes);
+        roots.sort_by_key(|(code, _)| codes.iter().position(|asked| asked == code));
+        let mut last = Instant::now();
+        let mut publish = |pieces: Vec<Arc<Piece>>, read: (usize, usize)| {
+            if last.elapsed() < every {
+                return;
+            }
+            last = Instant::now();
+            let has = |code: &String| pieces.iter().any(|piece| piece.code == *code);
+            let codes = codes.iter().filter(|code| has(code)).cloned().collect();
+            partly(Pool { cards: PoolCards::new(pieces), codes, untaken: false }, read);
+        };
+        let pieces = read::sets_by_parts(&roots, true, kept, PART, &mut publish);
+        Pool { cards: PoolCards::new(pieces), codes: codes.to_vec(), untaken: false }
+    }
+
+    /// This pool with the sets of `other` it hasn't, sharing the cards of
+    /// both: a collection's pool with the other sets a deck names. It is
+    /// stale when either is.
+    pub fn with(&self, other: &Pool) -> Pool {
+        let untaken = self.untaken || other.untaken;
+        let mut codes = self.codes.clone();
+        codes.extend(other.codes.iter().filter(|code| !self.codes.contains(code)).cloned());
+        let mine = self.cards.pieces();
+        // A pool read from no files has any keys in its one piece.
+        if mine.iter().chain(other.cards.pieces()).any(|piece| piece.prefix.is_empty()) {
+            let mut cards = other.cards.to_map();
+            cards.extend(self.cards.to_map());
+            return Pool { codes, untaken: true, ..Pool::of(cards) };
+        }
+        let mut pieces = mine.to_vec();
+        pieces.extend(other.cards.pieces().iter().filter(|piece| !mine.iter().any(|m| m.code == piece.code)).cloned());
+        Pool { cards: PoolCards::new(pieces), codes, untaken }
+    }
+
+    /// The codes of its sets that `before` hasn't as they were read for it:
+    /// those read since (a reload's changed and new sets).
+    pub fn read_since(&self, before: &Pool) -> Vec<String> {
+        let had = |piece: &Arc<Piece>| before.cards.pieces().iter().any(|old| Arc::ptr_eq(old, piece));
+        self.cards.pieces().iter().filter(|piece| !had(piece)).map(|piece| piece.code.clone()).collect()
+    }
+
+    /// Whether `other` is this pool's sets as read, the same pieces: what
+    /// was made of one holds for the other.
+    pub fn same_as(&self, other: &Pool) -> bool {
+        let (a, b) = (self.cards.pieces(), other.cards.pieces());
+        a.len() == b.len() && a.iter().zip(b).all(|(a, b)| Arc::ptr_eq(a, b))
+    }
+
     /// The codes of the sets it was read from.
     pub fn codes(&self) -> &[String] {
         &self.codes
+    }
+
+    /// How many sets it has cards of, as read (a set whose folder is there).
+    pub fn set_count(&self) -> usize {
+        self.cards.pieces().iter().filter(|piece| !piece.prefix.is_empty()).count()
     }
 
     /// Every card, by key (so by set code, then id); the UI filters and
