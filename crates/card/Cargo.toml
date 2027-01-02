@@ -48,13 +48,20 @@ local-remotes = []
 # loaded, never the app. The app's tests turn it on.
 test-waits = []
 # A test can make a file fail to write (project::refuse_writes), as a full
-# disk would: never the app. The app's tests turn it on.
+# disk would; and tests can write a synthetic library as big as a Legacy
+# format (src/fixtures.rs): never the app. The app's tests turn it on.
 test-writes = []
 
 [dev-dependencies]
 # How Cockatrice takes accents off a name (deck_list/cockatrice_tests.rs);
 # already in the lock file.
 icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+
+# Timings of a pool as big as a Legacy format, on the synthetic library
+# (src/fixtures.rs); ignored unless asked for.
+[[test]]
+name = "pool_perf"
+required-features = ["test-writes"]
 
 [[bin]]
 name = "gen-placeholder-art"
