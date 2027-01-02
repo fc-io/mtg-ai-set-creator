@@ -56,6 +56,8 @@ mod games_tests;
 mod git_tests;
 mod import;
 #[cfg(test)]
+mod import_perf_tests;
+#[cfg(test)]
 mod import_tests;
 #[cfg(test)]
 mod magic_tests;
