@@ -2,7 +2,8 @@
 //! `MTG_PERF_SETS` sets of `MTG_PERF_CARDS` cards, 30% reprints), with the
 //! classifier stood in for: how many cards it is asked about and in how many
 //! messages, against the format's printings (each of which was asked about
-//! before reprints were merged), and how long the reads take. Ignored; run
+//! before reprints were merged), how long the reads take, and Recent AI
+//! filters' check of the sets. Ignored; run
 //! alone in release:
 //!
 //! `cargo test --release -p app --bins filters::cache::perf_tests -- --ignored --nocapture`
@@ -74,6 +75,21 @@ fn a_big_formats_filter_is_timed() {
             found.paths.len(),
             found.paths.len().div_ceil(card_filter::BATCH_SIZE),
             asked.div_ceil(card_filter::BATCH_SIZE),
+        );
+    }
+    // Recent AI filters: each set's stamp, read once, then from what its
+    // files say (this run's, then after a restart the store's).
+    for round in ["Recent AI filters, first", "again", "after a restart"] {
+        if round == "after a restart" {
+            super::stamps::forget();
+        }
+        let started = Instant::now();
+        let rows = store.history(&sources);
+        println!(
+            "{round}: {:.0} ms ({} entries, {:?})",
+            started.elapsed().as_secs_f64() * 1000.0,
+            rows.len(),
+            rows.first().map(|row| row.status)
         );
     }
 }

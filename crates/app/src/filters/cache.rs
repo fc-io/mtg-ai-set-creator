@@ -20,6 +20,7 @@ mod perf_tests;
 mod reuse;
 #[cfg(test)]
 mod reuse_tests;
+mod stamps;
 
 const ASK_AT: usize = 5;
 
@@ -123,15 +124,9 @@ impl Source {
     /// The set's cards as a search reads them, with their stamps; the cards
     /// parsed only when `parse`.
     fn snapshot(&self, parse: bool) -> Result<Input> {
-        let mut set = linked::load_set(&self.root)?;
-        let mut ids = card::card_ids::ids(&self.root);
-        ids.sort_by(|a, b| a.rel.cmp(&b.rel));
-        let mut hash = blake3::Hasher::new();
-        hash.update(&serde_json::to_vec(&set)?);
-        hash.update(&serde_json::to_vec(&set.keywords)?);
-        // Neither the merged dictionary nor custom card types serialize with the set.
-        let extra = serde_json::to_vec(&(&set.locale.fingerprint, set.card_types.source()))?;
-        let rules = hash.clone().update(&extra).finalize().to_hex().to_string();
+        #[cfg(test)]
+        SNAPSHOTS.with(|reads| reads.set(reads.get() + 1));
+        let Heading { mut set, ids, mut hash, extra, rules } = self.heading()?;
         let mut shared = blake3::Hasher::new();
         shared.update(&serde_json::to_vec(&set.keywords)?).update(&extra);
         let shared_rules = shared.finalize().to_hex().to_string();
@@ -160,6 +155,36 @@ impl Source {
         let stamp = hash.update(&extra).finalize().to_hex().to_string();
         Ok(Input { stamp, legacy_stamp, rules, shared_rules, ids, cards })
     }
+
+    /// What a snapshot starts with, none of the cards read: the set, its
+    /// card files in order, the hash of the set so far and its rules.
+    fn heading(&self) -> Result<Heading> {
+        let set = linked::load_set(&self.root)?;
+        let mut ids = card::card_ids::ids(&self.root);
+        ids.sort_by(|a, b| a.rel.cmp(&b.rel));
+        let mut hash = blake3::Hasher::new();
+        hash.update(&serde_json::to_vec(&set)?);
+        hash.update(&serde_json::to_vec(&set.keywords)?);
+        // Neither the merged dictionary nor custom card types serialize with the set.
+        let extra = serde_json::to_vec(&(&set.locale.fingerprint, set.card_types.source()))?;
+        let rules = hash.clone().update(&extra).finalize().to_hex().to_string();
+        Ok(Heading { set, ids, hash, extra, rules })
+    }
+}
+
+/// [`Source::heading`].
+struct Heading {
+    set: card::SetMeta,
+    ids: Vec<CardId>,
+    hash: blake3::Hasher,
+    extra: Vec<u8>,
+    rules: String,
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: how many times this thread read a set's card files.
+    static SNAPSHOTS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[derive(Clone, Debug)]
@@ -194,7 +219,7 @@ impl Matches {
     pub fn invalid(&self) -> Vec<PathBuf> {
         self.portions
             .iter()
-            .filter(|part| !part.source.stamp().is_ok_and(|stamp| stamp == part.stamp))
+            .filter(|part| !part.source.current(None).is_ok_and(|(stamp, _)| stamp == part.stamp))
             .map(|part| part.source.root.clone())
             .collect()
     }
@@ -296,7 +321,8 @@ impl Store {
             portions.push(portion);
         }
         // Recheck the snapshots together, just as a completed search does.
-        if portions.iter().any(|p| !p.source.stamp().is_ok_and(|stamp| stamp == p.stamp)) {
+        let kept = self.0.as_ref().map(|root| root.join("stamps"));
+        if portions.iter().any(|p| !p.source.current(kept.as_deref()).is_ok_and(|(stamp, _)| stamp == p.stamp)) {
             return None;
         }
         Some(self.report(request.clone(), portions.len(), portions))
