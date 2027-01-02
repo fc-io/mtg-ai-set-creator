@@ -90,7 +90,7 @@ pub use folders::{
 pub use format::{Allowed, FORMAT_FILE, Format, Illegal, SetChoice, legality};
 pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;
-pub use pool::{Pool, PoolCard, PoolStamp};
+pub use pool::{Pool, PoolCard, PoolCards};
 pub use repos::{Busy, busy, place};
 pub use reviews::{deck_of_comment, thread_folder};
 pub use set_files::{SetCommit, commit_set_files, is_play_file};

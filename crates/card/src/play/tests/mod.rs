@@ -10,6 +10,7 @@ mod folders;
 mod games;
 mod layout;
 mod migrate;
+mod pool;
 mod repos;
 mod reviews;
 mod set_files;

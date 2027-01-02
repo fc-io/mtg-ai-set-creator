@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 
 fn card(name: &str, types: &str) -> Card {
     Card { type_line: Some(types.into()), ..Card::named(name) }
@@ -137,20 +138,6 @@ fn decks_are_files_in_the_decks_folder() -> Result<()> {
     std::fs::write(path(root, "broken"), "main = [")?;
     assert!(read(root, "broken").is_err());
     assert_eq!(stems(root).len(), 2, "a broken deck is still listed, so it can be opened and fixed");
-    Ok(())
-}
-
-#[test]
-fn a_pool_holds_the_home_sets_cards_plainly_and_other_sets_by_code() -> Result<()> {
-    let (home, other) = (tempfile::tempdir()?, tempfile::tempdir()?);
-    for (root, file, name) in [(home.path(), "shock", "Shock"), (other.path(), "troll", "Troll")] {
-        std::fs::create_dir_all(root.join("card"))?;
-        std::fs::write(root.join(format!("card/{file}.toml")), format!("name = \"{name}\"\n"))?;
-    }
-    let others = [("SWE".to_owned(), other.path().to_path_buf()), ("bad code".to_owned(), other.path().to_path_buf())];
-    let both = pool(Some(home.path()), &others);
-    assert_eq!(both.keys().collect::<Vec<_>>(), ["SWE:troll", "shock"]);
-    assert_eq!(pool(None, &others).keys().collect::<Vec<_>>(), ["SWE:troll"]);
     Ok(())
 }
 

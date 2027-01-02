@@ -597,7 +597,7 @@ impl DeckFile {
     }
 
     /// The layout as the deck builder shows it, `cards` being the pool
-    /// ([`pool`]): every copy of each area's cards in exactly one place. A
+    /// ([`crate::play::Pool`]): every copy of each area's cards in exactly one place. A
     /// sorted area is laid out by its sort, a card's copies together, but in
     /// piles of [`PILE`] ([`deck_piles::piled`]); a
     /// custom one as arranged, with the copies it no longer holds left out

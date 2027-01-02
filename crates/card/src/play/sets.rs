@@ -350,7 +350,7 @@ impl Sets {
     }
 
     /// The sets with `codes` whose folders are there, as
-    /// [`crate::decks::pool`] takes them, in code order. Codes no set has
+    /// a pool reads them ([`super::Pool`]), in code order. Codes no set has
     /// are left out.
     pub fn roots_of(&self, codes: &[String]) -> Vec<(String, PathBuf)> {
         let mut sets: Vec<(String, PathBuf)> = self

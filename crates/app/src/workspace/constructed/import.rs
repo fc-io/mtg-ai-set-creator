@@ -26,7 +26,7 @@ const EXTENSIONS: [&str; 4] = ["cod", "txt", "dec", "mwdeck"];
 /// code.
 struct ToWrite {
     deck: card::decks::DeckFile,
-    cards: BTreeMap<String, card::Card>,
+    cards: card::play::PoolCards,
     sets: BTreeMap<String, card::SetMeta>,
     roots: BTreeMap<String, PathBuf>,
 }

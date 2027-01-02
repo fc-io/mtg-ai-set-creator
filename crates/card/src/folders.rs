@@ -82,6 +82,54 @@ pub fn dirs_under(dir: &Path) -> Vec<PathBuf> {
     out
 }
 
+/// A file or folder under a folder, as its listing says (no `stat`, but
+/// for a link: whether it leads to a folder).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Entry {
+    pub path: PathBuf,
+    /// A folder, or a link to one (which is followed).
+    pub is_dir: bool,
+    /// A link itself.
+    pub is_link: bool,
+    /// Its inode on Unix, the listing's (a link's own); 0 elsewhere.
+    pub ino: u64,
+}
+
+/// Every file and folder under `dir` as [`files_under`] and [`dirs_under`]
+/// walk them (hidden ones left out, links to folders followed), with what
+/// the listings say of each; sorted by path.
+pub fn entries_under(dir: &Path) -> Vec<Entry> {
+    fn into(dir: &Path, depth: usize, out: &mut Vec<Entry>) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+            if hidden(&entry.file_name()) {
+                continue;
+            }
+            let path = entry.path();
+            let kind = entry.file_type().ok();
+            let is_link = kind.is_none_or(|kind| kind.is_symlink());
+            let is_dir = match kind {
+                Some(kind) if !kind.is_symlink() => kind.is_dir(),
+                _ => path.is_dir(),
+            };
+            #[cfg(unix)]
+            let ino = std::os::unix::fs::DirEntryExt::ino(&entry);
+            #[cfg(not(unix))]
+            let ino = 0;
+            out.push(Entry { path: path.clone(), is_dir, is_link, ino });
+            if is_dir {
+                into(&path, depth + 1, out);
+            }
+        }
+    }
+    let mut out = Vec::new();
+    into(dir, 0, &mut out);
+    out.sort_by(|a, b| a.path.cmp(&b.path));
+    out
+}
+
 fn walk(dir: &Path, depth: usize, out: &mut Vec<PathBuf>, dirs: bool) {
     if depth > MAX_DEPTH {
         return;

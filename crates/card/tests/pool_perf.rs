@@ -5,7 +5,9 @@
 //! cargo test -p card --release --features test-writes --test pool_perf -- --ignored --nocapture
 //! ```
 //!
-//! 200 sets of 300 cards unless `POOL_SETS` and `POOL_CARDS` say otherwise.
+//! 200 sets of 300 cards unless `POOL_SETS` and `POOL_CARDS` say otherwise;
+//! `POOL_OWN` of them a person's own sets (none by default, as a Legacy
+//! format's are all Magic sets).
 //! The limits are rough, several times what this Mac takes, to catch a
 //! return of the old costs rather than to time the machine. The disk
 //! cache is warm throughout: the files were just written.
@@ -42,7 +44,7 @@ static ALLOCATOR: Counting = Counting;
 
 fn spec() -> Spec {
     let number = |name: &str, default: usize| std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(default);
-    Spec::of(number("POOL_SETS", 200), number("POOL_CARDS", 300))
+    Spec { own_sets: number("POOL_OWN", 0), ..Spec::of(number("POOL_SETS", 200), number("POOL_CARDS", 300)) }
 }
 
 /// `f`'s result, printed with how long it took, which must be under `limit`.
@@ -85,4 +87,23 @@ fn a_legacy_sized_pool_loads_and_checks_in_time() {
     timed("is_stale, settled (what every poll costs)", Duration::from_secs(20), || {
         assert!(!pool.is_stale(&big.sets));
     });
+
+    let same = timed("Pool::reload, nothing changed", Duration::from_secs(20), || pool.reload(&big.sets, &big.codes));
+    assert_eq!(same.cards.len(), pool.cards.len());
+    // One set gets a card more, as an import or an update adds them.
+    let root = &big.roots[spec.sets / 2];
+    let added = spec.card(spec.sets / 2, 0);
+    let added = card::Card { name: format!("{} Again", added.name), ..added };
+    std::fs::write(root.join("card/an_added_card.toml"), added.to_toml()).unwrap();
+    assert!(same.is_stale(&big.sets));
+    let more = timed("Pool::reload, one set changed", Duration::from_secs(20), || same.reload(&big.sets, &big.codes));
+    assert_eq!(more.cards.len(), pool.cards.len() + 1);
+    let tight: isize = {
+        let before = IN_USE.load(Ordering::Relaxed);
+        let copy = card::CardMap::to_map(&pool.cards);
+        let held = IN_USE.load(Ordering::Relaxed) - before;
+        drop(copy);
+        held
+    };
+    println!("the same cards copied (no spare capacity): {} bytes a card", tight / cards.max(1) as isize);
 }

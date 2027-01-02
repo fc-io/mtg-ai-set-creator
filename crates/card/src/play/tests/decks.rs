@@ -267,22 +267,6 @@ fn one_whole_second_card_file_gives_the_pool_the_coarse_window() {
     assert!(pool.is_stale(&sets), "edited in the same second");
 }
 
-/// A pool read without a stamp has the same cards, takes no stamp (no
-/// card file read for one: each read once, by the pool), and is always
-/// stale, as it can't tell.
-#[test]
-fn a_pool_read_without_a_stamp_reads_each_card_once_and_is_always_stale() {
-    let (_dir, _library, sets) = with_sets();
-    let before = crate::play::pool::CONTENT_READS.with(std::cell::Cell::get);
-    let once = Pool::load_unstamped(&sets, &swe());
-    assert_eq!(crate::play::pool::CONTENT_READS.with(std::cell::Cell::get), before, "no card file read for a stamp");
-    let stamped = Pool::load(&sets, &swe());
-    assert!(crate::play::pool::CONTENT_READS.with(std::cell::Cell::get) > before, "a load's stamp reads them");
-    assert_eq!(once.cards, stamped.cards);
-    assert!(once.is_stale(&sets), "can't tell: always stale");
-    assert!(!stamped.is_stale(&sets));
-}
-
 /// A named pipe in a set's card folder, named as a card or not: the pool
 /// is read and asked whether stale without opening it (either would wait
 /// for a writer for ever), as the pool's own read skips it.

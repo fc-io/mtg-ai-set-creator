@@ -1,0 +1,200 @@
+//! A pool of cards: the cards of some of the sets Play Mode knows (a
+//! collection's, [`super::Format::sets`]; or those a game's decks name),
+//! frozen as a game keeps them, by the key decks name them with
+//! (`SWE:shock`). A set whose folder is missing adds nothing. A collection's
+//! card overview and its decks' previews list [`Pool::iter`];
+//! [`Pool::is_stale`] tells them when to read the pool again, and
+//! [`Pool::reload`] reads again only the sets that changed.
+//!
+//! A pool is kept a set at a time ([`PoolCards`]): each set's cards, where
+//! they came from ([`super::compatibility`]) and what they were read from
+//! ([`stamp`]), shared between a pool and the pools reloaded from it. The
+//! sets are read several at a time, each card file once ([`read`]).
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use super::Sets;
+use super::compatibility::Source;
+use crate::game::setup;
+use crate::{Card, decks};
+
+mod cards;
+mod read;
+mod stamp;
+
+pub use cards::PoolCards;
+#[cfg(test)]
+pub(crate) use read::CARD_READS;
+#[cfg(test)]
+pub(crate) use stamp::CONTENT_READS;
+
+/// One set of a pool: its cards by key, where they came from and what
+/// they were read from.
+#[derive(Debug)]
+pub(crate) struct Piece {
+    pub(crate) code: String,
+    pub(crate) root: PathBuf,
+    /// What every key here starts with, `SWE:`; empty for the one piece of
+    /// a pool read from no files ([`Pool::of`]), which has any keys.
+    pub(crate) prefix: String,
+    pub(crate) cards: BTreeMap<String, Card>,
+    pub(crate) source: Option<Source>,
+    pub(crate) stamp: stamp::SetStamp,
+}
+
+impl PartialEq for Piece {
+    fn eq(&self, other: &Piece) -> bool {
+        (&self.code, &self.root, &self.prefix, &self.cards, &self.source, &self.stamp)
+            == (&other.code, &other.root, &other.prefix, &other.cards, &other.source, &other.stamp)
+    }
+}
+
+/// One card of the pool, borrowed from it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PoolCard<'a> {
+    /// What a deck line names: `SWE:shock` ([`decks::Line::key`]).
+    pub key: &'a str,
+    /// The library's code for its set.
+    pub set: &'a str,
+    /// Its id in its set ([`crate::card_ids`]).
+    pub id: &'a str,
+    pub card: &'a Card,
+}
+
+impl PoolCard<'_> {
+    /// Tokens are in the pool for games to make, not for decks.
+    pub fn is_token(&self) -> bool {
+        setup::is_token(self.card)
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Pool {
+    /// By key, as [`decks::check`] and [`decks::to_game_deck`] take them
+    /// ([`crate::CardMap`]).
+    pub cards: PoolCards,
+    /// The codes of the sets it was read from, as asked.
+    codes: Vec<String>,
+    /// No stamp was taken ([`Pool::load_unstamped`], [`Pool::of`]):
+    /// nothing to tell a change by, so always stale.
+    untaken: bool,
+}
+
+impl Pool {
+    /// The cards of the sets with `codes` ([`Sets::roots_of`]), read now.
+    pub fn load(sets: &Sets, codes: &[String]) -> Pool {
+        Pool::read(sets, codes, true, &[])
+    }
+
+    /// [`Self::load`] without a stamp, for a caller that reads the pool
+    /// once and never asks [`Self::is_stale`] (the constructed game view's
+    /// saved decks, on the UI thread): each card file read once, no `stat`
+    /// of each or hash for a stamp. Such a pool can't tell whether its
+    /// cards changed, so it is always stale: asked, it says to read it
+    /// again.
+    pub fn load_unstamped(sets: &Sets, codes: &[String]) -> Pool {
+        Pool::read(sets, codes, false, &[])
+    }
+
+    /// `cards`, by key, as a pool that was read from no files (an example's,
+    /// a test's): always stale.
+    pub fn of(cards: BTreeMap<String, Card>) -> Pool {
+        let piece = Piece {
+            code: String::new(),
+            root: PathBuf::new(),
+            prefix: String::new(),
+            cards,
+            source: None,
+            stamp: stamp::SetStamp::Untaken,
+        };
+        Pool { cards: PoolCards::new(vec![Arc::new(piece)]), codes: Vec::new(), untaken: true }
+    }
+
+    /// The pool of the sets with `codes` now, as [`Self::load`] reads it,
+    /// sharing with this one each set that is as it was: only a set that
+    /// changed since ([`Self::is_stale`]) or is new to the pool is read;
+    /// one no longer asked for, or gone, is left out. From a pool without a
+    /// stamp, all of them are read.
+    pub fn reload(&self, sets: &Sets, codes: &[String]) -> Pool {
+        let kept: &[Arc<Piece>] = if self.untaken { &[] } else { self.cards.pieces() };
+        Pool::read(sets, codes, true, kept)
+    }
+
+    fn read(sets: &Sets, codes: &[String], stamped: bool, kept: &[Arc<Piece>]) -> Pool {
+        let pieces = read::sets(&sets.roots_of(codes), stamped, kept);
+        Pool { cards: PoolCards::new(pieces), codes: codes.to_vec(), untaken: !stamped }
+    }
+
+    /// The codes of the sets it was read from.
+    pub fn codes(&self) -> &[String] {
+        &self.codes
+    }
+
+    /// Every card, by key (so by set code, then id); the UI filters and
+    /// sorts.
+    pub fn iter(&self) -> impl Iterator<Item = PoolCard<'_>> {
+        self.cards.iter().filter_map(|(key, card)| {
+            let (set, id) = decks::split_key(key)?;
+            Some(PoolCard { key, set, id, card })
+        })
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Card> {
+        self.cards.get(key)
+    }
+
+    /// Whether the sets' cards (or which of them are there) changed
+    /// since this pool was read: time to [`Self::reload`]. Always, for a
+    /// pool read without a stamp ([`Self::load_unstamped`]). Each set is
+    /// checked by its own stamp, several at a time.
+    pub fn is_stale(&self, sets: &Sets) -> bool {
+        if self.untaken {
+            return true;
+        }
+        let roots = sets.roots_of(&self.codes);
+        let pieces = self.cards.pieces();
+        if roots.len() != pieces.len()
+            || roots.iter().zip(pieces).any(|((code, root), piece)| *code != piece.code || *root != piece.root)
+        {
+            return true;
+        }
+        stamp::any_stale(pieces)
+    }
+
+    /// The sets it was read from that changed since, by code
+    /// ([`Self::is_stale`] per set); a set new to the pool or gone from it
+    /// isn't one.
+    pub fn stale_sets(&self, sets: &Sets) -> Vec<String> {
+        if self.untaken {
+            return self.codes.clone();
+        }
+        let roots = sets.roots_of(&self.codes);
+        let pieces: Vec<Arc<Piece>> = self
+            .cards
+            .pieces()
+            .iter()
+            .filter(|piece| roots.iter().any(|(code, root)| *code == piece.code && *root == piece.root))
+            .cloned()
+            .collect();
+        let stale = stamp::each_stale(&pieces);
+        pieces.iter().zip(stale).filter(|(_, stale)| *stale).map(|(piece, _)| piece.code.clone()).collect()
+    }
+
+    /// The pool's tokens as a game's extra cards, under their game stems
+    /// (`~set/SWE/goblin`, [`decks::stem_for`]).
+    pub fn tokens(&self) -> BTreeMap<String, Card> {
+        self.iter().filter(PoolCard::is_token).map(|card| (decks::stem_for(card.key), card.card.clone())).collect()
+    }
+
+    /// Where the set with `code` came from, as read with its cards.
+    pub(super) fn source(&self, code: &str) -> Option<&Source> {
+        self.cards.piece(code)?.source.as_ref()
+    }
+
+    /// Whether any of its sets came from Scryfall or is a copy of one.
+    pub(super) fn has_sources(&self) -> bool {
+        self.cards.pieces().iter().any(|piece| piece.source.is_some())
+    }
+}

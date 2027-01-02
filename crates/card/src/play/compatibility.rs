@@ -53,6 +53,28 @@ pub(super) struct Sources {
     copies: BTreeMap<String, String>,
 }
 
+/// Where a set's cards came from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Source {
+    /// A downloaded Magic original, with its receipt when there is one for
+    /// the set its `set.toml` names.
+    Original(Option<Receipt>),
+    /// An editable copy of one, by the copy's id.
+    Copy(String),
+}
+
+/// Where the cards of the set at `root` came from, by its `set.toml`
+/// (`None` when that doesn't read) and whether the set is registered as
+/// an original ([`managed::registered`]); `None` for a set of one's own.
+pub(crate) fn source_of(root: &std::path::Path, meta: Option<&crate::SetMeta>, registered: bool) -> Option<Source> {
+    let Some(meta) = meta else { return registered.then_some(Source::Original(None)) };
+    if registered || meta.extra.contains_key(magic_set::MARK) {
+        let receipt = Receipt::load(root).filter(|r| Some(r.set.as_str()) == magic_set::scryfall_code(meta));
+        return Some(Source::Original(receipt));
+    }
+    managed::copy_id(meta).map(|id| Source::Copy(id.to_owned()))
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Pin {
     source: String,
@@ -73,18 +95,12 @@ impl Sources {
     pub(super) fn of(sets: &Sets, codes: &[String]) -> Self {
         let mut sources = Self::default();
         for (code, root) in sets.roots_of(codes) {
-            let Ok(text) = crate::platform::read_text(&root.join(crate::project::SET_FILE)) else {
-                if managed::registered(&root) {
-                    sources.original.insert(code, None);
-                }
-                continue;
-            };
-            let meta = crate::SetMeta::from_toml(&text).unwrap_or_default();
-            if managed::registered(&root) || meta.extra.contains_key(magic_set::MARK) {
-                let receipt = Receipt::load(&root).filter(|r| Some(r.set.as_str()) == magic_set::scryfall_code(&meta));
-                sources.original.insert(code, receipt);
-            } else if let Some(id) = managed::copy_id(&meta) {
-                sources.copies.insert(code, id.to_owned());
+            let text = crate::platform::read_text(&root.join(crate::project::SET_FILE));
+            let meta = text.ok().map(|text| crate::SetMeta::from_toml(&text).unwrap_or_default());
+            match source_of(&root, meta.as_ref(), managed::registered(&root)) {
+                Some(Source::Original(receipt)) => drop(sources.original.insert(code, receipt)),
+                Some(Source::Copy(id)) => drop(sources.copies.insert(code, id)),
+                None => {}
             }
         }
         sources
@@ -151,11 +167,28 @@ impl Library {
 }
 
 impl Pool {
+    /// The receipt of the Magic original with `code`, as read with its
+    /// cards: `Some(None)` for an original without one.
+    fn original(&self, code: &str) -> Option<Option<&Receipt>> {
+        match self.source(code)? {
+            Source::Original(receipt) => Some(receipt.as_ref()),
+            Source::Copy(_) => None,
+        }
+    }
+
+    /// The id of the copy of a Magic set with `code`.
+    fn copy_of(&self, code: &str) -> Option<&String> {
+        match self.source(code)? {
+            Source::Copy(id) => Some(id),
+            Source::Original(_) => None,
+        }
+    }
+
     /// What an explicit review can accept. Never offer to trust different
     /// local content or to substitute a copy for a downloaded set.
     pub fn source_update(&self, deck: &DeckFile, format: Option<&Format>) -> Option<(Vec<String>, DeckFile)> {
         let mut next = deck.clone();
-        if self.sources.original.is_empty() && self.sources.copies.is_empty() {
+        if !self.has_sources() {
             return None;
         }
         let pins =
@@ -164,7 +197,7 @@ impl Pool {
         for key in used(deck) {
             let (code, id) = split_key(&key)?;
             let Some(saved) = pins.get(&key) else {
-                if let Some(Some(local)) = self.sources.original.get(code) {
+                if let Some(Some(local)) = self.original(code) {
                     let stamp = local.cards.get(id)?;
                     let card = self.get(&key)?;
                     if !stamp.agrees(card) {
@@ -181,7 +214,7 @@ impl Pool {
             };
             let old: Pin = saved.clone().try_into().ok()?;
             let card = self.get(&key)?;
-            let stamp = if let Some(Some(local)) = self.sources.original.get(code) {
+            let stamp = if let Some(Some(local)) = self.original(code) {
                 if old.source != format!("scryfall:{}", local.set) {
                     return None;
                 }
@@ -194,7 +227,7 @@ impl Pool {
                 }
                 new.clone()
             } else {
-                let copy = self.sources.copies.get(code)?;
+                let copy = self.copy_of(code)?;
                 if old.source != format!("copy:{copy}") {
                     return None;
                 }
@@ -224,8 +257,8 @@ impl Pool {
         for key in used(deck) {
             let Some((code, id)) = split_key(&key) else { continue };
             let expected = format.and_then(|f| f.magic_set(code));
-            let original = self.sources.original.get(code);
-            let copy = self.sources.copies.get(code);
+            let original = self.original(code);
+            let copy = self.copy_of(code);
             let pin = match pins.and_then(|t| t.get(&key)).cloned().map(toml::Value::try_into::<Pin>) {
                 Some(Ok(p)) => Some(p),
                 Some(Err(_)) => {

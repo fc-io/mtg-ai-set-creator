@@ -101,6 +101,10 @@ copies in a deck. The set editor shows **Magic set · Read-only**. The tab
 toggle can't unlock it. The app protects the source files separately from
 your session, private review threads, deck lists and exports. This
 prevents accidental changes; it doesn't lock files against other programs.
+Constructed watches an original by its files as the app writes them: a
+card file another program saves as a new file (as most editors do) shows
+within seconds, one changed in place only once something else of the set
+changes, such as an update.
 
 **Duplicate as editable set…** creates a local project with a different
 code, its own identity and history. It keeps the source credit, but isn't

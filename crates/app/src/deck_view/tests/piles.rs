@@ -24,7 +24,7 @@ fn rows(window: WindowHandle<DeckView>, cx: &mut VisualTestContext, part: Part) 
     rows_of(&open(window, cx), &pool.cards, part)
 }
 
-fn rows_of(deck: &DeckFile, cards: &std::collections::BTreeMap<String, card::Card>, part: Part) -> Vec<Vec<String>> {
+fn rows_of(deck: &DeckFile, cards: &dyn card::CardMap, part: Part) -> Vec<Vec<String>> {
     let shown = deck.shown_layout(cards);
     let area = shown.area(part);
     let columns = super::window::keys(&area.columns).into_iter();

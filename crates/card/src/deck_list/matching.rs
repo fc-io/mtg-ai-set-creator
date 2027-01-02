@@ -84,7 +84,7 @@ fn number(text: &str) -> String {
 }
 
 impl Catalog {
-    /// The catalog of `cards`, by key ([`decks::pool`]), `sets` being what
+    /// The catalog of `cards`, by key (a pool's, [`crate::play::Pool`]), `sets` being what
     /// their sets' files say, by code. Tokens aren't in it.
     pub fn new(cards: &dyn CardMap, sets: &BTreeMap<String, SetMeta>) -> Catalog {
         let mut out = Catalog::default();

@@ -19,7 +19,7 @@
 //! layout's order. The file format: `docs/deck-format.md`.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
@@ -126,7 +126,10 @@ pub fn split_key(key: &str) -> Option<(&str, &str)> {
     if name_of(key).is_some() { None } else { key.split_once(':') }
 }
 
-fn is_code(code: &str) -> bool {
+/// Whether `code` is a set code a deck line can carry: 1 to 16 ASCII
+/// letters, digits, `_` or `-`; a pool has no cards of a set with another
+/// ([`crate::play::Pool`]).
+pub(crate) fn is_code(code: &str) -> bool {
     (1..=16).contains(&code.len()) && code.bytes().all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
 }
 
@@ -176,7 +179,7 @@ impl Line {
         Line { count, set, card: card.to_owned() }
     }
 
-    /// What the card goes by in a pool of cards ([`pool`]): `shock`, or
+    /// What the card goes by in a pool of cards ([`crate::play::Pool`]): `shock`, or
     /// `SWE:shock` for a card of another set.
     pub fn key(&self) -> String {
         match &self.set {
@@ -205,22 +208,10 @@ pub fn stem_for(key: &str) -> String {
     }
 }
 
-/// The cards decks may name. `home` is the set the decks live in, whose
-/// cards go by their plain ids; each of `others` is another set with the
-/// code its cards are prefixed with. Cards are frozen as a game keeps them.
-pub fn pool(home: Option<&Path>, others: &[(String, PathBuf)]) -> BTreeMap<String, Card> {
-    let mut cards = home.map(setup::set).unwrap_or_default();
-    for (code, root) in others {
-        if is_code(code) {
-            cards.extend(setup::set(root).into_iter().map(|(id, card)| (format!("{code}:{id}"), card)));
-        }
-    }
-    cards
-}
-
-/// [`pool`] of `others` with only the cards `keys` name (`SWE:shock`): their
-/// files read, no other. As good as the whole pool for what looks up only
-/// those keys, such as a deck's summary and [`check`].
+/// The cards of `others` a pool would have ([`crate::play::Pool`]), but
+/// only those `keys` name (`SWE:shock`): their files read, no other. As
+/// good as the whole pool for what looks up only those keys, such as a
+/// deck's summary and [`check`].
 pub fn pool_of_keys<'a>(
     others: &[(String, PathBuf)],
     keys: impl IntoIterator<Item = &'a str>,
@@ -649,7 +640,7 @@ pub fn check(deck: &DeckFile, cards: &dyn CardMap) -> Vec<String> {
 }
 
 /// What a constructed deck usually respects and this one doesn't, as
-/// hints. `cards` are those the deck may name ([`pool`]).
+/// hints. `cards` are those the deck may name ([`crate::play::Pool`]).
 pub fn check_kinds(deck: &DeckFile, cards: &dyn CardMap) -> Vec<Hint> {
     let mut hints = Vec::new();
     let mut hint = |kind, card: Option<&str>, message| {
