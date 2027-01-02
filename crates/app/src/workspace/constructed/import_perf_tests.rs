@@ -7,7 +7,7 @@
 //! `cargo test -p app import_perf -- --ignored --nocapture`.
 use std::time::{Duration, Instant};
 
-use card::fixtures::{Spec, write_sets};
+use card::fixtures::{Spec, shared_sets};
 use card::play::{Format, Library};
 use gpui_kit::{App, TestAppContext};
 
@@ -18,12 +18,13 @@ use crate::magic_set::tests::Fake;
 const SETS: usize = 150;
 const CARDS: usize = 250;
 
-/// The sets written, none known to the library yet, a collection "Legacy"
+/// The shared sets ([`card::fixtures::shared_sets`]), none known to the library yet, a collection "Legacy"
 /// expecting them all, and "Casual" of the first 20 with three decks of 60
 /// cards.
 fn big_library(spec: &Spec) -> (tempfile::TempDir, Library, Vec<card::play::Candidate>) {
     let dir = tempfile::tempdir().unwrap();
-    let sets = write_sets(&dir.path().join("sets"), spec);
+    // Written once on this computer, shared by every run after.
+    let sets = shared_sets(spec);
     let library = Library::open(&dir.path().join("play")).unwrap();
     let codes: Vec<String> = sets.iter().map(|set| set.code.clone()).collect();
     let mut format = Format::of(&codes);
@@ -53,7 +54,7 @@ fn import_perf_time_per_registered_set(cx: &mut TestAppContext) {
     let made = Instant::now();
     let spec = Spec::of(SETS, CARDS);
     let (dir, library, sets) = big_library(&spec);
-    eprintln!("import_perf: {SETS} sets × {CARDS} cards written in {}", ms(made.elapsed()));
+    eprintln!("import_perf: {SETS} sets × {CARDS} cards ready in {} (written on a first run only)", ms(made.elapsed()));
     let scryfall = std::sync::Arc::new(Fake::new(&[]));
     let down = dir.path().join("downloads");
     cx.update(|cx: &mut App| set_source(scryfall, down, cx));
