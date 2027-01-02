@@ -44,6 +44,9 @@ use imports::Imports;
 /// The list's items before the first row of cards: the heading, the
 /// search box and the filter bar.
 const FIRST_ROW: usize = 2;
+/// The least height of the heading's status row (an import's progress, or
+/// the first read's), so the grid stays where it is as the row's words change.
+const STATUS_HEIGHT: f32 = 20.;
 
 pub(crate) enum OverviewEvent {
     /// Add one copy of each of the cards `keys` to `part` of the deck `deck`.
@@ -81,6 +84,8 @@ pub struct FormatCards {
     /// them again when next drawn. Not every frame: a scroll draws the
     /// view again, and a measure makes the list lay out every row anew.
     heading_changed: bool,
+    /// The heading has a status row, kept once shown ([`STATUS_HEIGHT`]).
+    status: bool,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -101,6 +106,7 @@ impl FormatCards {
             cx.observe(&jobs, |this, jobs, cx| {
                 let imports = Imports::of(&this.data, jobs.read(cx));
                 if this.imports != imports {
+                    this.status |= imports.is_some();
                     this.imports = imports;
                     this.heading_changed = true;
                     cx.notify();
@@ -128,6 +134,7 @@ impl FormatCards {
             card_width: CARD_WIDTH,
             list_width: px(0.),
             heading_changed: true,
+            status: false,
             ahead_top: None,
             _subscriptions: subscriptions,
         };
@@ -207,6 +214,7 @@ impl FormatCards {
         let top = self.top_card();
         let before = std::mem::replace(&mut self.shown, source.overview_shown().clone());
         self.imports = Imports::of(&self.data, crate::magic_set::jobs::jobs(cx).read(cx));
+        self.status |= self.imports.is_some() || self.data.progress.is_some();
         if self.data.loaded {
             self.selection.keep(&self.shown);
         }
@@ -294,11 +302,16 @@ impl FormatCards {
         );
         let row = div().flex().flex_wrap().items_center().gap_2().child(title).children(links);
         let mut heading = div().px_6().pt_5().pb_2().flex().flex_col().gap_1().child(row);
-        if let Some(imports) = &self.imports {
-            heading = heading.child(imports.render(&self.collection_name(), cx));
-        }
-        if let Some(progress) = self.data.progress {
-            heading = heading.child(reading(progress, cx));
+        // One row for an import's progress, or the first read's, kept once
+        // shown: what it says changes, not where the cards are.
+        let status = match (&self.imports, self.data.progress) {
+            (Some(imports), _) => Some(imports.render(&self.collection_name(), cx)),
+            (None, Some(progress)) => Some(reading(progress, cx)),
+            (None, None) if self.status => Some(read_all(self.data.pool.set_count(), cx)),
+            (None, None) => None,
+        };
+        if let Some(status) = status {
+            heading = heading.child(div().min_h(pt(STATUS_HEIGHT)).flex().items_center().child(status));
         }
         if let Some(search) = &self.search {
             heading = heading.child(div().pt_2().max_w(pt(420.)).child(Input::new(search).small()));
@@ -599,4 +612,15 @@ fn reading((read, of): (usize, usize), cx: &App) -> Div {
         .debug_selector(move || format!("format-reading-{read}-of-{of}"))
         .child(div().text_color(colors.text_muted).child(count))
         .child(bar)
+}
+
+/// The status row once the pool is read: how many sets it has.
+fn read_all(sets: usize, cx: &App) -> Div {
+    let colors = theme::colors(cx);
+    let said = format!("{} read", crate::ui::count(sets, "set", "sets"));
+    div()
+        .text_size(theme::TEXT_UI_SM_SIZE)
+        .text_color(colors.text_muted)
+        .debug_selector(|| "format-read-all".into())
+        .child(said)
 }
