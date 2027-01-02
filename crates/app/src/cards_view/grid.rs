@@ -22,7 +22,7 @@ const GAP: Pixels = px(12.);
 /// The grid's padding left and right (`px_6`).
 const SIDE: Pixels = px(24.);
 /// How far past the screen the list draws its rows, both ways.
-pub(super) const OVERDRAW: Pixels = px(600.);
+pub(crate) const OVERDRAW: Pixels = px(600.);
 /// Rows past those drawn whose cards are made ahead, in the way the grid
 /// scrolls ([`crate::card_image::ahead`]).
 const AHEAD_ROWS: usize = 3;
@@ -76,6 +76,32 @@ pub(crate) fn card_width_for(width: Pixels) -> Pixels {
     px(f32::from(shared).floor()).min(CARD_WIDTH * MAX_SCALE).max(px(48.))
 }
 
+/// The rows of cards (numbered from the first) past those `list` draws, in
+/// the way it scrolled, once its top item changed from `top_before` (kept
+/// there): what a grid makes ahead ([`crate::card_image::ahead`]). The
+/// `rows` rows of cards are the list's items from `first_row`, of cards
+/// `card_width` wide.
+pub(crate) fn rows_ahead(
+    list: &ListState,
+    top_before: &mut Option<usize>,
+    (first_row, rows): (usize, usize),
+    card_width: Pixels,
+    cx: &App,
+) -> Option<std::ops::Range<usize>> {
+    let top = list.logical_scroll_top().item_ix;
+    let last = top_before.replace(top).filter(|last| *last != top)?;
+    let row = crate::card_image::height_for(card_width) + crate::zoom::scaled(CARD_PADDING * 2. + GAP, cx);
+    let beyond = |height: Pixels| (height / row).ceil().max(0.) as usize;
+    let first = top.saturating_sub(first_row);
+    Some(if top > last {
+        let from = first + beyond(list.viewport_bounds().size.height + OVERDRAW);
+        from.min(rows)..(from + AHEAD_ROWS).min(rows)
+    } else {
+        let to = first.saturating_sub(beyond(OVERDRAW));
+        to.saturating_sub(AHEAD_ROWS)..to
+    })
+}
+
 impl CardsView {
     /// The list's items: the header, the filter row, then the rows (or
     /// one for "no cards").
@@ -114,21 +140,10 @@ impl CardsView {
     /// [`AHEAD_ROWS`] rows past those the list draws, in the way it
     /// scrolled, so they're there when they come into view.
     fn look_ahead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let top = self.list.logical_scroll_top().item_ix;
-        let Some(last) = self.ahead_top.replace(top).filter(|last| *last != top) else {
-            return;
-        };
         let columns = self.columns.max(1);
-        let rows = self.shown.len().div_ceil(columns);
-        let row = crate::card_image::height_for(self.card_width) + crate::zoom::scaled(CARD_PADDING * 2. + GAP, cx);
-        let beyond = |height: Pixels| (height / row).ceil().max(0.) as usize;
-        let first = top.saturating_sub(FIRST_ROW);
-        let ahead = if top > last {
-            let from = first + beyond(self.list.viewport_bounds().size.height + OVERDRAW);
-            from.min(rows)..(from + AHEAD_ROWS).min(rows)
-        } else {
-            let to = first.saturating_sub(beyond(OVERDRAW));
-            to.saturating_sub(AHEAD_ROWS)..to
+        let rows = (FIRST_ROW, self.shown.len().div_ceil(columns));
+        let Some(ahead) = rows_ahead(&self.list, &mut self.ahead_top, rows, self.card_width, cx) else {
+            return;
         };
         let cards: Vec<_> = {
             let set_cards = self.set_cards.read(cx);

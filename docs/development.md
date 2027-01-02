@@ -1771,7 +1771,8 @@ images are made before they are asked for (`card_image/warm.rs`):
   view, so their images are asked for before they scroll in, and once it
   scrolls to another row `card_image::ahead` makes the three rows past
   those at background priority, in the way it scrolled (from their
-  thumbnails, mostly).
+  thumbnails, mostly); a collection's Cards overview does the same
+  (`cards_view::grid::rows_ahead` says which rows, for both).
 
 An edit, an
 art file written over (the watcher redraws the views, and the art's

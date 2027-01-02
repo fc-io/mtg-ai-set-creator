@@ -74,6 +74,9 @@ pub struct FormatCards {
     columns: usize,
     card_width: Pixels,
     list_width: Pixels,
+    /// The list's top item when the cards ahead were last asked for
+    /// ([`Self::look_ahead`]).
+    ahead_top: Option<usize>,
     /// The heading or the filter row may have changed height: measure
     /// them again when next drawn. Not every frame: a scroll draws the
     /// view again, and a measure makes the list lay out every row anew.
@@ -120,11 +123,12 @@ impl FormatCards {
             source,
             search: None,
             shown: Shown::default(),
-            list: ListState::new(FIRST_ROW + 1, ListAlignment::Top, px(600.)),
+            list: ListState::new(FIRST_ROW + 1, ListAlignment::Top, crate::cards_view::grid::OVERDRAW),
             columns: 0,
             card_width: CARD_WIDTH,
             list_width: px(0.),
             heading_changed: true,
+            ahead_top: None,
             _subscriptions: subscriptions,
         };
         view.refresh(cx);
@@ -299,6 +303,26 @@ impl FormatCards {
         heading
     }
 
+    /// Once the grid scrolled to another row: makes the cards of the rows
+    /// past those the list draws, in the way it scrolled, as the set
+    /// editor's grid does (`cards_view::grid::rows_ahead`).
+    fn look_ahead(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let columns = self.columns.max(1);
+        let rows = (FIRST_ROW, self.shown.len().div_ceil(columns));
+        let Some(ahead) =
+            crate::cards_view::grid::rows_ahead(&self.list, &mut self.ahead_top, rows, self.card_width, cx)
+        else {
+            return;
+        };
+        // The pool's cards aren't shared: a copy of the few made ahead.
+        let cards = ahead.flat_map(|row| row * columns..((row + 1) * columns).min(self.shown.len())).filter_map(|ix| {
+            let key = self.shown.key(ix);
+            let (root, meta) = self.data.looks.get(key.split_once(':')?.0)?;
+            Some((std::sync::Arc::new(self.data.pool.get(key)?.clone()), meta.clone(), root.clone()))
+        });
+        crate::card_image::ahead(cards.collect(), self.card_width, window.scale_factor(), cx);
+    }
+
     /// "One printing per card", before the count: each card once, or
     /// every printing of it.
     fn one_printing_toggle(&self, on: bool, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -359,7 +383,7 @@ impl FormatCards {
         // copied.
         let (data, shown) = (self.data.clone(), self.shown.clone());
         let preset = data.collection.as_ref().and_then(|c| c.format.preset());
-        let no_set = (PathBuf::new(), card::SetMeta::default());
+        let no_set = (PathBuf::new(), std::sync::Arc::default());
         let mut cards = Vec::new();
         for card_ix in start..end {
             let key = shown.key(card_ix).to_owned();
@@ -528,6 +552,7 @@ impl Render for FormatCards {
         if std::mem::take(&mut self.heading_changed) {
             self.list.remeasure_items(0..FIRST_ROW);
         }
+        self.look_ahead(window, cx);
         let cards = div()
             .id("format-cards")
             .key_context(deck_sections::OVERVIEW_CONTEXT)

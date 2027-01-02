@@ -150,7 +150,7 @@ impl FormatCards {
             let codes: std::collections::BTreeSet<&str> =
                 self.selection.in_order.iter().filter_map(|key| Some(key.split_once(':')?.0)).collect();
             let metas =
-                codes.into_iter().filter_map(|code| Some((code.to_owned(), self.data.looks.get(code)?.1.clone())));
+                codes.into_iter().filter_map(|code| Some((code.to_owned(), (*self.data.looks.get(code)?.1).clone())));
             let metas = metas.collect();
             cx.write_to_clipboard(crate::deck_view::clipboard::item(&cards, &self.data.pool.cards, &metas));
         }
@@ -207,7 +207,7 @@ impl FormatCards {
         let others = keys.iter().map(String::as_str).filter(|other| *other != key);
         let look = |key: &str| {
             let (root, meta) = self.data.looks.get(key.split_once(':')?.0).cloned().unwrap_or_default();
-            Some((self.data.pool.get(key)?.clone(), meta, root))
+            Some((self.data.pool.get(key)?.clone(), (*meta).clone(), root))
         };
         std::iter::once(key).chain(others).take(ghost::STACK).filter_map(look).collect()
     }

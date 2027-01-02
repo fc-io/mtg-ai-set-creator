@@ -32,7 +32,8 @@ pub(super) struct CollectionData {
     pub dir: PathBuf,
     pub collection: Option<Collection>,
     pub pool: Arc<Pool>,
-    pub looks: Rc<HashMap<String, (PathBuf, card::SetMeta)>>,
+    /// Each set's folder and `set.toml`, shared with the card images.
+    pub looks: Rc<HashMap<String, (PathBuf, Arc<card::SetMeta>)>>,
     pub loaded: bool,
     pub sets: Sets,
 }
@@ -205,12 +206,12 @@ impl CollectionCards {
         let task = cx.background_spawn(async move {
             let sets = library.sets().0.for_format(format.as_ref());
             let pool = Pool::load(&sets, &codes);
-            let looks: HashMap<String, (PathBuf, card::SetMeta)> = sets
+            let looks: HashMap<String, (PathBuf, Arc<card::SetMeta>)> = sets
                 .roots_of(&codes)
                 .into_iter()
                 .map(|(code, root)| {
                     let meta = card::project::load_set(&root).unwrap_or_default();
-                    (code, (root, meta))
+                    (code, (root, Arc::new(meta)))
                 })
                 .collect();
             (pool, looks, sets)
