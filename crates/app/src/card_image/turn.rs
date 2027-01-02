@@ -18,6 +18,13 @@ pub(super) struct Turned {
     image: Arc<RenderImage>,
 }
 
+impl Turned {
+    /// The turned copy, to drop from the GPU.
+    pub(super) fn into_image(self) -> Arc<RenderImage> {
+        self.image
+    }
+}
+
 /// `image` turned `turns` quarter turns clockwise, for the view `slot`;
 /// the view's last turned copy goes when it is replaced.
 pub(super) fn turned(state: &mut State, slot: &SharedString, image: Arc<RenderImage>, turns: u8) -> Arc<RenderImage> {

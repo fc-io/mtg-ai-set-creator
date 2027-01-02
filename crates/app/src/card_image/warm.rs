@@ -14,32 +14,52 @@ use futures::StreamExt as _;
 use gpui_kit::*;
 
 use super::queue::{Class, Spec};
-use super::{CardImages, FULL_BUDGET, draw, log, options_for, pixel_size, store};
+use super::{CardImages, FULL_BUDGET, Shared, draw, keys, log, options_for, pixel_size, store};
 
 /// At most this many cards are warmed, in file order.
 pub(super) const WARM_CAP: usize = 1000;
 
 /// Starts making the copy of side `face` of `card` at `width` points, as a
 /// view that width would ask for, unless memory has it or it's on its way.
-/// Cheap enough to call on every hover.
-pub fn prefetch(card: &Card, set: &SetMeta, root: &Path, width: Pixels, face: usize, scale_factor: f32, cx: &mut App) {
+/// Cheap enough to call on every hover: its key is made off the UI thread.
+pub fn prefetch<'a>(
+    card: impl Into<Shared<'a, Card>>,
+    set: impl Into<Shared<'a, SetMeta>>,
+    root: &Path,
+    width: Pixels,
+    face: usize,
+    scale_factor: f32,
+    cx: &mut App,
+) {
     let (pw, ph, _) = pixel_size(width, scale_factor);
     let opts = RenderOptions { face, ..options_for(pw) };
-    let key = card_render::cache_key(card, set, root, &opts);
-    let Some(images) = cx.try_global::<CardImages>() else {
+    if cx.try_global::<CardImages>().is_none() {
         return;
-    };
-    let job = {
-        let mut state = images.0.borrow_mut();
-        let wanted = (key, pw);
-        if state.sized.contains_key(&wanted) || state.pending.contains(&wanted) || state.failed.contains_key(&key) {
-            return;
-        }
-        state.pending.insert(wanted);
-        let slot = format!("prefetch:{}", card.name).into();
-        state.job(key, opts, (pw, ph), (card, set, root), slot, Class::Prefetch)
-    };
-    job.spawn(cx);
+    }
+    let (card, set, root) = (card.into().to_arc(), set.into().to_arc(), root.to_path_buf());
+    cx.spawn(async move |cx| {
+        let key = keys::key_of(cx, card.clone(), set.clone(), root.clone(), opts.clone()).await;
+        cx.update(|cx| {
+            let Some(images) = cx.try_global::<CardImages>() else {
+                return;
+            };
+            let job = {
+                let mut state = images.0.borrow_mut();
+                let wanted = (key, pw);
+                if state.sized.contains_key(&wanted)
+                    || state.pending.contains(&wanted)
+                    || state.failed.contains_key(&key)
+                {
+                    return;
+                }
+                state.pending.insert(wanted);
+                let slot = format!("prefetch:{}", card.name).into();
+                state.job(key, opts, (pw, ph), (card, set, root), slot, Class::Prefetch, None)
+            };
+            job.spawn(cx);
+        });
+    })
+    .detach();
 }
 
 /// [`prefetch`] of the card in the file at `path`, if it parses.
@@ -106,7 +126,7 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
                     (card.clone(), set.clone(), root.clone(), opts.clone(), disk.clone());
                 let (send, room) = (send.clone(), room.clone());
                 let spec = Spec { class: Class::Background, key: Some(key), heavy: opts.scale >= 2, group: generation };
-                queue.push(spec, move || {
+                queue.push(spec, None, move || {
                     let load = room.load(Ordering::Relaxed);
                     let _ = send.unbounded_send((key, warm_one(&card, &set, &root, &opts, disk.as_deref(), key, load)));
                 });
@@ -157,12 +177,14 @@ pub fn warm(root: PathBuf, set: SetMeta, width: Pixels, scale_factor: f32, cx: &
 /// The cards [`warm`] goes through ([`warm_order`]) that parse, each with
 /// its image's key at `opts`, as a view asks for it.
 fn keyed_cards(root: &Path, set: &SetMeta, opts: &RenderOptions) -> Vec<(Card, blake3::Hash)> {
+    let set_key = card_render::set_key(set);
+    let mut files = card_render::KeyFiles::new(root);
     warm_order(card::project::card_files(root), WARM_CAP)
         .into_iter()
         .filter_map(|path| std::fs::read_to_string(&path).ok())
         .filter_map(|text| Card::from_toml(&text).ok())
         .map(|card| {
-            let key = card_render::cache_key(&card, set, root, opts);
+            let key = card_render::cache_key_with(&card, set, set_key, &mut files, opts);
             (card, key)
         })
         .collect()

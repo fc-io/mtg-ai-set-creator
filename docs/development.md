@@ -1663,27 +1663,44 @@ puts it in a view at a given width. It is cached on two levels:
    (`fast_image_resize`) and handed to GPUI as a `RenderImage`, so it is
    drawn 1:1 and sharp, clipped to corners of 0.05 × width. Up to 256 MB
    stay in memory (least recently used dropped first); a copy no view
-   shows any more is dropped from GPUI's sprite atlas at once but kept in
-   memory, so showing it again (reopening a card) is instant.
+   shows any more (a view not drawn for 5 s counts as showing nothing) is
+   dropped from GPUI's sprite atlas but kept in memory, so showing it
+   again (reopening a card) is instant.
 
 Each view has a *slot* (`preview:<file>:<side>`, `overview:<file>`).
-Making a key stamps files and serializes the card and the set (most of
-a millisecond), so each slot keeps its last key and uses it again while
-its card, set and options are the same (`card_image::State::key_for`),
-until the watcher sees the set's files change (`live_image::refresh`
-calls `card_image::files_changed`) or 500 ms pass.
+Making a key stamps the card's art files and its set's art folder and
+template (`card_image/keys.rs`), so the UI thread never makes one: each
+slot keeps its last key and uses it at once while its card, set and
+options are the same; a new slot's key, or one whose card changed, is
+made off the UI thread with the other keys asked for in that frame, each
+set's files and metadata looked at once (`card_render::cache_key_with`),
+and the view shows what it showed meanwhile (a frame or so). Once the
+watcher sees the set's files change (`live_image::refresh` calls
+`card_image::files_changed`), or 500 ms pass, a slot's key is made again
+in the background while the view goes on showing its image, and the view
+is drawn again only if the key came out another (an art file written
+over in place). Cards and sets passed as `&Arc` (the grids' shared
+cards) are known again by their address, so a frame's lookups compare no
+whole cards or sets; those lent as `&Card` are compared by value. Up to
+16,384 slots' keys and 1,024 sets are kept, the least recently drawn
+dropped first.
 Drawing and scaling run on the render queue (`card_image/queue.rs`): a
 worker thread per core but two, drawing several cards at once, one job
 per slot at a time (zooming through sizes draws the last one). Workers
 take what views on screen wait for first, the one asked for last first
 (the card just opened, the tab just switched to, the rows just scrolled
 to), then prefetches, then the set's background `warm` in file order. A
-view keeps its job's place by being drawn; one not drawn for 500 ms (its
-tab closed or switched away, scrolled off) counts as background until it
+view keeps its job's place by being drawn: a job
+for a card its view went on drawing without for 250 ms (scrolled off, a
+fling past it) is dropped, and one whose view wasn't drawn at all for
+500 ms (its tab closed or switched away) counts as background until it
 asks again. The background never takes the last worker, so a card on
 screen starts at once; a view's job for a card drops the background job
 queued for it; at most four 2× renders run at once, for memory; opening
-another set drops the last one's queued jobs.
+another set drops the last one's queued jobs. Each job sends what it made
+to one task, which takes in everything that came at once and draws again
+only the views that wait for those images (`cx.notify`), not every
+window.
 A job's result comes a frame after it is asked for at the earliest, so a
 view with no copy at its size shows, in the same frame, the best thing
 memory has (`card_image::State::stand_in`):

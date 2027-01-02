@@ -1,5 +1,7 @@
 //! Drawing one card at one size, off the main thread, and taking in what
-//! it made.
+//! it made: every job sends its result (or, dropped from the queue, that
+//! it was dropped) to one task, which takes in all that came at once and
+//! draws again only the views waiting for them.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -7,18 +9,20 @@ use std::time::Instant;
 
 use card::{Card, SetMeta};
 use card_render::RenderOptions;
+use futures::StreamExt as _;
+use futures::channel::mpsc::{UnboundedSender, unbounded};
 use gpui_kit::*;
 use image::RgbaImage;
 
-use super::{CardImages, Failed, RETRY_FAILED, log, queue, render_image, store};
+use super::{CardImages, Failed, RETRY_FAILED, SizedKey, State, log, queue, redraw, render_image, store};
 
 /// Drawing one card at one size, off the main thread.
 pub(super) struct Job {
     pub(super) key: blake3::Hash,
     pub(super) opts: RenderOptions,
     pub(super) size: (u32, u32),
-    pub(super) card: Card,
-    pub(super) set: SetMeta,
+    pub(super) card: Arc<Card>,
+    pub(super) set: Arc<SetMeta>,
     pub(super) root: PathBuf,
     /// The full render, if memory has it.
     pub(super) full: Option<Arc<RgbaImage>>,
@@ -28,85 +32,67 @@ pub(super) struct Job {
     /// [`queue::Class::View`] for a view waiting for it, `Prefetch` for a
     /// [`super::prefetch`].
     pub(super) class: queue::Class,
+    /// The clock of the view that asked ([`queue::ViewClock`]).
+    pub(super) clock: Option<Arc<queue::ViewClock>>,
 }
 
 /// What a job made: the full render if it was new, and the display copy.
-struct Made {
+pub(super) struct Made {
     full: Option<Arc<RgbaImage>>,
     sized: anyhow::Result<RenderImage>,
 }
 
+/// A job's result, sent to the task taking them in ([`take_in`]).
+pub(super) struct Arrival {
+    wanted: SizedKey,
+    slot: SharedString,
+    requested: Instant,
+    log: bool,
+    /// `None`: dropped from the queue before it ran.
+    made: Option<Made>,
+}
+
+/// Sends a job's result, or, if the job is dropped unrun, that it was.
+struct Reply {
+    send: UnboundedSender<Arrival>,
+    arrival: Option<Arrival>,
+}
+
+impl Reply {
+    fn send(mut self, made: Made) {
+        if let Some(mut arrival) = self.arrival.take() {
+            arrival.made = Some(made);
+            let _ = self.send.unbounded_send(arrival);
+        }
+    }
+}
+
+impl Drop for Reply {
+    fn drop(&mut self) {
+        if let Some(arrival) = self.arrival.take() {
+            let _ = self.send.unbounded_send(arrival);
+        }
+    }
+}
+
 impl Job {
-    /// Queues the job ([`queue`]) and takes in what it made.
+    /// Queues the job ([`queue`]); what it makes is taken in by [`take_in`].
     pub(super) fn spawn(self, cx: &App) {
         let wanted = (self.key, self.size.0);
-        let (key, slot, log) = (self.key, self.slot.clone(), self.log);
-        let requested = Instant::now();
         let Some(images) = cx.try_global::<CardImages>() else {
             return;
         };
         let Some(queue) = images.0.borrow().queue.clone() else {
             return;
         };
-        let spec = queue::Spec { class: self.class, key: Some(key), heavy: self.opts.scale >= 2, group: 0 };
-        let (send, made) = futures::channel::oneshot::channel();
-        let ticket = queue.push(spec, move || {
-            let _ = send.send(self.run());
-        });
+        let send = arrivals(&mut images.0.borrow_mut(), cx);
+        let (slot, log) = (self.slot.clone(), self.log);
+        let arrival = Arrival { wanted, slot, requested: Instant::now(), log, made: None };
+        let reply = Reply { send, arrival: Some(arrival) };
+        let spec = queue::Spec { class: self.class, key: Some(self.key), heavy: self.opts.scale >= 2, group: 0 };
+        let clock = self.clock.clone();
+        let ticket = queue.push(spec, clock, move || reply.send(self.run()));
         images.0.borrow_mut().tickets.insert(wanted, ticket);
-        cx.spawn(async move |cx| {
-            let made = made.await;
-            cx.update(|cx| {
-                let Some(images) = cx.try_global::<CardImages>() else {
-                    return;
-                };
-                let mut failed = false;
-                {
-                    let mut state = images.0.borrow_mut();
-                    state.pending.remove(&wanted);
-                    state.busy.remove(&slot);
-                    state.tickets.remove(&wanted);
-                    // Dropped from the queue: a view still showing asks again.
-                    let Ok(made) = made else {
-                        drop(state);
-                        cx.refresh_windows();
-                        return;
-                    };
-                    if let (Some(full), Some(cache)) = (made.full, state.full.as_mut()) {
-                        cache.insert(key, full);
-                    }
-                    match made.sized {
-                        Ok(image) => {
-                            state.insert_sized(wanted, Arc::new(image));
-                            state.failed.remove(&key);
-                        }
-                        Err(err) => {
-                            eprintln!("card image {slot}: could not draw the card: {err:#}");
-                            let message = format!("{err:#}").into();
-                            state.failed.insert(key, Failed { at: Instant::now(), message });
-                            failed = true;
-                        }
-                    }
-                }
-                if failed {
-                    // Draw again once it may be retried.
-                    cx.spawn(async move |cx| {
-                        cx.background_executor().timer(RETRY_FAILED).await;
-                        cx.update(|cx| cx.refresh_windows());
-                    })
-                    .detach();
-                }
-                if log {
-                    self::log(format_args!(
-                        "card image {slot} {}px: ready {} ms after it was asked for",
-                        wanted.1,
-                        requested.elapsed().as_millis()
-                    ));
-                }
-                cx.refresh_windows();
-            });
-        })
-        .detach();
     }
 
     fn run(self) -> Made {
@@ -159,6 +145,91 @@ impl Job {
         }
         Made { full: new_full, sized: Ok(render_image(sized)) }
     }
+}
+
+/// Where jobs send what they made: the task taking it in, started with
+/// the first job.
+fn arrivals(state: &mut State, cx: &App) -> UnboundedSender<Arrival> {
+    if let Some(send) = &state.arrivals {
+        return send.clone();
+    }
+    let (send, mut arrived) = unbounded::<Arrival>();
+    state.arrivals = Some(send.clone());
+    cx.spawn(async move |cx| {
+        while let Some(first) = arrived.next().await {
+            let mut batch = vec![first];
+            while let Ok(more) = arrived.try_recv() {
+                batch.push(more);
+            }
+            cx.update(|cx| take_in(batch, cx));
+        }
+    })
+    .detach();
+    send
+}
+
+/// Takes in what jobs made, together: the copies and full renders into
+/// memory, the failures with their messages; then draws the views that
+/// waited for them once each.
+fn take_in(batch: Vec<Arrival>, cx: &mut App) {
+    let Some(images) = cx.try_global::<CardImages>() else {
+        return;
+    };
+    let mut views: Vec<EntityId> = Vec::new();
+    let mut retry: Vec<EntityId> = Vec::new();
+    {
+        let mut state = images.0.borrow_mut();
+        for arrival in batch {
+            let Arrival { wanted, slot, requested, log, made } = arrival;
+            let (key, _) = wanted;
+            state.pending.remove(&wanted);
+            state.busy.remove(&slot);
+            let ticket = state.tickets.remove(&wanted);
+            let watchers = state.watchers.remove(&wanted).unwrap_or_default();
+            let Some(made) = made else {
+                // Dropped from the queue: a view still drawing it asks
+                // again. One that drew on without it doesn't need to.
+                if !ticket.is_some_and(|ticket| ticket.abandoned()) {
+                    views.extend(watchers);
+                }
+                continue;
+            };
+            if let (Some(full), Some(cache)) = (made.full, state.full.as_mut()) {
+                cache.insert(key, full);
+            }
+            match made.sized {
+                Ok(image) => {
+                    state.insert_sized(wanted, Arc::new(image));
+                    state.failed.remove(&key);
+                }
+                Err(err) => {
+                    eprintln!("card image {slot}: could not draw the card: {err:#}");
+                    let message = format!("{err:#}").into();
+                    state.failed.insert(key, Failed { at: Instant::now(), message });
+                    retry.extend(watchers.iter().copied());
+                }
+            }
+            if log {
+                self::log(format_args!(
+                    "card image {slot} {}px: ready {} ms after it was asked for",
+                    wanted.1,
+                    requested.elapsed().as_millis()
+                ));
+            }
+            views.extend(watchers);
+        }
+    }
+    if !retry.is_empty() {
+        // Draw again once it may be retried.
+        cx.spawn(async move |cx| {
+            cx.background_executor().timer(RETRY_FAILED).await;
+            cx.update(|cx| redraw(cx, retry));
+        })
+        .detach();
+    }
+    views.sort();
+    views.dedup();
+    redraw(cx, views);
 }
 
 /// [`card_render::render`], with a panic in it as an error, so a card that

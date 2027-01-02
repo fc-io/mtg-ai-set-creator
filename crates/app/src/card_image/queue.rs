@@ -4,10 +4,11 @@
 //! A job has a [`Class`]: a view waiting for it, a [`super::prefetch`], or
 //! the set's background [`super::warm`]. Workers take the most urgent job
 //! first; of views, the one asked for last (the card just opened or
-//! scrolled to), of the others the oldest. A view's job whose view hasn't
-//! been drawn for [`STALE`] (its tab closed or switched away, the card
-//! scrolled off) counts as background until the view asks again
-//! ([`Ticket::touch`]). Background work never takes the last worker, so a
+//! scrolled to), of the others the oldest. A view's job for a card its view
+//! went on drawing without for [`ABANDON`] (scrolled off, a fling past it)
+//! is dropped ([`ViewClock`]); one whose view hasn't been drawn at all for
+//! [`STALE`] (its tab closed or switched away) counts as background until
+//! the view asks again ([`Ticket::touch`]). Background work never takes the last worker, so a
 //! card on screen starts at once, and a view's job for a card drops the
 //! background job queued for the same card. At most [`HEAVY_AT_ONCE`] 2×
 //! renders run at once, to bound memory. Jobs of a set that was closed are
@@ -20,6 +21,10 @@ use std::time::{Duration, Instant};
 /// A view's job counts as background once its view hasn't asked for this
 /// long.
 pub const STALE: Duration = Duration::from_millis(500);
+/// A view's job is dropped once its view has drawn this long without the
+/// card: a few frames, longer than one frame takes to draw all of a view's
+/// cards, however slow.
+pub const ABANDON: Duration = Duration::from_millis(250);
 /// 2× renders (about 12 MB each, several times that while drawing) at once.
 pub const HEAVY_AT_ONCE: usize = 4;
 
@@ -46,16 +51,60 @@ fn now_ms() -> u64 {
     EPOCH.elapsed().as_millis() as u64
 }
 
+/// When a view last drew a card: a view's jobs for cards it drew on
+/// without are dropped ([`ABANDON`]).
+#[derive(Debug)]
+pub struct ViewClock(AtomicU64);
+
+impl Default for ViewClock {
+    fn default() -> Self {
+        ViewClock(AtomicU64::new(now_ms()))
+    }
+}
+
+impl ViewClock {
+    /// The view drew a card just now.
+    pub fn drawn(&self) {
+        self.0.store(now_ms(), Ordering::Relaxed);
+    }
+
+    /// How long ago it last drew one.
+    pub fn age(&self) -> Duration {
+        Duration::from_millis(now_ms().saturating_sub(self.0.load(Ordering::Relaxed)))
+    }
+}
+
 /// A queued job's handle: when its view last asked for it.
 #[derive(Debug)]
 pub struct Ticket {
     touched: AtomicU64,
     cancelled: AtomicBool,
+    /// The clock of the view whose job it is.
+    view: Option<Arc<ViewClock>>,
+    /// Set when it was dropped as abandoned.
+    abandoned: AtomicBool,
 }
 
 impl Ticket {
-    fn new() -> Arc<Self> {
-        Arc::new(Self { touched: AtomicU64::new(now_ms()), cancelled: AtomicBool::new(false) })
+    fn new(view: Option<Arc<ViewClock>>) -> Arc<Self> {
+        Arc::new(Self {
+            touched: AtomicU64::new(now_ms()),
+            cancelled: AtomicBool::new(false),
+            view,
+            abandoned: AtomicBool::new(false),
+        })
+    }
+
+    /// Whether it was dropped because its view drew on without it.
+    pub fn abandoned(&self) -> bool {
+        self.abandoned.load(Ordering::Relaxed)
+    }
+
+    /// Whether its view has drawn for [`ABANDON`] since it last drew this.
+    fn left_behind(&self) -> bool {
+        let Some(view) = &self.view else { return false };
+        let drawn = view.0.load(Ordering::Relaxed);
+        drawn.saturating_sub(self.touched.load(Ordering::Relaxed)) > ABANDON.as_millis() as u64
     }
 
     /// The view still wants it: it was drawn again.
@@ -112,13 +161,25 @@ struct Inner {
     running_background: usize,
     running_heavy: usize,
     shut_down: bool,
+    /// How many view jobs were dropped as abandoned.
+    abandoned: u64,
 }
 
 impl Inner {
     /// The job to run next, taken from the queue, with the class it ran
     /// as; dropping canceled jobs on the way.
     fn take(&mut self, now: u64) -> Option<(Entry, Class)> {
-        self.queued.retain(|entry| !entry.ticket.cancelled.load(Ordering::Relaxed));
+        self.queued.retain(|entry| {
+            if entry.ticket.cancelled.load(Ordering::Relaxed) {
+                return false;
+            }
+            let abandoned = entry.spec.class == Class::View && entry.ticket.left_behind();
+            if abandoned {
+                entry.ticket.abandoned.store(true, Ordering::Relaxed);
+                self.abandoned += 1;
+            }
+            !abandoned
+        });
         let background_ok = self.workers <= 1 || self.running_background + 1 < self.workers;
         let heavy_ok = self.running_heavy < HEAVY_AT_ONCE;
         let best = self
@@ -179,10 +240,11 @@ impl Queue {
         self.0.0.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// Queues `work`. A view's or prefetch's job drops the background
-    /// jobs queued for the same card (it saves the render they would).
-    pub fn push(&self, spec: Spec, work: impl FnOnce() + Send + 'static) -> Arc<Ticket> {
-        let ticket = Ticket::new();
+    /// Queues `work`, a view's with the view's clock. A view's or
+    /// prefetch's job drops the background jobs queued for the same card
+    /// (it saves the render they would).
+    pub fn push(&self, spec: Spec, view: Option<Arc<ViewClock>>, work: impl FnOnce() + Send + 'static) -> Arc<Ticket> {
+        let ticket = Ticket::new(view);
         let mut inner = self.inner();
         if spec.class != Class::Background
             && let Some(key) = spec.key
@@ -206,6 +268,12 @@ impl Queue {
     #[cfg(test)]
     pub fn len(&self) -> usize {
         self.inner().queued.len()
+    }
+
+    /// How many view jobs were dropped as abandoned so far.
+    #[cfg(test)]
+    pub fn abandoned(&self) -> u64 {
+        self.inner().abandoned
     }
 
     /// Runs the next job on this thread, if one may start; returns the
@@ -267,7 +335,7 @@ mod tests {
     /// Pushes a job that records `name` when it runs.
     fn push(queue: &Queue, spec: Spec, name: &'static str, log: &Arc<Mutex<Vec<&'static str>>>) -> Arc<Ticket> {
         let log = log.clone();
-        queue.push(spec, move || log.lock().unwrap().push(name))
+        queue.push(spec, None, move || log.lock().unwrap().push(name))
     }
 
     fn drain(queue: &Queue) {
@@ -293,7 +361,7 @@ mod tests {
         let entry = |name: &'static str, class, seq| Entry {
             spec: Spec { key: Some(blake3::hash(name.as_bytes())), ..spec(class) },
             seq,
-            ticket: Ticket::new(),
+            ticket: Ticket::new(None),
             work: Box::new(|| ()),
         };
         inner.queued.push(entry("scrolled away", Class::View, 1));
@@ -333,6 +401,31 @@ mod tests {
         assert_eq!(queue.len(), 0);
     }
 
+    /// A fling: the view drew on without a card for longer than
+    /// [`ABANDON`], so its job goes; one it still draws stays, and so do
+    /// jobs of a view not drawn at all (a tab switched away).
+    #[test]
+    fn a_views_job_for_a_card_it_drew_on_without_is_dropped() {
+        let queue = Queue::paused(4);
+        let log = Arc::new(Mutex::new(Vec::new()));
+        let (view, away) = (Arc::new(ViewClock::default()), Arc::new(ViewClock::default()));
+        let record = |name: &'static str, clock: &Arc<ViewClock>| {
+            let log = log.clone();
+            queue.push(spec(Class::View), Some(clock.clone()), move || log.lock().unwrap().push(name))
+        };
+        let gone = record("scrolled past", &view);
+        let kept = record("still drawn", &view);
+        let switched = record("tab switched away", &away);
+        let later = now_ms() + ABANDON.as_millis() as u64 + 50;
+        view.0.store(later, Ordering::Relaxed);
+        kept.touched.store(later, Ordering::Relaxed);
+        drain(&queue);
+        // Views newest first.
+        assert_eq!(*log.lock().unwrap(), ["tab switched away", "still drawn"]);
+        assert!(gone.abandoned() && !kept.abandoned() && !switched.abandoned());
+        assert_eq!(queue.abandoned(), 1);
+    }
+
     #[test]
     fn a_view_drops_the_background_job_for_the_same_card() {
         let queue = Queue::paused(4);
@@ -348,7 +441,7 @@ mod tests {
     #[test]
     fn the_background_leaves_a_worker_free_and_heavy_renders_are_bounded() {
         let mut inner = Inner { workers: 3, ..Default::default() };
-        let entry = |spec: Spec, seq| Entry { spec, seq, ticket: Ticket::new(), work: Box::new(|| ()) };
+        let entry = |spec: Spec, seq| Entry { spec, seq, ticket: Ticket::new(None), work: Box::new(|| ()) };
         for seq in 0..3 {
             inner.queued.push(entry(spec(Class::Background), seq));
         }
@@ -382,7 +475,7 @@ mod tests {
         for n in 0..20 {
             let sender = sender.clone();
             let class = [Class::View, Class::Prefetch, Class::Background][n % 3];
-            queue.push(spec(class), move || sender.send(n).unwrap());
+            queue.push(spec(class), None, move || sender.send(n).unwrap());
         }
         let mut got: Vec<usize> = (0..20).map(|_| receiver.recv_timeout(Duration::from_secs(10)).unwrap()).collect();
         got.sort();

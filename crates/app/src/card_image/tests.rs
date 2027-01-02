@@ -3,10 +3,15 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use gpui_kit::{RenderImage, SharedString};
+use std::time::Duration;
+
+use gpui_kit::{EntityId, RenderImage, SharedString};
 use image::RgbaImage;
 
-use super::{FULL_BUDGET, KEY_FRESH, SYNC_BUDGET, State, catching, closest_larger, render_image, store};
+use super::keys::KEYS_KEPT;
+use super::{
+    FULL_BUDGET, KEY_FRESH, SLOT_KEPT, SYNC_BUDGET, Shared, State, catching, closest_larger, render_image, store,
+};
 
 fn state_with_full(key: blake3::Hash, width: u32) -> State {
     let mut full = store::FullImages::new(FULL_BUDGET);
@@ -27,8 +32,27 @@ fn a_panic_while_drawing_is_an_error_with_its_message() {
     assert_eq!(catching(|| Ok(3)).unwrap(), 3);
 }
 
-/// A view's key follows its card, set and options at once, and the
-/// set's files once they change (or a moment later).
+/// What a view drawing `card` gets for its key now, and the views to draw
+/// again once the keys asked for are made.
+fn draw_key(
+    state: &mut State,
+    slot: &SharedString,
+    card: Shared<card::Card>,
+    set: Shared<card::SetMeta>,
+    root: &std::path::Path,
+    opts: &card_render::RenderOptions,
+) -> Option<blake3::Hash> {
+    let set = state.keys.sets.id(set, root);
+    state.keys.key_for(slot, card, set, opts, state.files_epoch, Some(view(1)))
+}
+
+fn view(n: u64) -> EntityId {
+    EntityId::from(n)
+}
+
+/// A view's key follows its card, set and options, a frame later (made
+/// off the UI thread; the view shows what it showed meanwhile), and the
+/// set's files once they change, or a moment later.
 #[test]
 fn a_views_key_follows_what_it_draws_and_the_files() {
     let dir = tempfile::tempdir().unwrap();
@@ -39,37 +63,158 @@ fn a_views_key_follows_what_it_draws_and_the_files() {
     let opts = card_render::RenderOptions::default();
     let slot: SharedString = "preview:bolt".into();
     let mut state = State::default();
-    let first = state.key_for(&slot, &card, &set, root, &opts);
-    assert_eq!(first, card_render::cache_key(&card, &set, root, &opts));
-    assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+    let first = card_render::cache_key(&card, &set, root, &opts);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), None, "made off the UI thread");
+    assert_eq!(state.keys.make_now(), [view(1)], "the view is drawn again");
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(first));
+    assert!(state.keys.make_now().is_empty(), "nothing more to make");
 
-    // The card, the set, the options: a new key at once.
+    // The card, the set, the options: a new key, once made.
     let mut edited = card.clone();
     edited.rules_text = Some("Deal 3.".into());
-    let key = state.key_for(&slot, &edited, &set, root, &opts);
-    assert_eq!(key, card_render::cache_key(&edited, &set, root, &opts));
-    assert_ne!(key, first);
+    assert_eq!(state.key_now(&slot, &edited, &set, root, &opts), card_render::cache_key(&edited, &set, root, &opts));
     let renamed = card::SetMeta { name: "Other".into(), ..set.clone() };
     assert_eq!(
-        state.key_for(&slot, &card, &renamed, root, &opts),
+        state.key_now(&slot, &card, &renamed, root, &opts),
         card_render::cache_key(&card, &renamed, root, &opts)
     );
     let back = card_render::RenderOptions { face: 1, ..opts.clone() };
-    assert_eq!(state.key_for(&slot, &card, &set, root, &back), card_render::cache_key(&card, &set, root, &back));
-    assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+    assert_eq!(state.key_now(&slot, &card, &set, root, &back), card_render::cache_key(&card, &set, root, &back));
+    assert_eq!(state.key_now(&slot, &card, &set, root, &opts), first);
 
-    // The art file comes: the same until the watcher says so.
+    // The art file comes: the same until the watcher says so, then the
+    // old key while the new one is made.
     image::RgbImage::new(4, 3).save(root.join("card art/bolt.png")).unwrap();
     let drawn = card_render::cache_key(&card, &set, root, &opts);
     assert_ne!(drawn, first);
-    assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(first));
+    assert!(state.keys.make_now().is_empty(), "not asked again yet");
     state.files_epoch += 1;
-    assert_eq!(state.key_for(&slot, &card, &set, root, &opts), drawn);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(first));
+    assert_eq!(state.keys.make_now(), [view(1)], "a new key: drawn again");
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(drawn));
 
     // Without the watcher: once the key is a moment old.
     std::fs::remove_file(root.join("card art/bolt.png")).unwrap();
-    state.keys.get_mut(&slot).unwrap().at -= KEY_FRESH;
-    assert_eq!(state.key_for(&slot, &card, &set, root, &opts), first);
+    state.keys.age(&slot, KEY_FRESH);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(drawn));
+    assert_eq!(state.keys.make_now(), [view(1)]);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(first));
+    // Asked again with nothing changed: the same key, no draw.
+    state.keys.age(&slot, KEY_FRESH);
+    assert_eq!(draw_key(&mut state, &slot, (&card).into(), (&set).into(), root, &opts), Some(first));
+    assert!(state.keys.make_now().is_empty());
+}
+
+/// Art written over in place, with no watcher to say so (a set the
+/// watcher doesn't follow): a grid's card is drawn again with it once its
+/// key is a moment old, and only the card whose art changed.
+#[test]
+fn art_changed_in_place_draws_the_card_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("card art")).unwrap();
+    let set = Arc::new(card::SetMeta::default());
+    let cards: Vec<Arc<card::Card>> = ["Bolt", "Shock"].map(|name| Arc::new(card::Card::named(name))).to_vec();
+    for name in ["Bolt", "Shock"] {
+        image::RgbImage::new(4, 3).save(root.join(format!("card art/{name}.png"))).unwrap();
+    }
+    let opts = card_render::RenderOptions::default();
+    let mut state = State::default();
+    let slots: Vec<SharedString> = ["cards:bolt", "cards:shock"].map(SharedString::from).to_vec();
+    let keys = |state: &mut State| -> Vec<Option<blake3::Hash>> {
+        (0..2).map(|ix| draw_key(state, &slots[ix], (&cards[ix]).into(), (&set).into(), root, &opts)).collect()
+    };
+    keys(&mut state);
+    state.keys.make_now();
+    let before = keys(&mut state);
+    std::thread::sleep(Duration::from_millis(20));
+    image::RgbImage::new(6, 5).save(root.join("card art/Bolt.png")).unwrap();
+    for slot in &slots {
+        state.keys.age(slot, KEY_FRESH);
+    }
+    assert_eq!(keys(&mut state), before, "the old image until the new key comes");
+    assert_eq!(state.keys.make_now(), [view(1)]);
+    let after = keys(&mut state);
+    assert_ne!(after[0], before[0], "Bolt's art changed");
+    assert_eq!(after[0], Some(card_render::cache_key(&cards[0], &set, root, &opts)));
+    assert_eq!(after[1], before[1]);
+}
+
+/// A grid's shared cards and sets are known by address: a format's
+/// hundreds of sets each keep their id, a set shared anew (a reload) that
+/// is the same keeps it, and a set is its folder's.
+#[test]
+fn shared_sets_keep_their_ids() {
+    let mut state = State::default();
+    let sets: Vec<(std::path::PathBuf, Arc<card::SetMeta>)> = (0..500)
+        .map(|n| {
+            let set = card::SetMeta { name: format!("Set {n}"), ..Default::default() };
+            (std::path::PathBuf::from(format!("/sets/{n}")), Arc::new(set))
+        })
+        .collect();
+    let ids: Vec<u64> = sets.iter().map(|(root, set)| state.keys.sets.id(set.into(), root)).collect();
+    let again: Vec<u64> = sets.iter().map(|(root, set)| state.keys.sets.id(set.into(), root)).collect();
+    assert_eq!(ids, again, "none pushed out by the others");
+    assert_eq!(state.keys.sets.len(), 500);
+    let reloaded = Arc::new((*sets[3].1).clone());
+    assert_eq!(state.keys.sets.id((&reloaded).into(), &sets[3].0), ids[3]);
+    assert_eq!(state.keys.sets.id((&*sets[3].1).into(), &sets[3].0), ids[3], "lent, compared by value");
+    assert_ne!(state.keys.sets.id((&sets[3].1).into(), &sets[4].0), ids[3], "another folder");
+    assert_eq!(state.keys.sets.len(), 501);
+}
+
+/// Past the views' keys kept, the least recently drawn go, not all.
+#[test]
+fn keys_past_the_limit_drop_the_least_recently_drawn() {
+    let dir = tempfile::tempdir().unwrap();
+    let set = Arc::new(card::SetMeta::default());
+    let opts = card_render::RenderOptions::default();
+    let card = Arc::new(card::Card::named("Bolt"));
+    let mut state = State::default();
+    let slot = |n: usize| SharedString::from(format!("cards:{n}"));
+    for n in 0..=KEYS_KEPT {
+        draw_key(&mut state, &slot(n), (&card).into(), (&set).into(), dir.path(), &opts);
+        if n % 1000 == 0 || n == KEYS_KEPT {
+            state.keys.make_now();
+        }
+    }
+    let kept = state.keys.memos.len();
+    assert!(kept < KEYS_KEPT && kept > KEYS_KEPT * 3 / 4, "{kept}");
+    assert!(!state.keys.memos.contains_key(&slot(0)), "the first drawn went");
+    assert!(state.keys.memos.contains_key(&slot(KEYS_KEPT)), "the last stays");
+}
+
+/// A view not drawn for a while lets go of its image: off the GPU (it's
+/// in no other view), still in memory; one another view shows stays.
+#[test]
+fn a_view_no_longer_drawn_lets_go_of_its_image() {
+    let (a, b) = (blake3::hash(b"a"), blake3::hash(b"b"));
+    let mut state = State::default();
+    state.insert_sized((a, 100), copy(100));
+    state.insert_sized((b, 100), copy(100));
+    state.to_drop.clear();
+    let dir = tempfile::tempdir().unwrap();
+    let set = Arc::new(card::SetMeta::default());
+    let card = Arc::new(card::Card::named("Bolt"));
+    let opts = card_render::RenderOptions::default();
+    for slot in ["gone", "here", "also here"] {
+        draw_key(&mut state, &slot.into(), (&card).into(), (&set).into(), dir.path(), &opts);
+    }
+    state.keys.make_now();
+    state.show("gone".into(), (a, 100));
+    state.show("here".into(), (b, 100));
+    state.show("also here".into(), (a, 100));
+    state.keys.age(&"gone".into(), SLOT_KEPT);
+    state.keys.age(&"also here".into(), SLOT_KEPT);
+    state.sweep();
+    assert!(!state.slots.contains_key("gone") && !state.slots.contains_key("also here"));
+    assert_eq!(state.to_drop.len(), 1, "a left the GPU");
+    assert!(state.slots.contains_key("here"));
+    assert!(state.sized.contains_key(&(a, 100)), "a stays in memory");
+    state.to_drop.clear();
+    state.sweep();
+    assert!(state.to_drop.is_empty(), "at most once a second");
 }
 
 #[test]
@@ -113,7 +258,7 @@ fn stand_in_prefers_a_larger_copy_then_the_full_render_then_a_smaller_copy() {
     state.stand_in(key, 720, &"a".into());
     assert_eq!(state.slots[&SharedString::from("a")], (key, 1000));
 
-    state.sized.remove(&(key, 1000));
+    state.evict(&(key, 1000));
     state.stand_in(key, 720, &"b".into());
     assert_eq!(state.slots[&SharedString::from("b")], (key, 800), "from the full render");
 
@@ -140,8 +285,8 @@ fn a_copy_no_view_shows_leaves_the_gpu_but_stays_in_memory() {
 fn a_view_waits_then_fades_its_first_image_in_once() {
     let mut state = State::default();
     let slot: SharedString = "preview:a".into();
-    assert!(state.wait(&slot).1, "first draw of the wait");
-    assert!(!state.wait(&slot).1);
+    let first = state.wait(&slot);
+    assert!(state.wait(&slot) >= first, "the same wait");
     let fade = state.arrived(&slot, 100);
     assert!(fade.is_some());
     assert_eq!(state.arrived(&slot, 100), fade, "the same fade while it runs");
