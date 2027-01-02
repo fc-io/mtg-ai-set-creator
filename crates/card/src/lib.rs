@@ -47,6 +47,7 @@ pub mod face_edit;
 pub mod faces;
 pub mod fields;
 pub mod filter;
+pub mod filter_index;
 /// A synthetic library as big as a Legacy format, for tests and timings.
 #[cfg(any(test, feature = "test-writes"))]
 pub mod fixtures;

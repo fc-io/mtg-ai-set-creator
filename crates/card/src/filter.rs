@@ -262,6 +262,37 @@ fn is_layout(card: &Card, word: &str) -> bool {
     !TYPED_LAYOUTS.contains(&word) && card.types.get(word).is_none() && card.card_layout().name() == word
 }
 
+/// The type words a filter offers whatever the cards: a bit each in
+/// [`TypeWords`].
+fn fixed_type_words() -> impl Iterator<Item = &'static str> {
+    MAIN_TYPES.into_iter().chain(OTHER_TYPES).chain([OTHER_TYPE, ALL_CUSTOM_TYPES])
+}
+
+/// `word`'s bit in [`TypeWords`], if it is one of [`fixed_type_words`].
+fn type_bit(word: &str) -> Option<u32> {
+    fixed_type_words().position(|fixed| fixed == word).map(|ix| 1 << ix)
+}
+
+/// Which of the fixed type words (the main types, the others, "other" and
+/// every custom type) a card has, by any face ([`has_type`]) and by its
+/// front ([`front_has_type`]), worked out once for many filters.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TypeWords {
+    front: u32,
+    any: u32,
+}
+
+impl TypeWords {
+    pub fn of(card: &Card) -> TypeWords {
+        let mut words = TypeWords::default();
+        for (ix, word) in fixed_type_words().enumerate() {
+            words.front |= u32::from(front_has_type(card, word)) << ix;
+            words.any |= u32::from(has_type(card, word)) << ix;
+        }
+        words
+    }
+}
+
 fn type_lines(card: &Card) -> impl Iterator<Item = &str> {
     card.type_line.iter().chain(card.faces.iter().filter_map(|face| face.type_line.as_ref())).map(String::as_str)
 }
@@ -430,25 +461,33 @@ impl CardFilter {
 
     /// Whether the card passes every part but the sets ([`Self::in_set`]).
     pub fn matches(&self, card: &Card, facts: Facts) -> bool {
-        (self.rarities.is_empty() || self.rarities.iter().any(|r| r == card.rarity().name()))
-            && match self.lints {
-                LintFilter::Any => true,
-                LintFilter::Errors => facts.worst == Some(Severity::Error),
-                LintFilter::Warnings => facts.warnings,
-                LintFilter::Clean => facts.worst.is_none_or(|worst| worst == Severity::Info),
-            }
-            && match self.art {
-                ArtFilter::Any => true,
-                ArtFilter::Has => !facts.needs_art,
-                ArtFilter::Missing => facts.needs_art,
-            }
-            && self.matches_rules(card, facts)
-            && (!self.flagged || card.is_flagged())
-            && self.matches_text(card)
-            && !self.passing_parts(card).is_empty()
+        self.matcher().matches(card, facts)
     }
 
-    fn matches_rules(&self, card: &Card, facts: Facts) -> bool {
+    /// The filter ready to judge many cards, its search's words and colors
+    /// worked out once.
+    pub fn matcher(&self) -> Matcher<'_> {
+        Matcher {
+            filter: self,
+            words: Words::of(&self.text),
+            chosen: self.colors.chars().filter_map(ManaColor::of_letter).collect(),
+            type_bits: self.types.iter().map(|word| type_bit(word)).collect(),
+        }
+    }
+
+    /// Every part but the search's text (and the sets, never in the card).
+    fn beside_text(&self) -> CardFilter {
+        CardFilter { text: String::new(), ..self.clone() }
+    }
+
+    /// Whether every card this filter lets through, `before` let through
+    /// too: the same parts, and a search typed on ("gob", then "gobl";
+    /// [`Words::narrows`]).
+    pub fn narrows(&self, before: &CardFilter) -> bool {
+        self.beside_text() == before.beside_text() && Words::of(&self.text).narrows(&Words::of(&before.text))
+    }
+
+    pub(crate) fn matches_rules(&self, card: &Card, facts: Facts) -> bool {
         if self.rules_text == RulesFilter::Any {
             return true;
         }
@@ -558,6 +597,11 @@ impl CardFilter {
 
     fn matches_color_list(&self, colors: &[ManaColor], land: bool) -> bool {
         let chosen: Vec<ManaColor> = self.colors.chars().filter_map(ManaColor::of_letter).collect();
+        self.color_list_passes(&chosen, colors, land)
+    }
+
+    /// [`Self::matches_color_list`] with the chosen colors worked out.
+    fn color_list_passes(&self, chosen: &[ManaColor], colors: &[ManaColor], land: bool) -> bool {
         if chosen.is_empty() && !self.multicolor && !self.colorless && !self.land {
             return true;
         }
@@ -575,12 +619,157 @@ impl CardFilter {
     fn matches_value(&self, value: u32) -> bool {
         self.mana_min.is_none_or(|min| value >= min) && self.mana_max.is_none_or(|max| value <= max)
     }
+}
 
-    fn matches_text(&self, card: &Card) -> bool {
-        let words: Vec<&str> = self.text.split_whitespace().collect();
-        if words.is_empty() {
-            return true;
+/// A filter ready to judge many cards ([`CardFilter::matcher`]).
+pub struct Matcher<'a> {
+    filter: &'a CardFilter,
+    words: Words,
+    chosen: Vec<ManaColor>,
+    /// The filter's type words' bits in [`TypeWords`], for those that have one.
+    type_bits: Vec<Option<u32>>,
+}
+
+impl Matcher<'_> {
+    /// [`CardFilter::matches`].
+    pub fn matches(&self, card: &Card, facts: Facts) -> bool {
+        let found = || self.words.is_empty() || self.words.found_in(&SearchText::of(card));
+        let costs = || !self.filter.passing_parts(card).is_empty();
+        self.judge(card, card.rarity(), card.is_flagged(), facts, found, costs)
+    }
+
+    /// [`CardFilter::matches`] by what was worked out of `card` once:
+    /// `prepared`, `text` ([`SearchText::of`]; `None` once
+    /// [`Self::text_passes`] said it does) and `types` ([`TypeWords::of`]),
+    /// if worked out. `card` is read only for the Rules text part, a type
+    /// word of its own, or a face's parts.
+    pub fn matches_prepared(
+        &self,
+        card: &Card,
+        prepared: &Prepared,
+        text: Option<&SearchText>,
+        types: Option<TypeWords>,
+        facts: Facts,
+    ) -> bool {
+        let found = || text.is_none_or(|text| self.text_passes(text));
+        self.judge(card, prepared.rarity, prepared.flagged, facts, found, || self.parts_pass(card, prepared, types))
+    }
+
+    /// `CardFilter::passing_parts` has some, by what was prepared.
+    fn parts_pass(&self, card: &Card, prepared: &Prepared, types: Option<TypeWords>) -> bool {
+        let filter = self.filter;
+        // With no type word chosen, a card is judged whole: by its colors,
+        // land or not and mana value.
+        if filter.types.is_empty() {
+            return self.costs_pass(prepared);
         }
+        // Each face judged by its own type and cost.
+        let Some(types) = types.filter(|_| !(filter.by_face() && !card.faces.is_empty())) else {
+            return !filter.passing_parts(card).is_empty();
+        };
+        let (bits, has): (u32, fn(&Card, &str) -> bool) = match filter.costs {
+            CostMode::EachFace => (types.any, has_type),
+            CostMode::Card => (types.front, front_has_type),
+        };
+        let typed = filter.types.iter().zip(&self.type_bits).any(|(word, bit)| match bit {
+            Some(bit) => bits & bit != 0,
+            None => has(card, word),
+        });
+        typed && self.costs_pass(prepared)
+    }
+
+    /// Whether the card passes by the parts only `text` tells: the
+    /// search's words.
+    pub fn text_passes(&self, text: &SearchText) -> bool {
+        self.words.is_empty() || self.words.found_in(text)
+    }
+
+    /// Whether the search has words, so a card's text is read.
+    pub fn has_words(&self) -> bool {
+        !self.words.is_empty()
+    }
+
+    /// Whether a type word is chosen, so [`TypeWords`] are read.
+    pub fn has_types(&self) -> bool {
+        !self.filter.types.is_empty()
+    }
+
+    fn costs_pass(&self, prepared: &Prepared) -> bool {
+        self.filter.color_list_passes(&self.chosen, &prepared.colors, prepared.land)
+            && self.filter.matches_value(prepared.mana_value)
+    }
+
+    fn judge(
+        &self,
+        card: &Card,
+        rarity: crate::Rarity,
+        flagged: bool,
+        facts: Facts,
+        found: impl FnOnce() -> bool,
+        costs: impl FnOnce() -> bool,
+    ) -> bool {
+        let filter = self.filter;
+        (filter.rarities.is_empty() || filter.rarities.iter().any(|r| r == rarity.name()))
+            && match filter.lints {
+                LintFilter::Any => true,
+                LintFilter::Errors => facts.worst == Some(Severity::Error),
+                LintFilter::Warnings => facts.warnings,
+                LintFilter::Clean => facts.worst.is_none_or(|worst| worst == Severity::Info),
+            }
+            && match filter.art {
+                ArtFilter::Any => true,
+                ArtFilter::Has => !facts.needs_art,
+                ArtFilter::Missing => facts.needs_art,
+            }
+            && filter.matches_rules(card, facts)
+            && (!filter.flagged || flagged)
+            && found()
+            && costs()
+    }
+}
+
+/// What the filter asks of a card beside its text, types and rules text,
+/// worked out once for many filters (a collection's cards,
+/// [`crate::filter_index`]): [`Matcher::matches_prepared`].
+#[derive(Clone, Debug)]
+pub struct Prepared {
+    rarity: crate::Rarity,
+    flagged: bool,
+    /// [`Card::colors`].
+    colors: Box<[ManaColor]>,
+    land: bool,
+    mana_value: u32,
+}
+
+impl Prepared {
+    pub fn of(card: &Card) -> Prepared {
+        Prepared {
+            rarity: card.rarity(),
+            flagged: card.is_flagged(),
+            colors: card.colors().into(),
+            land: stats::is_land(card),
+            mana_value: card.mana_value(),
+        }
+    }
+}
+
+/// The text a search looks for its words in (module docs): the name, type
+/// line and rules text, the faces' and every translation's, lowercased and
+/// as name keys, a line each.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct SearchText {
+    lower: Box<str>,
+    key: Box<str>,
+}
+
+impl SearchText {
+    pub fn of(card: &Card) -> SearchText {
+        SearchText::of_text(&SearchText::joined(card))
+    }
+
+    /// The card's text as [`SearchText::of`] reads it, not yet lowercased:
+    /// the same for printings that read the same.
+    pub fn joined(card: &Card) -> String {
         let faces = card
             .faces
             .iter()
@@ -590,19 +779,64 @@ impl CardFilter {
         let translated = langs
             .flat_map(|lang| lang.values())
             .flat_map(|t| [t.name.as_deref(), t.type_line.as_deref(), t.rules_text.as_deref()]);
-        let text = [Some(card.name.as_str()), card.type_line.as_deref(), card.rules_text.as_deref()]
+        [Some(card.name.as_str()), card.type_line.as_deref(), card.rules_text.as_deref()]
             .into_iter()
             .chain(faces)
             .chain(translated)
             .flatten()
             .collect::<Vec<_>>()
-            .join("\n");
-        let lower = text.to_lowercase();
-        let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n");
-        words.iter().all(|word| {
+            .join("\n")
+    }
+
+    /// [`SearchText::of`] a card whose [`SearchText::joined`] is `text`.
+    pub fn of_text(text: &str) -> SearchText {
+        let lower = text.to_lowercase().into();
+        let key = text.lines().map(normalize).collect::<Vec<_>>().join("\n").into();
+        SearchText { lower, key }
+    }
+
+    /// How many bytes it holds.
+    pub fn size(&self) -> usize {
+        self.lower.len() + self.key.len()
+    }
+}
+
+/// The search box's words, each lowercased and as a name key
+/// ([`normalize`]), worked out once for many cards.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Words(Vec<(String, String)>);
+
+impl Words {
+    pub fn of(text: &str) -> Words {
+        let words = text.split_whitespace().map(|word| {
             let word = word.to_lowercase();
-            let word_key = normalize(&word);
-            lower.contains(&word) || (!word_key.is_empty() && key.contains(&word_key))
+            let key = normalize(&word);
+            (word, key)
+        });
+        Words(words.collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Whether every word is in `text`, as typed or as a name key.
+    pub fn found_in(&self, text: &SearchText) -> bool {
+        self.0.iter().all(|(word, key)| {
+            text.lower.contains(word.as_str()) || (!key.is_empty() && text.key.contains(key.as_str()))
+        })
+    }
+
+    /// Whether every text these words are found in has `before`'s too: each
+    /// of `before`'s words lies within one of these, as typed and as a key
+    /// (a word found by its key alone finds the shorter one by its key).
+    /// So typing on in the search box narrows what it found.
+    pub fn narrows(&self, before: &Words) -> bool {
+        before.0.iter().all(|(word, key)| {
+            self.0.iter().any(|(new, new_key)| {
+                new.contains(word.as_str())
+                    && (new_key.is_empty() || (!key.is_empty() && new_key.contains(key.as_str())))
+            })
         })
     }
 }
