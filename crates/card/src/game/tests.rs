@@ -351,7 +351,7 @@ fn a_frozen_card_keeps_what_is_drawn_in_no_more_room_than_it_needs() {
         Card { rules_text: Some(rules), archetype: vec!["WU".into()], ..card("Drake", "Creature — Drake") };
     card.extra.insert("scryfall_rulings".into(), toml::Value::Array(vec!["2020-01-01: A ruling.".into()]));
     let sv = crate::lang::Translation { name: Some("Drake på svenska".into()), ..Default::default() };
-    card.lang.insert("sv".into(), crate::lang::Translation { extra: card.extra.clone(), ..sv.clone() });
+    card.lang.insert("sv".into(), crate::lang::Translation { extra: card.extra.clone().into(), ..sv.clone() });
     card.faces.push(crate::faces::Face { name: "Back".into(), lang: card.lang.clone(), ..Default::default() });
     let frozen = setup::freeze(card.clone());
     assert!(frozen.extra.is_empty() && frozen.archetype.is_empty());

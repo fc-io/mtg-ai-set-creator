@@ -100,7 +100,7 @@ pub(crate) fn freeze(mut card: Card) -> Card {
 /// A card's or face's translations as [`freeze`] keeps them.
 fn frozen_translations(lang: &mut BTreeMap<String, crate::lang::Translation>) {
     for translation in lang.values_mut() {
-        translation.extra = toml::Table::new();
+        translation.extra.clear();
         for text in [
             &mut translation.name,
             &mut translation.type_line,

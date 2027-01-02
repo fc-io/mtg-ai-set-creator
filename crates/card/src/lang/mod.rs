@@ -32,6 +32,7 @@ use crate::Card;
 
 pub mod dictionary;
 pub mod edit;
+pub mod extra;
 pub mod keyword_lint;
 pub mod missing;
 pub mod shown;
@@ -70,9 +71,10 @@ pub struct Translation {
     pub rules_text: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub flavor_text: Option<String>,
-    /// Fields this version doesn't know, kept as they were.
+    /// Fields this version doesn't know, kept as they were (a table, no
+    /// room while it is empty: [`extra::Extra`]).
     #[serde(flatten)]
-    pub extra: toml::Table,
+    pub extra: extra::Extra,
 }
 
 impl Translation {

@@ -335,3 +335,122 @@ fn keyword_translation_flags_a_keyword_the_translation_leaves_out() {
     assert!(keyword_lint::lint(&english, &sv, std::slice::from_ref(&stonecast)).is_empty());
     assert!(keyword_lint::lint(&giant, &Locale::english(), &[stonecast]).is_empty());
 }
+
+/// A translation as it was kept before its unknown fields were boxed
+/// ([`super::extra::Extra`]): what files and answers hold must stay the
+/// same, byte for byte.
+#[derive(Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct KeptBefore {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    type_line: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    rules_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    flavor_text: Option<String>,
+    #[serde(flatten)]
+    extra: toml::Table,
+}
+
+/// A card with every field of a translation, unknown ones of each kind (a
+/// nested table among them), translations with some fields or none, and a
+/// face with translations of its own.
+const EVERY_FIELD: &str = r#"name = "Bear"
+type_line = "Creature — Bear"
+rules_text = "Flying"
+mood = "card's own"
+
+[lang.de]
+
+[lang.fr]
+name = "Ours"
+
+[lang.ja]
+mood = "only unknown"
+
+[lang.sv]
+name = "Björn"
+type_line = "Varelse — Björn"
+rules_text = "Flygande\nVaksamhet"
+flavor_text = "\"Tyst.\""
+mood = "kept"
+numbers = [1, 2]
+when = 2026-12-24
+
+[lang.sv.notes]
+by = "someone"
+
+[[faces]]
+name = "Back"
+rules_text = "Trample"
+
+[faces.lang.sv]
+name = "Baksida"
+face_only = true
+"#;
+
+/// Each translation table of `text` (a card file) read both ways: as
+/// `[lang.*]` tables and `[faces.lang.*]` tables, by code.
+fn translation_tables(text: &str) -> Vec<toml::Table> {
+    let card: toml::Table = text.parse().unwrap();
+    let faces = card.get("faces").and_then(|faces| faces.as_array()).cloned().unwrap_or_default();
+    let faces = faces.into_iter().filter_map(|face| face.as_table()?.get("lang")?.as_table().cloned());
+    card.get("lang").and_then(|lang| lang.as_table()).cloned().into_iter().chain(faces).collect()
+}
+
+/// Every translation writes to TOML and JSON as it did when its unknown
+/// fields were a plain table, reads the same fields back, and a card file
+/// of them reads and writes as it is.
+#[test]
+fn translations_write_byte_for_byte_as_before_their_unknown_fields_were_boxed() {
+    let spec = crate::fixtures::Spec::of(1, 20);
+    // Card 7 of the fixture's first set has a back face, both sides in ten languages.
+    let fixture = spec.card(0, 7).to_toml();
+    assert!(fixture.contains("[faces.lang.zht]"), "{fixture}");
+    for text in [EVERY_FIELD, SPRITE, FIRE_ICE, fixture.as_str()] {
+        let tables = translation_tables(text);
+        assert!(!tables.is_empty());
+        for table in tables {
+            let before: BTreeMap<String, KeptBefore> = toml::Value::Table(table.clone()).try_into().unwrap();
+            let now: BTreeMap<String, Translation> = toml::Value::Table(table).try_into().unwrap();
+            assert_eq!(toml::to_string_pretty(&now).unwrap(), toml::to_string_pretty(&before).unwrap());
+            assert_eq!(toml::to_string(&now).unwrap(), toml::to_string(&before).unwrap());
+            assert_eq!(serde_json::to_string(&now).unwrap(), serde_json::to_string(&before).unwrap());
+            for (code, translation) in &now {
+                let was = &before[code];
+                assert_eq!(translation.extra, was.extra, "{code}");
+                let fields = (&translation.name, &translation.type_line, &translation.rules_text);
+                assert_eq!(fields, (&was.name, &was.type_line, &was.rules_text), "{code}");
+                assert_eq!(translation.flavor_text, was.flavor_text, "{code}");
+            }
+        }
+        let card = Card::from_toml(text).unwrap();
+        let written = card.to_toml();
+        assert_eq!(Card::from_toml(&written).unwrap(), card);
+        assert_eq!(Card::from_toml(&written).unwrap().to_toml(), written, "a written card writes as it is");
+    }
+    let card = Card::from_toml(EVERY_FIELD).unwrap();
+    assert_eq!(card.lang["sv"].extra["notes"]["by"].as_str(), Some("someone"));
+    assert!(card.lang["de"].extra.is_empty() && card.lang["de"] == Translation::default());
+    assert_eq!(card.faces[0].lang["sv"].extra["face_only"].as_bool(), Some(true));
+}
+
+/// Unknown fields are no room while there are none, read and written as
+/// a table, and equal by their fields however they are kept.
+#[test]
+fn a_translation_without_unknown_fields_keeps_no_table() {
+    let word = std::mem::size_of::<usize>();
+    assert!(std::mem::size_of::<Translation>() <= 4 * std::mem::size_of::<Option<String>>() + word);
+    let mut extra = super::extra::Extra::default();
+    assert!(extra.is_empty() && extra.get("mood").is_none());
+    extra.insert("mood".into(), "kept".into());
+    assert_eq!(extra["mood"].as_str(), Some("kept"));
+    extra.remove("mood");
+    assert_eq!(extra, super::extra::Extra::default(), "emptied is empty");
+    extra.insert("mood".into(), "kept".into());
+    extra.clear();
+    assert_eq!(extra, toml::Table::new());
+    let table: toml::Table = toml::from_str("a = 1").unwrap();
+    assert_eq!(super::extra::Extra::from(table.clone()).into_table(), table);
+}

@@ -125,7 +125,7 @@ fn every_face_field() -> Face {
 
 fn every_translation_field() -> Translation {
     let text = || Some("x".to_string());
-    Translation { name: text(), type_line: text(), rules_text: text(), flavor_text: text(), extra: toml::Table::new() }
+    Translation { name: text(), type_line: text(), rules_text: text(), flavor_text: text(), extra: Default::default() }
 }
 
 /// What a known key's value should be.
