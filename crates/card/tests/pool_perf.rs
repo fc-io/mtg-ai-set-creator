@@ -1,5 +1,6 @@
 //! Timings of a pool as big as a Legacy format (`card::fixtures`), ignored
-//! by default as they write a few hundred MB of card files:
+//! by default as the first run of a size writes a few hundred MB of card
+//! files (into `target/fixtures`, kept for the runs after):
 //!
 //! ```text
 //! cargo test -p card --release --features test-writes --test pool_perf -- --ignored --nocapture
@@ -16,7 +17,7 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicIsize, Ordering};
 use std::time::{Duration, Instant};
 
-use card::fixtures::{Spec, big_library};
+use card::fixtures::{Spec, big_library_with_own};
 use card::play::Pool;
 
 /// The heap in use, to tell a pool's bytes per card.
@@ -73,10 +74,14 @@ fn on_threads<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<
 }
 
 #[test]
-#[ignore = "writes a few hundred MB; run by hand, in release"]
+#[ignore = "its first run writes a few hundred MB; run by hand, in release"]
 fn a_legacy_sized_pool_loads_and_checks_in_time() {
     let spec = spec();
-    let big = timed("writing the library", Duration::from_secs(600), || big_library(&spec));
+    // The sets shared (written on the first run of a spec), but the one this
+    // test adds a card to.
+    let big = timed("the library (its sets written on a first run)", Duration::from_secs(600), || {
+        big_library_with_own(&spec, &[spec.sets / 2])
+    });
     let bytes: u64 = big
         .roots
         .iter()

@@ -14,7 +14,11 @@
 //! with one collection whose format lists them, as an import leaves it.
 //!
 //! Everything is made from the set's and card's numbers, so two runs write
-//! the same files.
+//! the same files; so the sets of a spec are written once on this computer
+//! and shared by every test run after ([`shared_sets`]), each test with a
+//! small library of its own that knows them. A test never changes a shared
+//! set's files: it takes its own copy of each set it changes
+//! ([`big_library_with_own`]).
 
 use std::path::{Path, PathBuf};
 
@@ -186,7 +190,8 @@ impl Spec {
 
 /// [`big_library`]'s library.
 pub struct BigLibrary {
-    /// Holds everything: the library in `play/`, the sets in `sets/`.
+    /// Holds the library, in `play/`, and the test's own copies of sets, in
+    /// `sets/` ([`big_library_with_own`]).
     pub dir: tempfile::TempDir,
     pub library: Library,
     /// The library's `sets.toml` after registering them.
@@ -200,11 +205,23 @@ pub struct BigLibrary {
     pub spec: Spec,
 }
 
-/// A library in a new temporary folder with the sets `spec` describes,
-/// registered, and a collection "Legacy" of them all.
+/// A library in a new temporary folder that knows the sets `spec`
+/// describes ([`shared_sets`]: never change their files), and a collection
+/// "Legacy" of them all.
 pub fn big_library(spec: &Spec) -> BigLibrary {
+    big_library_with_own(spec, &[])
+}
+
+/// [`big_library`] with its own copy of each set numbered in `own`, in the
+/// temporary folder's `sets/`, for the test to change.
+pub fn big_library_with_own(spec: &Spec, own: &[usize]) -> BigLibrary {
     let dir = tempfile::tempdir().expect("a temporary folder");
-    let candidates = write_sets(&dir.path().join("sets"), spec);
+    let mut candidates = shared_sets(spec);
+    for &index in own {
+        let copy = dir.path().join("sets").join(spec.name(index));
+        copy_folder(&candidates[index].path, &copy);
+        candidates[index].path = crate::platform::canonical_or_same(&copy);
+    }
     let library = Library::open(&dir.path().join("play")).expect("a library");
     let (sets, ..) = library.register(&candidates).expect("the sets registered");
     let codes: Vec<String> = (0..spec.sets).map(|index| spec.code(index)).collect();
@@ -215,6 +232,115 @@ pub fn big_library(spec: &Spec) -> BigLibrary {
     }
     let collection = library.new_collection_with_format(format, Some("Legacy")).expect("a collection");
     BigLibrary { dir, library, sets, codes, roots, collection, spec: spec.clone() }
+}
+
+/// When [`shared_sets`] writes the sets again: raise it whenever what a spec
+/// writes changes.
+const VERSION: u32 = 1;
+
+/// The file a folder of [`shared_sets`] is written with last.
+const DONE: &str = "done";
+
+/// The sets `spec` describes, each as a library registers it, written once
+/// on this computer and then shared by every test and test run: in the
+/// folder `MTG_FIXTURES_DIR` names, else in the workspace's
+/// `target/fixtures/`, a folder per spec (`sets-<hash>-v1`). It is made
+/// whole or not at all: written under another name, with a `done` file
+/// last, then renamed into place, while any other test making it waits
+/// (one that died is taken over from). Never change a file in it.
+pub fn shared_sets(spec: &Spec) -> Vec<Candidate> {
+    let dir = shared_folder(spec);
+    candidates(&dir, spec)
+}
+
+/// The folder of [`shared_sets`] for `spec`, written now if it isn't there.
+fn shared_folder(spec: &Spec) -> PathBuf {
+    let base = match std::env::var_os("MTG_FIXTURES_DIR") {
+        Some(dir) => PathBuf::from(dir),
+        None => Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/fixtures"),
+    };
+    shared_folder_in(&base, spec)
+}
+
+/// [`shared_folder`] in `base`.
+fn shared_folder_in(base: &Path, spec: &Spec) -> PathBuf {
+    std::fs::create_dir_all(base).expect("the fixtures' folder");
+    let base = crate::platform::canonical_or_same(base);
+    let (languages, own) = (spec.languages as u64, spec.own_sets as u64);
+    let hash = mix(&[spec.sets as u64, spec.cards as u64, u64::from(spec.reprints), languages, own]);
+    let name = format!("sets-{hash:016x}-v{VERSION}");
+    let (at, lock) = (base.join(&name), base.join(format!(".{name}.lock")));
+    let done = |dir: &Path| dir.join(DONE).is_file();
+    loop {
+        if done(&at) {
+            return at;
+        }
+        match std::fs::create_dir(&lock) {
+            Ok(()) => {
+                std::fs::write(lock.join("pid"), std::process::id().to_string()).expect("the lock's pid");
+                if !done(&at) {
+                    let making = base.join(format!(".{name}.making"));
+                    let _ = std::fs::remove_dir_all(&making);
+                    write_sets(&making, spec);
+                    std::fs::write(making.join(DONE), format!("{spec:?}\n")).expect("the done file");
+                    let _ = std::fs::remove_dir_all(&at);
+                    std::fs::rename(&making, &at).expect("the sets put in place");
+                }
+                let _ = std::fs::remove_dir_all(&lock);
+                return at;
+            }
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                if !lock_held(&lock) {
+                    let _ = std::fs::remove_dir_all(&lock);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            Err(err) => panic!("can't lock {}: {err}", lock.display()), // slash-ok: a real path, shown as is
+        }
+    }
+}
+
+/// Whether the test run that took `lock` is still making its sets: its
+/// process is alive (on Unix), and it took the lock less than half an hour
+/// ago. A lock without its pid yet is held.
+fn lock_held(lock: &Path) -> bool {
+    let age = lock.metadata().and_then(|meta| meta.modified()).ok().and_then(|at| at.elapsed().ok());
+    if age.is_some_and(|age| age > std::time::Duration::from_secs(1800)) {
+        return false;
+    }
+    let Ok(pid) = std::fs::read_to_string(lock.join("pid")) else { return true };
+    #[cfg(unix)]
+    if let Ok(pid) = pid.trim().parse::<i32>() {
+        // SAFETY: signal 0 only asks whether the process is there.
+        let alive =
+            unsafe { libc::kill(pid, 0) } == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM);
+        return alive;
+    }
+    let _ = pid;
+    true
+}
+
+/// Copies the folder `from` to `to`, everything in it.
+fn copy_folder(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).expect("a folder for the copy");
+    for entry in std::fs::read_dir(from).expect("the folder to copy").flatten() {
+        let (path, into) = (entry.path(), to.join(entry.file_name()));
+        match entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            true => copy_folder(&path, &into),
+            false => drop(std::fs::copy(&path, &into).expect("a file copied")),
+        }
+    }
+}
+
+/// The sets of `spec` in `dir` (as [`write_sets`] writes them), each as a
+/// library registers it.
+fn candidates(dir: &Path, spec: &Spec) -> Vec<Candidate> {
+    let candidate = |index| Candidate {
+        path: crate::platform::canonical_or_same(&dir.join(spec.name(index))),
+        name: spec.name(index),
+        code: spec.code(index),
+    };
+    (0..spec.sets).map(candidate).collect()
 }
 
 /// Writes the sets `spec` describes into `dir`, one folder each
@@ -236,12 +362,7 @@ pub fn write_sets(dir: &Path, spec: &Spec) -> Vec<Candidate> {
             });
         }
     });
-    let candidate = |index| Candidate {
-        path: crate::platform::canonical_or_same(&dir.join(spec.name(index))),
-        name: spec.name(index),
-        code: spec.code(index),
-    };
-    (0..spec.sets).map(candidate).collect()
+    candidates(dir, spec)
 }
 
 /// Writes set `index` of `spec` at `root`: its `set.toml`, its card files
@@ -345,6 +466,57 @@ impl Words {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CardMap as _;
+
+    /// Tests only: how many times this process wrote a spec's shared sets.
+    fn written(base: &Path) -> usize {
+        std::fs::read_dir(base).unwrap().flatten().filter(|entry| entry.path().join(DONE).is_file()).count()
+    }
+
+    /// The shared sets of a spec are written once, whoever asks first, and
+    /// then found as they are; several asking at once get the one folder;
+    /// a lock left by a run that died is taken over.
+    #[test]
+    fn a_specs_shared_sets_are_written_once() {
+        let base = tempfile::tempdir().unwrap();
+        let spec = Spec::of(2, 3);
+        let folders: Vec<PathBuf> = std::thread::scope(|scope| {
+            let asks: Vec<_> = (0..4).map(|_| scope.spawn(|| shared_folder_in(base.path(), &spec))).collect();
+            asks.into_iter().map(|ask| ask.join().unwrap()).collect()
+        });
+        assert!(folders.iter().all(|folder| *folder == folders[0]), "{folders:?}");
+        assert_eq!(written(base.path()), 1);
+        let first = std::fs::read(folders[0].join("Synthetic Set 1/set.toml")).unwrap();
+        assert_eq!(shared_folder_in(base.path(), &spec), folders[0]);
+        assert_eq!(std::fs::read(folders[0].join("Synthetic Set 1/set.toml")).unwrap(), first);
+        let names: Vec<String> =
+            std::fs::read_dir(base.path()).unwrap().flatten().map(|e| e.file_name().to_string_lossy().into()).collect();
+        assert_eq!(names.len(), 1, "no lock or half-written folder left: {names:?}");
+
+        // Another spec, its lock left by a process that is gone.
+        let other = Spec::of(1, 2);
+        let made = shared_folder_in(tempfile::tempdir().unwrap().path(), &other);
+        let lock = base.path().join(format!(".{}.lock", made.file_name().unwrap().to_string_lossy()));
+        std::fs::create_dir(&lock).unwrap();
+        std::fs::write(lock.join("pid"), i32::MAX.to_string()).unwrap();
+        let taken = shared_folder_in(base.path(), &other);
+        assert!(taken.join(DONE).is_file() && !lock.exists());
+        assert_eq!(written(base.path()), 2);
+    }
+
+    /// Libraries of one spec share its sets; a set of a library's own is a
+    /// copy in its temporary folder, the same cards.
+    #[test]
+    fn libraries_of_a_spec_share_its_sets_but_their_own_copies() {
+        let spec = Spec::of(2, 4);
+        let (a, b) = (big_library(&spec), big_library_with_own(&spec, &[1]));
+        assert_eq!(a.roots[0], b.roots[0]);
+        assert_ne!(a.roots[1], b.roots[1]);
+        assert!(b.roots[1].starts_with(crate::platform::canonical_or_same(b.dir.path())));
+        assert_eq!(project::card_files(&a.roots[1]).len(), project::card_files(&b.roots[1]).len());
+        let pool = |big: &BigLibrary| crate::play::Pool::load_unstamped(&big.sets, &big.codes).cards.to_map();
+        assert_eq!(pool(&a), pool(&b));
+    }
 
     /// Small, as the tests' own libraries are: the same files every time,
     /// Magic sets marked and with receipts, own sets with neither, some

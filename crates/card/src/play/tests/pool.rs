@@ -162,7 +162,7 @@ fn a_pool_takes_no_card_from_behind_a_link_out_of_the_set() {
 /// A Magic set from Scryfall (marked in its `set.toml`, with a receipt).
 #[cfg(unix)]
 fn magic_sets() -> (tempfile::TempDir, Sets, PathBuf) {
-    let big = crate::fixtures::big_library(&crate::fixtures::Spec::of(1, 5));
+    let big = crate::fixtures::big_library_with_own(&crate::fixtures::Spec::of(1, 5), &[0]);
     let root = big.roots[0].clone();
     (big.dir, big.sets, root)
 }
