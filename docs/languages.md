@@ -103,6 +103,13 @@ A card tab's preview has an **SV** button in its toolbar while the set
 is in Swedish: click it (**EN**) to see the card in English, and again
 for Swedish. It's the tab's own and isn't saved.
 
+Play Mode's Constructed reads each set's cards in English and in the
+set's language only: a collection's Cards overview, a deck, a game and
+the agent draw them so and find a card by its English name or its name
+in its set's language. The translations into other languages stay in
+the files; change the set's `language` and its cards are read again in
+the new one.
+
 ### Names in the app
 
 Where you read cards as cards, a set in Swedish names them in Swedish:

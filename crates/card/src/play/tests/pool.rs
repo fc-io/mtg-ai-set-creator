@@ -252,3 +252,74 @@ fn a_set_read_the_window_after_its_times_reads_nothing_again_to_check() {
     write_later(&dir.path().join("swe/card/shock.toml"), &card("Shock", "Instant", "{G}"));
     assert!(pool.is_stale(&sets), "a change still shows by its time");
 }
+
+/// A double-faced card in English with Swedish and German translations of
+/// both sides.
+fn in_three_languages(name: &str, sv: &str, de: &str) -> String {
+    format!(
+        "name = \"{name}\"\ntype_line = \"Creature\"\nlayout = \"transform\"\n\n[lang.de]\nname = \"{de}\"\n\n\
+         [lang.sv]\nname = \"{sv}\"\n\n[[faces]]\nname = \"{name} Back\"\n\n[faces.lang.de]\nname = \"{de} Rücken\"\n\n\
+         [faces.lang.sv]\nname = \"{sv} Baksida\"\n"
+    )
+}
+
+/// SWE in Swedish (a bear in Swedish and German, a shock in German only)
+/// and NOR in English (a troll in Swedish and German).
+fn sets_in_swedish_and_english() -> (tempfile::TempDir, Sets) {
+    let (dir, library) = library();
+    let shock = format!("{}\n[lang.de]\nname = \"Schock\"\n", card("Shock", "Instant", "{R}"));
+    let swe_cards = [("bear", in_three_languages("Bear", "Björn", "Bär")), ("shock", shock)];
+    let swe = make_set(&dir.path().join("swe"), "Swedish Tales", "SWE", "language = \"sv\"\n", &swe_cards);
+    let troll = in_three_languages("Troll", "Troll på svenska", "Troll auf Deutsch");
+    let nor = make_set(&dir.path().join("nor"), "Norse", "NOR", "", &[("troll", troll)]);
+    let (sets, ..) =
+        library.register(&[candidate(&swe, "Swedish Tales", "SWE"), candidate(&nor, "Norse", "NOR")]).unwrap();
+    (dir, sets)
+}
+
+fn languages(lang: &std::collections::BTreeMap<String, crate::lang::Translation>) -> Vec<&str> {
+    lang.keys().map(String::as_str).collect()
+}
+
+/// A pool's card keeps its English text and its translation into its set's
+/// language, on each face, and no other; without one in that language,
+/// English alone; in a set in English, no translation. The files keep them
+/// all. So a search finds a card of the Swedish set by its English or
+/// Swedish name, never by its German one.
+#[test]
+fn a_pool_keeps_each_cards_translation_into_its_sets_language_only() {
+    use crate::filter::{CardFilter, Facts};
+    let (dir, sets) = sets_in_swedish_and_english();
+    for pool in [Pool::load(&sets, &codes(&["SWE", "NOR"])), Pool::load_unstamped(&sets, &codes(&["SWE", "NOR"]))] {
+        let bear = pool.get("SWE:bear").unwrap();
+        assert_eq!((languages(&bear.lang), languages(&bear.faces[0].lang)), (vec!["sv"], vec!["sv"]));
+        assert_eq!(bear.lang["sv"].name.as_deref(), Some("Björn"));
+        assert_eq!(bear.faces[0].lang["sv"].name.as_deref(), Some("Björn Baksida"));
+        assert!(pool.get("SWE:shock").unwrap().lang.is_empty(), "no Swedish: English only");
+        let troll = pool.get("NOR:troll").unwrap();
+        assert!(troll.lang.is_empty() && troll.faces[0].lang.is_empty(), "a set in English");
+        let finds =
+            |text: &str| CardFilter { text: text.into(), ..CardFilter::default() }.matches(bear, Facts::default());
+        assert!(finds("Björn") && finds("Bear") && finds("baksida"));
+        assert!(!finds("Bär") && !finds("Rücken"), "German is gone");
+    }
+    let file = std::fs::read_to_string(dir.path().join("swe/card/bear.toml")).unwrap();
+    assert!(file.contains("[lang.de]") && file.contains("[faces.lang.de]"), "the file keeps them");
+}
+
+/// A set's language changed (its `set.toml`) makes the pool stale for that
+/// set alone, and a reload keeps its cards' translations into the new one.
+#[test]
+fn a_sets_language_changed_reads_its_cards_again_in_it() {
+    let (dir, sets) = sets_in_swedish_and_english();
+    let pool = Pool::load(&sets, &codes(&["SWE", "NOR"]));
+    assert!(!pool.is_stale(&sets));
+    write_later(&dir.path().join("swe/set.toml"), "name = \"Swedish Tales\"\ncode = \"SWE\"\nlanguage = \"de\"\n");
+    assert!(pool.is_stale(&sets));
+    assert_eq!(pool.stale_sets(&sets), ["SWE"]);
+    let again = pool.reload(&sets, pool.codes());
+    assert_eq!(languages(&again.get("SWE:bear").unwrap().lang), ["de"]);
+    assert_eq!(again.get("SWE:shock").unwrap().lang["de"].name.as_deref(), Some("Schock"));
+    assert!(shared(&pool, &again, "NOR:troll"), "the other set as it was");
+    assert!(!again.is_stale(&sets));
+}

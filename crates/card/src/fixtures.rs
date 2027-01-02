@@ -44,12 +44,15 @@ pub struct Spec {
     /// How many of the sets, the first ones, are a person's own sets
     /// rather than Magic sets.
     pub own_sets: usize,
+    /// The language every set is in (`set.toml`'s `language`, as an import
+    /// in that language writes it); English when `None`.
+    pub language: Option<String>,
 }
 
 impl Spec {
     /// `sets` Magic sets of `cards` cards, 30% reprints, ten languages.
     pub fn of(sets: usize, cards: usize) -> Spec {
-        Spec { sets, cards, reprints: 30, languages: LANGUAGES.len(), own_sets: 0 }
+        Spec { sets, cards, reprints: 30, languages: LANGUAGES.len(), own_sets: 0, language: None }
     }
 
     /// About Fredrik's Legacy format: 410 sets, about 100,000 printings.
@@ -174,7 +177,8 @@ impl Spec {
     /// set's.
     fn set_toml(&self, index: usize) -> String {
         if index < self.own_sets {
-            return format!("name = \"{}\"\ncode = \"{}\"\n", self.name(index), self.code(index));
+            let language = self.language.as_ref().map(|code| format!("language = \"{code}\"\n")).unwrap_or_default();
+            return format!("name = \"{}\"\ncode = \"{}\"\n{language}", self.name(index), self.code(index));
         }
         let info = SetInfo {
             code: self.scryfall_code(index),
@@ -184,7 +188,11 @@ impl Spec {
             card_count: self.cards,
             ..SetInfo::default()
         };
-        magic_set::set_meta(&info, &self.code(index)).to_toml()
+        let mut meta = magic_set::set_meta(&info, &self.code(index));
+        if let Some(language) = &self.language {
+            meta.language = language.clone();
+        }
+        meta.to_toml()
     }
 }
 
@@ -267,7 +275,10 @@ fn shared_folder_in(base: &Path, spec: &Spec) -> PathBuf {
     std::fs::create_dir_all(base).expect("the fixtures' folder");
     let base = crate::platform::canonical_or_same(base);
     let (languages, own) = (spec.languages as u64, spec.own_sets as u64);
-    let hash = mix(&[spec.sets as u64, spec.cards as u64, u64::from(spec.reprints), languages, own]);
+    let mut parts = vec![spec.sets as u64, spec.cards as u64, u64::from(spec.reprints), languages, own];
+    // Only when given: the sets of a spec without one keep their folder.
+    parts.extend(spec.language.iter().flat_map(|code| code.bytes().map(u64::from)));
+    let hash = mix(&parts);
     let name = format!("sets-{hash:016x}-v{VERSION}");
     let (at, lock) = (base.join(&name), base.join(format!(".{name}.lock")));
     let done = |dir: &Path| dir.join(DONE).is_file();

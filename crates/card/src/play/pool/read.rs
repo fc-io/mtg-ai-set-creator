@@ -134,6 +134,9 @@ struct Plan {
     /// Its stamp, less what its card files' contents add.
     stamp: Option<Stamped>,
     files: Vec<CardId>,
+    /// The language its cards are drawn in, when not English: the only one
+    /// whose translations are kept ([`setup::keep_language`]).
+    language: Option<String>,
 }
 
 enum Stamped {
@@ -168,7 +171,9 @@ fn plan(code: &str, root: &Path, stamped: bool, clock: &folders::Clock) -> Plan 
             Stamped::Times { newest, count, ends, window: folders::window(&times), taken }
         }
     });
-    Plan { code: code.to_owned(), root: root.to_path_buf(), source, stamp, files: listing.taken() }
+    let language =
+        meta.as_ref().map(|meta| crate::lang::code(&meta.language)).filter(|code| !crate::lang::is_english(code));
+    Plan { code: code.to_owned(), root: root.to_path_buf(), source, stamp, files: listing.taken(), language }
 }
 
 /// A card file read, hashed (when `hash`) and parsed.
@@ -181,14 +186,15 @@ struct Read {
     at: Instant,
 }
 
-fn read_card(path: &Path, hash: bool, clock: &folders::Clock) -> Read {
+fn read_card(path: &Path, hash: bool, language: Option<&str>, clock: &folders::Clock) -> Read {
     let at = clock.now();
     #[cfg(test)]
     let at = at + clock.late;
     let bytes = platform::read_regular(path);
     let digest = if hash { digest(path, &bytes) } else { 0 };
     let text = bytes.ok().and_then(|bytes| String::from_utf8(bytes).ok());
-    Read { digest, card: text.and_then(|text| Card::from_toml(&text).ok()).map(setup::freeze), at }
+    let card = text.and_then(|text| Card::from_toml(&text).ok()).map(|card| setup::keep_language(card, language));
+    Read { digest, card: card.map(setup::freeze), at }
 }
 
 /// The sets of `roots` (as [`crate::play::Sets::roots_of`] gives them), in
@@ -211,16 +217,17 @@ pub(super) fn sets(roots: &[(String, PathBuf)], stamped: bool, kept: &[Arc<Piece
     #[cfg(test)]
     let clock = clock.late(READ_LATE.with(std::cell::Cell::get));
     let plans = each(&wanted, |(code, root)| plan(code, root, stamped, &clock));
-    let files: Vec<(&Path, bool)> = plans
+    let files: Vec<(&Path, bool, Option<&str>)> = plans
         .iter()
         .flat_map(|plan| {
             let hash = matches!(plan.stamp, Some(Stamped::Times { .. }));
-            plan.files.iter().map(move |id| (id.path.as_path(), hash))
+            let language = plan.language.as_deref();
+            plan.files.iter().map(move |id| (id.path.as_path(), hash, language))
         })
         .collect();
     #[cfg(test)]
     CARD_READS.with(|count| count.set(count.get() + files.len()));
-    let mut read = each(&files, |&(path, hash)| read_card(path, hash, &clock)).into_iter();
+    let mut read = each(&files, |&(path, hash, language)| read_card(path, hash, language, &clock)).into_iter();
     // After every time was read: the window runs from here at the earliest.
     let now = folders::mono_now();
     let mut made = plans.into_iter().map(|plan| {

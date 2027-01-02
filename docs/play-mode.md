@@ -761,7 +761,8 @@ The sidebar mirrors the files. Each collection is a folder holding:
   editor's Cards overview shows a set's: the same grid, the same filter
   bar (colors, rarity, type, mana value and the rest under More filters),
   with **Set** to show only the cards of [the sets you tick](features.md#filters),
-  and a search box for names, type lines and rules text. Tokens are left
+  and a search box for names, type lines and rules text, in English and
+  in each set's [language](languages.md#the-sets-language). Tokens are left
   out. Each collection has its own, with its own filter; **View ▸ Filters…**
   opens it as a tab. **One printing per card** in the filter bar (on at
   first) shows each card once, in the newest of its printings the filter

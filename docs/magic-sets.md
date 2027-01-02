@@ -87,7 +87,8 @@ Just opening the picker doesn't download the card database.
   translation falls back to English. Printed wording may predate errata;
   gameplay checks use the English fields, not display text. A set's
   chosen language doesn't change when you change the import preference.
-  Lookups recognize both English and printed names. Reference fields
+  Lookups recognize both English and printed names; in Constructed, the
+  names printed in the set's language ([languages.md](languages.md#the-sets-language)). Reference fields
   `scryfall_rulings`, `scryfall_oracle_tags` and `scryfall_art_tags` in
   imported card files are matched by Oracle and illustration IDs.
 

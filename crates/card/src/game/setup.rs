@@ -97,6 +97,25 @@ pub(crate) fn freeze(mut card: Card) -> Card {
     card
 }
 
+/// `card` with only its translations into `language` (its set's, when not
+/// English), its faces' too: what a pool keeps of a card. Its English text
+/// is the card's own and stays; the other languages' are never drawn (a
+/// card is drawn in its set's language, [`crate::lang::shown`]) and a pool
+/// holds tens of thousands of cards, most of whose files have ten.
+pub(crate) fn keep_language(mut card: Card, language: Option<&str>) -> Card {
+    // Made anew, not `retain`ed: a map keeps its node (room for eleven)
+    // however few it keeps, and one emptied holds nothing.
+    let kept = |lang: BTreeMap<String, crate::lang::Translation>| -> BTreeMap<_, _> {
+        let keep = |code: &String| language.is_some_and(|language| code.eq_ignore_ascii_case(language));
+        lang.into_iter().filter(|(code, _)| keep(code)).collect()
+    };
+    card.lang = kept(std::mem::take(&mut card.lang));
+    for face in &mut card.faces {
+        face.lang = kept(std::mem::take(&mut face.lang));
+    }
+    card
+}
+
 /// A card's or face's translations as [`freeze`] keeps them.
 fn frozen_translations(lang: &mut BTreeMap<String, crate::lang::Translation>) {
     for translation in lang.values_mut() {

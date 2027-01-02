@@ -10,6 +10,13 @@
 //! they came from ([`super::compatibility`]) and what they were read from
 //! ([`stamp`]), shared between a pool and the pools reloaded from it. The
 //! sets are read several at a time, each card file once ([`read`]).
+//!
+//! A pool's card has its English text and its translation into its set's
+//! language (`set.toml`'s `language`, what the set's cards are drawn in)
+//! when it has one; the other languages' translations stay in the files.
+//! So a search of the pool, a deck list's names and the agent find a card
+//! by its English name or its name in its set's language. A set's
+//! language changed is a change to its `set.toml`, read again with it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

@@ -8,7 +8,9 @@
 //!
 //! 200 sets of 300 cards unless `POOL_SETS` and `POOL_CARDS` say otherwise;
 //! `POOL_OWN` of them a person's own sets (none by default, as a Legacy
-//! format's are all Magic sets), each card in `POOL_LANGS` languages (ten).
+//! format's are all Magic sets), each card in `POOL_LANGS` languages (ten),
+//! every set in the language `POOL_SET_LANGUAGE` names (English, so a pool
+//! keeps none of its cards' translations, unless it is one of them: `de`).
 //! The limits are rough, several times what this Mac takes, to catch a
 //! return of the old costs rather than to time the machine. The disk
 //! cache is warm throughout: the files were just written.
@@ -48,6 +50,7 @@ fn spec() -> Spec {
     Spec {
         own_sets: number("POOL_OWN", 0),
         languages: number("POOL_LANGS", card::fixtures::LANGUAGES.len()),
+        language: std::env::var("POOL_SET_LANGUAGE").ok().filter(|code| !code.is_empty()),
         ..Spec::of(number("POOL_SETS", 200), number("POOL_CARDS", 300))
     }
 }

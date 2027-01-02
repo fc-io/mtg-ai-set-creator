@@ -30,9 +30,9 @@ fn set(dir: &std::path::Path, name: &str, code: &str, released: Option<&str>, ca
     Candidate { path: root, name: name.into(), code: code.into() }
 }
 
-/// Old (1993) and New (2020), Magic sets that both have Lightning Bolt (New
-/// twice), and Brew, a person's own; the collection Mixed of them, in that
-/// order, with an empty deck, Burn.
+/// Old (1993, in Swedish) and New (2020), Magic sets that both have
+/// Lightning Bolt (New twice), and Brew, a person's own; the collection
+/// Mixed of them, in that order, with an empty deck, Burn.
 fn reprints() -> (tempfile::TempDir, Library) {
     let dir = tempfile::tempdir().unwrap();
     let old = set(
@@ -49,6 +49,11 @@ fn reprints() -> (tempfile::TempDir, Library) {
             ),
         ],
     );
+    // In Swedish, as an import in Swedish leaves it: its cards keep their
+    // Swedish names in the collection.
+    let meta = old.path.join("set.toml");
+    let text = fs::read_to_string(&meta).unwrap().replacen("code = 'OLD'\n", "code = 'OLD'\nlanguage = 'sv'\n", 1);
+    fs::write(&meta, text).unwrap();
     let new = set(
         dir.path(),
         "New",
