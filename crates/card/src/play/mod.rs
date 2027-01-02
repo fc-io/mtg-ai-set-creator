@@ -87,7 +87,7 @@ pub use folders::{
     Moved, Restored, folder_key_of_rel, folder_of, folder_rel, is_deck_entry, is_folder_name, is_in, name_in_folder,
     rekey,
 };
-pub use format::{FORMAT_FILE, Format, Illegal, SetChoice, legality};
+pub use format::{Allowed, FORMAT_FILE, Format, Illegal, SetChoice, legality};
 pub use games::{ConstructedSeat, merge_keywords};
 pub use migrate::Migrated;
 pub use pool::{Pool, PoolCard, PoolStamp};

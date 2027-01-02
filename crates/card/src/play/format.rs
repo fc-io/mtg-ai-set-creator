@@ -70,6 +70,12 @@ impl Format {
         files::split_key(key).is_some_and(|(code, _)| self.sets.iter().any(|set| set == code))
     }
 
+    /// [`Self::allows`] for many keys: its sets looked up in a hash set,
+    /// not one by one (a format may have 500).
+    pub fn allowed(&self) -> Allowed<'_> {
+        Allowed(self.sets.iter().map(String::as_str).collect())
+    }
+
     /// A `format.toml`'s text read. Never fails: one that doesn't read has
     /// no sets, with why.
     pub fn parse(text: &str) -> Format {
@@ -86,6 +92,23 @@ impl Format {
 
     pub fn to_toml(&self) -> String {
         format!("{HEADER}\n{}", toml::to_string_pretty(self).unwrap_or_default())
+    }
+}
+
+/// A format's sets, to ask of many cards whether it allows them
+/// ([`Format::allowed`]).
+#[derive(Clone, Debug)]
+pub struct Allowed<'a>(std::collections::HashSet<&'a str>);
+
+impl Allowed<'_> {
+    /// Whether a card key (`SWE:shock`) is of one of the sets.
+    pub fn allows(&self, key: &str) -> bool {
+        files::split_key(key).is_some_and(|(code, _)| self.0.contains(code))
+    }
+
+    /// Whether a set code is one of them.
+    pub fn has(&self, code: &str) -> bool {
+        self.0.contains(code)
     }
 }
 

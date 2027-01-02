@@ -481,12 +481,18 @@ fn card_text(card: &Card) -> String {
 
 /// Whether `haystack` holds `needle` as whole words, ignoring case.
 pub fn mentions(haystack: &str, needle: &str) -> bool {
-    let (haystack, needle) = (haystack.to_lowercase(), needle.trim().to_lowercase());
+    mentions_lower(&haystack.to_lowercase(), &needle.trim().to_lowercase())
+}
+
+/// [`mentions`] of a `haystack` and a `needle` already in lower case (and
+/// the needle trimmed), for many needles in one text: the text isn't
+/// lowered again for each.
+pub fn mentions_lower(haystack: &str, needle: &str) -> bool {
     if needle.is_empty() {
         return false;
     }
     let mut from = 0;
-    while let Some(found) = haystack[from..].find(&needle) {
+    while let Some(found) = haystack[from..].find(needle) {
         let start = from + found;
         let end = start + needle.len();
         let before = haystack[..start].chars().next_back();

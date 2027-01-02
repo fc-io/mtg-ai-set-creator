@@ -354,6 +354,15 @@ impl Card {
         (0..self.face_count()).filter_map(|ix| self.face(ix)).collect()
     }
 
+    /// [`Self::face_cards`] without a copy of a card of one face, which is
+    /// its own face: for reading many cards' faces (a format's thousands).
+    pub fn each_face(&self) -> Vec<std::borrow::Cow<'_, Card>> {
+        match self.faces.is_empty() {
+            true => vec![std::borrow::Cow::Borrowed(self)],
+            false => self.face_cards().into_iter().map(std::borrow::Cow::Owned).collect(),
+        }
+    }
+
     /// Whether face `ix` wants art of its own: every face of a
     /// double-faced or split card, only the first of the others (an
     /// adventure shares its creature's art).
