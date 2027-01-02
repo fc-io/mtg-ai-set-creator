@@ -13,12 +13,14 @@
 //!   or a zoom step draws a card again only when its width grows into
 //!   another step, the disk holds a card's thumbnail per step rather than
 //!   per width it was seen at, and memory one copy of it;
-//! - a card is drawn only once it has been in view for [`DWELL`], or at
-//!   once when the grid isn't scrolling (no other card came into view in
-//!   the [`DWELL`] before it: the grid opened, or scrolls slowly). While a
-//!   grid flings past cards it shows what the caches have (a copy in memory
-//!   or its thumbnail on disk, [`super::thumbs`]) and an outline for the
-//!   rest, and draws and writes nothing for them.
+//! - a card the user scrolls into view quickly is drawn only once it has
+//!   been in view for [`DWELL`]: quickly when the user scrolled the grid in
+//!   the last [`DWELL`] ([`super::follow_scrolling`]) and another card came
+//!   into view in it too. Any other is drawn at once: a grid opened, its
+//!   filter changed, a jump, a slow scroll. While a grid flings past cards
+//!   it shows what the caches have (a copy in memory or its thumbnail on
+//!   disk, [`super::thumbs`]) and an outline for the rest, and draws and
+//!   writes nothing for them.
 
 use std::collections::VecDeque;
 use std::path::Path;
@@ -118,6 +120,12 @@ impl State {
         self.flung.is_some_and(|at| self.now() - at < DWELL)
     }
 
+    /// Notes that the user scrolled grid `view` just now.
+    pub(super) fn scrolled(&mut self, view: EntityId) {
+        let now = self.now();
+        self.scrolls.insert(view, now);
+    }
+
     /// Notes that grid `view` draws `slot` now: whether it may be drawn
     /// (in view for [`DWELL`], or it came into view while the grid was
     /// still), and since when it has been in view.
@@ -128,12 +136,15 @@ impl State {
             seen.last = now;
             return (seen.calm || now - seen.since >= DWELL, seen.since);
         }
+        let scrolling = self.scrolls.get(&view).is_some_and(|at| now - *at < DWELL);
         let motion = self.motion.entry(view).or_default();
         while motion.frames.front().is_some_and(|at| now - *at > DWELL) {
             motion.frames.pop_front();
         }
-        // Still if no earlier frame of the last DWELL brought cards in.
-        let calm = motion.frames.iter().all(|at| now - *at < SAME_FRAME);
+        // Still unless the user scrolls it and an earlier frame of the last
+        // DWELL brought cards in too: cards that come into view otherwise
+        // (the grid opened, a filter changed) aren't passed in a fling.
+        let calm = !scrolling || motion.frames.iter().all(|at| now - *at < SAME_FRAME);
         if motion.frames.back().is_none_or(|at| now - *at >= SAME_FRAME) {
             motion.frames.push_back(now);
         }
@@ -147,6 +158,7 @@ impl State {
     /// Forgets the grids' cards out of view and views that stopped.
     pub(super) fn sweep_motion(&mut self, now: Instant) {
         self.seen.retain(|_, seen| now - seen.last <= DWELL * 4);
+        self.scrolls.retain(|_, at| now - *at <= DWELL * 4);
         self.motion.retain(|_, motion| motion.frames.back().is_some_and(|at| now - *at <= DWELL));
         self.missed.clear();
     }

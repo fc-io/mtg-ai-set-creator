@@ -1746,9 +1746,11 @@ tens of thousands of cards:
   width grows into another step, the disk holds a thumbnail per step
   rather than per width seen, and memory one copy of the card. A card's
   tab, the previews and the deck builders keep their exact widths;
-- a card is drawn only once it has been in view for 100 ms, or at once
-  while the grid is still (no other card came into view in the 100 ms
-  before it: the grid just opened, or scrolls a row at a time). While a
+- a card the user scrolls into view quickly (the grid's list scrolled by
+  the user in the last 100 ms, `card_image::follow_scrolling`, and
+  another card came into view in them too) is drawn only once it has been
+  in view for 100 ms; any other at once: the grid just opened, its filter
+  changed, a jump, a scroll a row at a time. While a
   grid flings past cards it shows what the caches have, a copy in
   memory or its thumbnail, read on the render queue, and an outline for
   the rest, at once; it draws nothing and writes no thumbnail for the

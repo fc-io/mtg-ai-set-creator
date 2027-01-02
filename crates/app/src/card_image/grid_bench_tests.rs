@@ -190,6 +190,10 @@ fn a_fling_draws_nothing_it_passes() {
     loop {
         let top = (frame * step).min(total - screen);
         let visible = top..top + screen;
+        if top < total - screen {
+            // The user flings it.
+            state.scrolled(EntityId::from(1));
+        }
         for ix in visible.clone() {
             let card = &lib.cards[ix];
             let drawn = cell(&mut state, card.into(), (&lib.set).into(), &lib.root, size, &format!("g:{ix}"));

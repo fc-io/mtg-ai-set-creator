@@ -232,6 +232,9 @@ fn a_full_render_in_memory_shows_at_once_and_as_bgra() {
     assert!(!exact, "the full render's size, not the size wanted");
     assert_eq!(image.as_bytes(0).unwrap()[..4], [30, 20, 10, 255]);
     assert_eq!(state.slots.get(&slot), Some(&(key, 40)));
+    // A new frame's budget: the time the first copy took is the real
+    // clock's, which a loaded machine stretches past a frame's.
+    state.sync_spent = Duration::ZERO;
     // Wider than the full render: that copy is the one wanted.
     let (_, exact) = state.stand_in(key, 60, &"preview:b".into());
     assert!(exact);
@@ -242,7 +245,8 @@ fn a_full_render_in_memory_shows_at_once_and_as_bgra() {
 fn the_sync_budget_stops_making_copies_within_a_frame() {
     let key = blake3::hash(b"card");
     let mut state = state_with_full(key, 40);
-    state.sync_frame = Some(Instant::now());
+    // A frame that doesn't end while the test runs, however slowly.
+    state.sync_frame = Some(Instant::now() + Duration::from_secs(3600));
     state.sync_spent = SYNC_BUDGET;
     assert_eq!(state.stand_in(key, 30, &"preview:a".into()).0.map(|_| ()), None);
 }
@@ -347,8 +351,9 @@ fn a_grid_draws_the_cards_it_stops_at_not_those_it_flings_past() {
     let jobs = frame(&mut state, 0..1).into_iter().filter(|drawn| drawn.job.is_some()).count();
     assert_eq!(jobs, 6, "a still grid draws at once");
     assert!(!state.flinging());
-    // A fling: a new row each frame, none drawn.
+    // A fling: the user scrolls, a new row each frame, none drawn.
     for row in 1..6 {
+        state.scrolled(view(1));
         frame(&mut state, row..row + 1);
         let drawn = frame(&mut state, row..row + 1);
         assert!(drawn.iter().all(|drawn| drawn.job.is_none()), "row {row} drawn mid-fling");
@@ -379,6 +384,7 @@ fn mid_fling_only_thumbnails_are_read() {
     let mut state = State { thumbs: Some(dir.path().join("thumbs")), ..Default::default() };
     let size = (352, 491);
     for row in 0..3 {
+        state.scrolled(view(1));
         for (ix, card) in cards.iter().enumerate().skip(row * 6).take(6) {
             grid_cell(&mut state, card, &set, root, size, &format!("g:{ix}"));
         }
@@ -478,4 +484,34 @@ fn keys_of_lent_cards_not_drawn_and_of_dropped_cards_go() {
     state.keys.sweep(Instant::now(), SLOT_KEPT);
     let left: Vec<&str> = state.keys.memos.keys().map(|slot| slot.as_ref()).collect();
     assert_eq!(left, ["kept"]);
+}
+
+/// A grid opened, or its filter changed, draws the cards it shows as soon
+/// as their keys are in, however slowly its first frame draws them: cards
+/// coming into view without the user scrolling aren't passed in a fling.
+#[test]
+fn a_grid_opened_or_filtered_draws_its_cards_at_once() {
+    let (dir, set, cards) = grid_set();
+    let root = dir.path();
+    let mut state = State::default();
+    let size = (352, 491);
+    // A frame drawing cards `from..to`, 2 ms a card (a debug build, a busy
+    // row): the jobs it asks for.
+    let frame = |state: &mut State, from: usize, to: usize| -> usize {
+        let mut jobs = 0;
+        for (ix, card) in cards.iter().enumerate().take(to).skip(from) {
+            jobs += usize::from(grid_cell(state, card, &set, root, size, &format!("g:{ix}")).job.is_some());
+            state.test_clock += Duration::from_millis(2);
+        }
+        state.keys.make_now();
+        state.test_clock += Duration::from_millis(16);
+        jobs
+    };
+    // Opened: the keys asked for, then every card drawn.
+    assert_eq!(frame(&mut state, 0, 30), 0, "no key yet");
+    assert_eq!(frame(&mut state, 0, 30), 30, "all drawn once their keys are in");
+    // The filter changed: other cards in the same place, at once too.
+    frame(&mut state, 30, 60);
+    assert_eq!(frame(&mut state, 30, 60), 30);
+    assert!(!state.flinging());
 }

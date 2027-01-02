@@ -158,6 +158,8 @@ struct State {
     seen: HashMap<SharedString, cell::Seen>,
     /// When each grid view's frames brought cards into view.
     motion: HashMap<EntityId, cell::Motion>,
+    /// When the user last scrolled each grid view ([`follow_scrolling`]).
+    scrolls: HashMap<EntityId, Instant>,
     /// When a grid last flung past a card it didn't draw.
     flung: Option<Instant>,
     /// Grid views that will be drawn again once their cards have been in
@@ -294,6 +296,18 @@ pub fn view<'a>(
     cx: &mut App,
 ) -> AnyElement {
     view_with_art(card, set, root, width, None, slot, window, cx)
+}
+
+/// Tells the card images when the user scrolls `list`, grid `view`'s
+/// ([`grid_view`]): cards coming into view while the user scrolls fast wait
+/// to be drawn; those coming in otherwise (the grid opened, its filter
+/// changed, a jump) are drawn at once ([`cell`]).
+pub fn follow_scrolling(list: &ListState, view: EntityId) {
+    list.set_scroll_handler(move |_, _, cx| {
+        if let Some(images) = cx.try_global::<CardImages>() {
+            images.0.borrow_mut().scrolled(view);
+        }
+    });
 }
 
 /// [`view`] for one of a grid's cards (the Cards overviews): its copy is

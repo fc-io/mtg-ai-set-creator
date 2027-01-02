@@ -96,6 +96,7 @@ impl CardsView {
             ahead_top: None,
             _subscriptions: subscriptions,
         };
+        crate::card_image::follow_scrolling(&view.list, cx.entity_id());
         view.take_shown(false, cx);
         view
     }
