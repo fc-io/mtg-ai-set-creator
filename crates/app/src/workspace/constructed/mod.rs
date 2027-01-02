@@ -692,11 +692,20 @@ impl Workspace {
         if changed {
             self.collections_changed(cx);
         }
+        let sets = self.constructed.as_ref().map(|c| c.sets.clone()).unwrap_or_default();
         for item in self.all_items() {
-            if let TabItem::Decks(view) = item
-                && !unchanged.contains(view.read(cx).folder())
-            {
-                view.update(cx, |view, cx| view.reload(cx));
+            match item {
+                TabItem::Decks(view) if !unchanged.contains(view.read(cx).folder()) => {
+                    view.update(cx, |view, cx| view.reload(cx))
+                }
+                // A `format.toml`'s page shows what was read, not its own reads.
+                TabItem::Card(tab) => {
+                    if let Some(PlayTab::Format(page)) = tab.read(cx).play_tab().cloned() {
+                        let collection = self.collection(page.read(cx).folder()).cloned();
+                        page.update(cx, |page, cx| page.take(collection, &sets, cx));
+                    }
+                }
+                _ => {}
             }
         }
         self.refresh_entries_soon(cx);

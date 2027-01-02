@@ -8,9 +8,10 @@ use gpui_kit::{Entity, TestAppContext, VisualTestContext};
 
 use super::super::{TabItem, Workspace};
 use super::reads::GAP;
-use super::tests::{library, settle, window};
-use crate::constructed_view::DecksOverview;
-use crate::magic_set::jobs::{Added, jobs};
+use super::tests::{draw, library, settle, window};
+use crate::card_tab::PlayTab;
+use crate::constructed_view::{DecksOverview, FormatPage};
+use crate::magic_set::jobs::{Added, Job, State, jobs};
 
 /// A set of one card made beside the library, not known to it yet: how it
 /// comes from Scryfall.
@@ -50,6 +51,16 @@ fn decks_tab(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<Dec
         this.all_items().find_map(|item| if let TabItem::Decks(view) = item { Some(view.clone()) } else { None })
     })
     .expect("the Decks tab is open")
+}
+
+fn format_page(view: &Entity<Workspace>, cx: &mut VisualTestContext) -> Entity<FormatPage> {
+    view.read_with(cx, |this, cx| {
+        this.all_items().find_map(|item| match item.as_card()?.read(cx).play_tab()? {
+            PlayTab::Format(page) => Some(page.clone()),
+            _ => None,
+        })
+    })
+    .expect("a format.toml is open")
 }
 
 #[gpui_kit::test]
@@ -123,4 +134,41 @@ fn a_decks_tab_reads_its_decks_again_only_for_a_set_they_name(cx: &mut TestAppCo
     settle(cx);
     assert!(known(&view, "ICE", cx));
     assert_eq!(tab.read_with(cx, |tab, _| tab.reloads), before + 1);
+}
+
+/// A `format.toml`'s page keeps what it shows: drawn again and again (the
+/// downloads' progress redraws the window every 300 ms), it reads its files
+/// once, and follows the downloads and the sets that come all the same.
+#[gpui_kit::test]
+fn the_format_page_reads_its_files_once_and_follows_the_downloads(cx: &mut TestAppContext) {
+    let (dir, library) = library();
+    let mut format = card::play::Format::of(&["ALP".into(), "ICE".into(), "DSK".into()]);
+    format.expect_magic_set("ICE", "ice", "Ice Age");
+    format.expect_magic_set("DSK", "dsk", "Duskmourn");
+    let folder = library.new_collection_with_format(format, Some("Old")).unwrap().folder;
+    let (view, cx) = listening(cx, &library);
+    view.update_in(cx, |this, window, cx| this.open_format_file(&folder, window, cx));
+    settle(cx);
+    let page = format_page(&view, cx);
+    let said = |cx: &mut VisualTestContext| page.read_with(cx, |page, _| page.said());
+    let state = |code: &str, state: Option<&'static str>| (code.to_owned(), state);
+    assert_eq!(
+        said(cx),
+        [state("ALP", None), state("ICE", Some("not downloaded")), state("DSK", Some("not downloaded"))]
+    );
+    // Its downloads: one waits behind another.
+    let queue = cx.update(|_, cx| jobs(cx));
+    queue.update(cx, |jobs, cx| {
+        jobs.list = vec![Job::fixture("dsk", State::Running), Job::fixture("ice", State::Waiting)];
+        cx.notify();
+    });
+    for _ in 0..5 {
+        draw(cx);
+    }
+    assert_eq!(said(cx), [state("ALP", None), state("ICE", Some("waiting")), state("DSK", Some("downloading"))]);
+    // Ice Age is here: the page has it from the workspace's read.
+    comes(made(dir.path(), "ICE"), cx);
+    settle(cx);
+    assert_eq!(said(cx)[1], state("ICE", None));
+    assert_eq!(page.read_with(cx, |page, _| page.reads), 1, "its files read once, as it opened");
 }

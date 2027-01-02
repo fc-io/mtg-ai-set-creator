@@ -3,10 +3,17 @@
 //! ([`crate::magic_set::dialog`]): the Preview of the file's tab (`card_tab/play.rs`), whose TOML
 //! is beside it. The collection's name is on `collection.toml`'s
 //! ([`super::CollectionPage`]).
-use card::play::{Collection, FORMAT_FILE, Library};
+//!
+//! What it shows of its files is kept, not read at each frame: read as it
+//! opens, then taken from the workspace each time that reads the library
+//! ([`FormatPage::take`]). What it shows of the downloads is kept too, and
+//! drawn again only when that changes, not at each tick of their progress.
+use std::collections::{HashMap, HashSet};
+
+use card::play::{Collection, FORMAT_FILE, KnownSet, Library, Sets};
 use gpui_kit::*;
 
-use crate::magic_set::jobs::{jobs, on_its_way};
+use crate::magic_set::jobs::{Jobs, State, jobs};
 use crate::theme;
 use crate::zoom::pt;
 
@@ -18,11 +25,63 @@ pub(crate) enum FormatPageEvent {
     Download(Vec<(String, String, String)>),
 }
 
+/// One of the format's sets, as the page shows it.
+#[derive(Clone, Debug, PartialEq)]
+struct Chip {
+    code: String,
+    label: String,
+    /// Its folder is on this computer.
+    here: bool,
+    /// Its code at Scryfall, for a Magic set.
+    scryfall: Option<String>,
+    /// What the format calls it.
+    name: String,
+}
+
+/// What the downloads say of the format's Magic sets, by their codes at
+/// Scryfall: those on their way ("waiting", "downloading"), and those
+/// begun that stopped (Resume).
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Downloads {
+    way: HashMap<String, &'static str>,
+    begun: HashSet<String>,
+}
+
+impl Downloads {
+    /// As [`crate::magic_set::jobs::on_its_way`] and
+    /// [`crate::magic_set::jobs::download_word`] say, for the sets `wanted`.
+    fn of(jobs: &Jobs, wanted: &HashSet<&str>) -> Downloads {
+        let mut downloads = Downloads::default();
+        for job in jobs.list.iter().filter(|job| wanted.contains(job.info.code.as_str())) {
+            let code = job.info.code.clone();
+            match job.state {
+                State::Waiting => {
+                    downloads.way.insert(code, "waiting");
+                }
+                State::Running => {
+                    downloads.way.entry(code).or_insert("downloading");
+                }
+                State::Stopped | State::Failed(_) | State::AwaitingData(_) => {
+                    downloads.begun.insert(code);
+                }
+                State::Done(_) => {}
+            }
+        }
+        downloads
+    }
+}
+
 pub struct FormatPage {
     library: Library,
     folder: String,
+    collection: Option<Collection>,
+    chips: Vec<Chip>,
+    downloads: Downloads,
     /// The downloads, whose state it shows.
     _jobs: Subscription,
+    /// Tests only: how many times it read its files itself.
+    #[cfg(test)]
+    pub(crate) reads: usize,
 }
 
 impl EventEmitter<FormatPageEvent> for FormatPage {}
@@ -30,29 +89,106 @@ impl EventEmitter<FormatPageEvent> for FormatPage {}
 impl FormatPage {
     pub(crate) fn new(library: Library, folder: &str, cx: &mut Context<Self>) -> Self {
         let jobs = jobs(cx);
-        let _jobs = cx.observe(&jobs, |_, _, cx| cx.notify());
-        Self { library, folder: folder.to_owned(), _jobs }
+        let _jobs = cx.observe(&jobs, |this, jobs, cx| {
+            let downloads = Downloads::of(jobs.read(cx), &this.magic_sets());
+            if downloads != this.downloads {
+                this.downloads = downloads;
+                cx.notify();
+            }
+        });
+        let (collection, sets) = (library.collection(folder).ok(), library.sets().0);
+        let mut page = Self {
+            library,
+            folder: folder.to_owned(),
+            collection: None,
+            chips: Vec::new(),
+            downloads: Downloads::default(),
+            _jobs,
+            #[cfg(test)]
+            reads: 1,
+        };
+        page.take(collection, &sets, cx);
+        page
     }
 
     pub(crate) fn folder(&self) -> &str {
         &self.folder
     }
 
-    fn collection(&self) -> Option<Collection> {
-        self.library.collection(&self.folder).ok()
-    }
-
     pub(crate) fn collection_name(&self) -> String {
-        self.collection().map_or_else(|| self.folder.clone(), |collection| collection.name)
+        self.collection.as_ref().map_or_else(|| self.folder.clone(), |collection| collection.name.clone())
     }
 
-    /// The collection's folder is `new` now, if it was `old`.
+    /// The collection's folder is `new` now, if it was `old`: read again.
     pub(crate) fn refolder(&mut self, old: &str, new: &str, cx: &mut Context<Self>) {
         if self.folder == old {
             self.folder = new.to_owned();
+            let (collection, sets) = (self.library.collection(new).ok(), self.library.sets().0);
+            #[cfg(test)]
+            {
+                self.reads += 1;
+            }
+            self.take(collection, &sets, cx);
         }
         cx.notify();
     }
+
+    /// The collection and the sets as the library has them now (the
+    /// workspace read it): shown from now on.
+    pub(crate) fn take(&mut self, collection: Option<Collection>, sets: &Sets, cx: &mut Context<Self>) {
+        let chips = match &collection {
+            Some(collection) => chips(collection, sets),
+            None => Vec::new(),
+        };
+        if collection == self.collection && chips == self.chips {
+            return;
+        }
+        (self.collection, self.chips) = (collection, chips);
+        let jobs = jobs(cx);
+        self.downloads = Downloads::of(jobs.read(cx), &self.magic_sets());
+        cx.notify();
+    }
+
+    /// The codes at Scryfall of its Magic sets that aren't here.
+    fn magic_sets(&self) -> HashSet<&str> {
+        self.chips.iter().filter(|chip| !chip.here).filter_map(|chip| chip.scryfall.as_deref()).collect()
+    }
+
+    /// How a Magic set that isn't here is on its way, if it is.
+    fn on_its_way(&self, chip: &Chip) -> Option<&'static str> {
+        chip.scryfall.as_ref().and_then(|code| self.downloads.way.get(code).copied())
+    }
+
+    /// What is said of a set beside its name: nothing for one that is here.
+    fn state_of(&self, chip: &Chip) -> Option<&'static str> {
+        match (chip.here, &chip.scryfall) {
+            (true, _) => None,
+            (false, Some(_)) => Some(self.on_its_way(chip).unwrap_or("not downloaded")),
+            (false, None) => Some("not on this computer"),
+        }
+    }
+
+    /// Tests only: each set's code and what is said of it.
+    #[cfg(test)]
+    pub(crate) fn said(&self) -> Vec<(String, Option<&'static str>)> {
+        self.chips.iter().map(|chip| (chip.code.clone(), self.state_of(chip))).collect()
+    }
+}
+
+/// Each of the format's sets as the page shows it.
+fn chips(collection: &Collection, sets: &Sets) -> Vec<Chip> {
+    let format = &collection.format;
+    let chip = |code: &String| {
+        let here = sets.get(code).filter(|set| !set.is_missing());
+        Chip {
+            code: code.clone(),
+            label: here.map_or_else(|| format.set_label(code), KnownSet::label),
+            here: here.is_some(),
+            scryfall: format.magic_set(code).map(str::to_owned),
+            name: format.set_name(code).unwrap_or(code).to_owned(),
+        }
+    };
+    format.sets.iter().map(chip).collect()
 }
 
 /// The top of the page of `file` of the collection called `name`.
@@ -75,8 +211,8 @@ fn chip(code: &str, label: String, state: Option<&'static str>, cx: &App) -> Div
 impl Render for FormatPage {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let c = theme::colors(cx);
-        let format = self.collection().map(|collection| collection.format).unwrap_or_default();
-        let (sets, _) = self.library.sets();
+        let unread = card::play::Format::default();
+        let format = self.collection.as_ref().map_or(&unread, |collection| &collection.format);
         let place = format!("{} in the Play library", Library::format_rel(&self.folder));
         let mut page = heading(&self.collection_name(), FORMAT_FILE, &place, cx);
         if let Some(error) = &format.error {
@@ -104,40 +240,29 @@ impl Render for FormatPage {
             }
         }
         let mut chips = div().flex().flex_row().flex_wrap().gap_2();
-        for code in &format.sets {
-            let here = sets.get(code).filter(|set| !set.is_missing());
-            let label = here.map_or_else(|| format.set_label(code), card::play::KnownSet::label);
-            let state = match (here, format.magic_set(code)) {
-                (Some(_), _) => None,
-                (None, Some(scryfall)) => Some(on_its_way(scryfall, cx).unwrap_or("not downloaded")),
-                (None, None) => Some("not on this computer"),
-            };
-            chips = chips.child(chip(code, label, state, cx));
+        for set in &self.chips {
+            chips = chips.child(chip(&set.code, set.label.clone(), self.state_of(set), cx));
         }
-        if format.sets.is_empty() {
+        if self.chips.is_empty() {
             chips = chips.child(div().text_color(c.text_placeholder).child("No sets yet."));
         }
         let edit = crate::ui::small_button("format-edit-sets", edit_label, cx)
             .debug_selector(|| "format-edit-sets".into())
             .on_click(cx.listener(|_, _, _, cx| cx.emit(FormatPageEvent::EditSets)));
         // Magic sets it lists that aren't here: shared by someone else, or
-        // their download was cut short.
-        let gone: Vec<(String, String, String)> = format
-            .sets
+        // their download was cut short. Those asked for already are on
+        // their way.
+        let gone: Vec<(String, String, String)> = self
+            .chips
             .iter()
-            .filter(|code| sets.get(code).is_none_or(card::play::KnownSet::is_missing))
-            .filter_map(|code| {
-                let name = format.set_name(code).unwrap_or(code).to_owned();
-                Some((format.magic_set(code)?.to_owned(), code.clone(), name))
-            })
+            .filter(|set| !set.here && self.on_its_way(set).is_none())
+            .filter_map(|set| Some((set.scryfall.clone()?, set.code.clone(), set.name.clone())))
             .collect();
-        // Those asked for already are on their way.
-        let gone: Vec<_> = gone.into_iter().filter(|set| !on_its_way(&set.0, cx).is_some()).collect();
         let mut missing = div().flex().flex_col().gap_1();
         for (ix, set) in gone.iter().enumerate() {
             let row = div().flex().flex_row().items_center().gap_2();
-            let get =
-                crate::ui::small_button(("format-download", ix), crate::magic_set::jobs::download_word(&set.0, cx), cx);
+            let word = if self.downloads.begun.contains(&set.0) { "Resume" } else { "Download" };
+            let get = crate::ui::small_button(("format-download", ix), word, cx);
             let one = vec![set.clone()];
             missing =
                 missing.child(row.child(format!("{} ({}): not downloaded", set.2, set.1)).child(

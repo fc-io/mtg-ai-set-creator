@@ -255,7 +255,9 @@ holds what it adds. Where the two differ:
   at once after an action here (`library_edited`), and in the background
   when its files change or a Magic set comes (`constructed/reads.rs`): one
   read at a time, and while only sets come, at most every 2 s and once
-  after the last. An import never waits for it.
+  after the last. An import never waits for it. A `format.toml`'s page
+  keeps what it shows and takes it from `take_library`, never reading its
+  files as it draws.
 - Game tabs, **Game Lobby** and **Active Games** are in
   `workspace/games.rs`, for the library's games and for a set's: a
   `GamePlace` each, one (the library) in Constructed, one per added set in
